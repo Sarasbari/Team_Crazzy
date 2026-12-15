@@ -1,0 +1,77 @@
+import { NextResponse } from "next/server";
+import { jsonError } from "@/lib/http/responses";
+import { mockWebhookIdSchema, mockWebhookPayloadSchema } from "@/lib/schemas";
+import { recordMockWebhookDelivery } from "@/lib/webhooks/outbox";
+
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ mock_webhook_id: string }> }
+) {
+  const startedAt = Date.now();
+  const { mock_webhook_id } = await context.params;
+  const normalizedWebhookId = decodeURIComponent(mock_webhook_id).trim().toUpperCase();
+
+  const idCheck = mockWebhookIdSchema.safeParse(normalizedWebhookId);
+  if (!idCheck.success) {
+    return jsonError(
+      "Invalid mock_webhook_id; expected MOCK-WEBHOOK-D001..D020.",
+      400,
+      "INVALID_MOCK_WEBHOOK_ID"
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return jsonError("Invalid JSON payload.", 400, "INVALID_JSON");
+  }
+
+  const parsed = mockWebhookPayloadSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return jsonError(
+      parsed.error.issues.map((i) => i.message).join("; "),
+      400,
+      "VALIDATION_ERROR",
+      parsed.error.issues
+    );
+  }
+
+  const simulateFailure =
+    request.headers.get("x-simulate-webhook-failure")?.toLowerCase() === "true" ||
+    parsed.data.simulate_failure === true;
+
+  try {
+    const delivery = await recordMockWebhookDelivery({
+      mockWebhookId: idCheck.data,
+      payload: parsed.data,
+      simulateFailure,
+      startTimeMs: startedAt,
+    });
+
+    if (delivery.status === 404) {
+      return jsonError(
+        `Unknown mock webhook receiver ${idCheck.data}.`,
+        404,
+        "NOT_FOUND"
+      );
+    }
+
+    return NextResponse.json(
+      {
+        received: delivery.ok,
+        delivery_id: delivery.delivery_id,
+        mock_webhook_id: idCheck.data,
+        status: delivery.status,
+        latency_ms: delivery.latency_ms,
+      },
+      { status: delivery.status }
+    );
+  } catch (err) {
+    return jsonError(
+      err instanceof Error ? err.message : "Mock webhook delivery error",
+      500,
+      "WEBHOOK_ERROR"
+    );
+  }
+}
