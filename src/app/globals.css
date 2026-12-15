@@ -1,0 +1,156 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Warm Civic India OKLCH Design Tokens (NivaranOS UI/UX Plan v2.0)
+ * Zero dead #808080 grays — every neutral carries warm paper or civic navy chroma.
+ */
+:root {
+  --radius: 0.625rem;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-pill: 9999px;
+
+  --bg-canvas: oklch(0.982 0.006 80);
+  --bg-surface: oklch(1 0 0);
+  --bg-subtle: oklch(0.962 0.008 80);
+  --ink-primary: oklch(0.21 0.032 258);
+  --ink-secondary: oklch(0.45 0.02 255);
+  --border-subtle: oklch(0.9 0.012 255);
+  --accent-voice: oklch(0.52 0.17 36);
+  --status-ok: oklch(0.55 0.15 152);
+  --status-warn: oklch(0.68 0.15 72);
+  --status-danger: oklch(0.54 0.19 25);
+  --focus-ring: oklch(0.48 0.16 258);
+
+  /* shadcn semantic tokens mapped directly to Warm Civic India palette */
+  --background: var(--bg-canvas);
+  --foreground: var(--ink-primary);
+  --card: var(--bg-surface);
+  --card-foreground: var(--ink-primary);
+  --popover: var(--bg-surface);
+  --popover-foreground: var(--ink-primary);
+  --primary: var(--ink-primary);
+  --primary-foreground: var(--bg-canvas);
+  --secondary: var(--bg-subtle);
+  --secondary-foreground: var(--ink-primary);
+  --muted: var(--bg-subtle);
+  --muted-foreground: var(--ink-secondary);
+  --accent: oklch(0.945 0.014 78);
+  --accent-foreground: var(--ink-primary);
+  --destructive: var(--status-danger);
+  --destructive-foreground: oklch(0.985 0.004 80);
+  --border: var(--border-subtle);
+  --input: oklch(0.875 0.014 255);
+  --ring: var(--focus-ring);
+
+  --civic-navy: var(--ink-primary);
+  --civic-terracotta: var(--accent-voice);
+  --civic-terracotta-soft: oklch(0.955 0.028 42);
+  --civic-canvas: var(--bg-canvas);
+  --civic-surface: var(--bg-surface);
+  --civic-success: var(--status-ok);
+  --civic-warning: var(--status-warn);
+  --civic-danger: var(--status-danger);
+  --civic-info: oklch(0.465 0.092 232);
+
+  --shadow-card: 0 2px 10px -2px oklch(0.25 0.03 255 / 0.08);
+  --shadow-navy-cta: 0 8px 20px -6px oklch(0.21 0.06 258 / 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --shadow-mic-cta: 0 8px 20px -4px oklch(0.48 0.16 35 / 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+@theme inline {
+  --font-sans: var(--font-sans-civic), var(--font-devanagari), system-ui, sans-serif;
+  --font-heading: var(--font-sans-civic), var(--font-devanagari), system-ui, sans-serif;
+  --font-mono: var(--font-mono-civic), ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-civic-navy: var(--civic-navy);
+  --color-civic-terracotta: var(--civic-terracotta);
+  --color-civic-terracotta-soft: var(--civic-terracotta-soft);
+  --color-civic-canvas: var(--civic-canvas);
+  --color-civic-surface: var(--civic-surface);
+  --color-civic-success: var(--civic-success);
+  --color-civic-warning: var(--civic-warning);
+  --color-civic-danger: var(--civic-danger);
+  --color-civic-info: var(--civic-info);
+
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-md);
+  --radius-xl: calc(var(--radius-md) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body {
+    min-height: 100svh;
+    overflow-x: clip;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    caret-color: var(--accent-voice);
+  }
+
+  ::selection {
+    background-color: oklch(0.52 0.17 36 / 0.18);
+    color: var(--ink-primary);
+  }
+}
+
+.civic-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: slashed-zero tabular-nums;
+}
+
+.civic-card-shadow {
+  box-shadow: var(--shadow-card);
+}
+
+.civic-navy-shadow {
+  box-shadow: var(--shadow-navy-cta);
+}
+
+.civic-mic-shadow {
+  box-shadow: var(--shadow-mic-cta);
+}
+
+.civic-focus {
+  @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[var(--focus-ring)];
+}
+
+.civic-hotspot-fade {
+  mask-image: linear-gradient(to right, black 90%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, black 90%, transparent 100%);
+}
+
+.civic-quote {
+  hanging-punctuation: first last;
+}
