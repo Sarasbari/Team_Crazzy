@@ -36,6 +36,8 @@ export function evaluateDeterministicPolicy(params: {
   preScreenSignals: string[];
   llmUrgencyCandidate: Priority;
   llmConfidence: number;
+  vectorUnavailable?: boolean;
+  injectionDetected?: boolean;
   hasHighConfidenceDuplicate?: boolean;
 }): DeterministicPolicyDecision {
   const {
@@ -48,6 +50,7 @@ export function evaluateDeterministicPolicy(params: {
   } = params;
 
   const reasons: string[] = [];
+  if (params.injectionDetected) reasons.push("Instruction-like text requires officer review.");
 
   if (!categoryRow) {
     const sensitive = preScreenSensitive;
@@ -67,7 +70,8 @@ export function evaluateDeterministicPolicy(params: {
       priority: sensitive ? "CRITICAL" : llmUrgencyCandidate,
       sensitive,
       identity_hiding: sensitive,
-      workflow_stage: sensitive ? "REVIEW_PENDING" : "UNCLASSIFIED",
+      workflow_stage:
+        sensitive || params.injectionDetected ? "REVIEW_PENDING" : "UNCLASSIFIED",
       auto_close_blocked: true,
       reasons,
     };
@@ -91,7 +95,13 @@ export function evaluateDeterministicPolicy(params: {
     );
   }
 
+  if (categoryRow.category_id === "C028" || categoryRow.category_id === "C029")
+    reasons.push("District coordination requires an officer decision.");
+  if (params.vectorUnavailable)
+    reasons.push("Similarity checks unavailable. Officer confirmation required.");
   const needsReview =
+    params.vectorUnavailable ||
+    params.injectionDetected ||
     sensitive ||
     llmConfidence < 0.7 ||
     hasHighConfidenceDuplicate ||
@@ -102,12 +112,14 @@ export function evaluateDeterministicPolicy(params: {
     reasons.push("Low classification certainty; queued for officer confirmation.");
   }
   if (!sensitive && hasHighConfidenceDuplicate) {
-    reasons.push("Potential incident duplicate detected; queued for officer link confirmation.");
+    reasons.push(
+      "Potential incident duplicate detected; queued for officer link confirmation."
+    );
   }
 
-  const workflowStage: WorkflowStage = needsReview
-    ? "REVIEW_PENDING"
-    : "AUTO_ASSIGNED";
+  if (!needsReview)
+    reasons.push("Category policy permits assignment. Closure requires human confirmation.");
+  const workflowStage: WorkflowStage = needsReview ? "REVIEW_PENDING" : "AUTO_ASSIGNED";
 
   return {
     category_id: categoryRow.category_id,

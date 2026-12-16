@@ -4,14 +4,23 @@ import {
   OFFICER_COOKIE_NAME,
   verifyOfficerAuth,
 } from "@/lib/auth/officer";
+import { enforceRateLimit } from "@/lib/http/guards";
 import { jsonError } from "@/lib/http/responses";
 
 export async function GET(request: Request) {
   const auth = verifyOfficerAuth(request);
-  return NextResponse.json({ authenticated: auth.authorized }, { status: 200 });
+  return NextResponse.json(
+    {
+      authenticated: auth.authorized,
+      simulations: auth.authorized && process.env.NIVARAN_DEMO_SIMULATIONS === "true",
+    },
+    { status: 200 }
+  );
 }
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, "officer:session", { limit: 12, windowMs: 60000 });
+  if (limited) return limited;
   let token: string | undefined;
   try {
     const body = (await request.json()) as { token?: string };

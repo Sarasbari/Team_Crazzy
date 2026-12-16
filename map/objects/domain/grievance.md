@@ -3,8 +3,8 @@ type: object
 cluster: domain
 universe: live
 status: verified
-verified_at: 2026-12-15
-git_ref: f483d31+working-tree
+verified_at: 2026-12-16
+git_ref: e7248ab+audit-hardening
 entity: src/lib/db/types.ts
 description: Unified live and synthetic grievance record with nullable FKs and pgvector embedding.
 ---
@@ -20,10 +20,10 @@ Unified civic complaint record stored in `grievances` (`GRV-00001..GRV-00800` sy
 
 ## Shape
 
-- `GrievanceRow` fields (`status`, `workflow_stage`, `priority`, `sla_days`, `sensitive`, `identity_hiding`, `ai_auto_closed`, `embedding`, `trace_id`).
-- SQL sequence `grievance_id_seq START 801` and strict `CHECK` constraints on `status` and `workflow_stage`.
+- `GrievanceRow` fields (`status`, `workflow_stage`, `priority`, `sla_days`, `sensitive`, `identity_hiding`, `ai_auto_closed`, `embedding`, `trace_id`), extended by `202612160001_privacy.sql` (`receipt_hash`, `analysis_claim`, `decision_evidence`).
+- New LIVE rows default to `identity_hiding=true` until `finish_analysis` commits (`create_intake` RPC); `grievance_id_seq START 801` and strict `CHECK` constraints on `status` and `workflow_stage`.
 
-Citations: `src/lib/db/types.ts:38`, `supabase/migrations/202612150001_init_nivaran_schema.sql:8`, `supabase/migrations/202612150001_init_nivaran_schema.sql:39`.
+Citations: `src/lib/db/types.ts:38`, `supabase/migrations/202612150001_init_nivaran_schema.sql:8`, `supabase/migrations/202612150001_init_nivaran_schema.sql:39`, `supabase/migrations/202612160001_privacy.sql:2`, `supabase/migrations/202612160001_privacy.sql:9`.
 
 ## Connected to
 
@@ -34,7 +34,7 @@ Citations: `src/lib/db/types.ts:38`, `supabase/migrations/202612150001_init_niva
 
 ## If you change this
 
-- **Hits:** [grievance-routes](../api/grievance-routes.md), [officer-routes](../api/officer-routes.md), [orchestrator](../engines/orchestrator.md), `tests/verify-m4.test.ts` (`InMemorySupabase`)
+- **Hits:** [grievance-routes](../api/grievance-routes.md), [officer-routes](../api/officer-routes.md), [orchestrator](../engines/orchestrator.md), `tests/verify-m4.test.ts`, `tests/integration/db.test.ts`
 - **Does not hit:** `departments` table or Sarvam STT `keyterms`
 
 ## Surfaces
@@ -48,4 +48,4 @@ Citations: `src/lib/db/types.ts:38`, `supabase/migrations/202612150001_init_niva
 ## See
 
 - Source: [types.ts](../../../src/lib/db/types.ts)
-- Schema: [202612150001_init_nivaran_schema.sql](../../../supabase/migrations/202612150001_init_nivaran_schema.sql)
+- Schema: [202612150001_init_nivaran_schema.sql](../../../supabase/migrations/202612150001_init_nivaran_schema.sql) · [202612160001_privacy.sql](../../../supabase/migrations/202612160001_privacy.sql)

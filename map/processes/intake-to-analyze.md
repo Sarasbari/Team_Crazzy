@@ -2,7 +2,7 @@
 type: process
 status: verified
 verified_at: 2026-12-16
-git_ref: f483d31+working-tree
+git_ref: e7248ab+audit-hardening
 consumes: [../objects/api/grievance-routes.md, ../objects/engines/safety-gate.md, ../objects/engines/policy-gate.md, ../objects/engines/rag-dup-sla.md]
 produces: [../objects/domain/grievance.md, ../objects/domain/incident-group.md, ../objects/domain/audit-outbox.md]
 description: Persist-first grievance intake through safety screen, 2-call Gemini, policy gate, RAG/dup/SLA, and tx.
@@ -22,16 +22,16 @@ Citizen complaint + optional taluka/locality enter `POST /api/v1/grievances`, co
 
 ## Steps
 
-1. Optional STT via `POST /api/v1/intake/voice` (`src/app/api/v1/intake/voice/route.ts:13`).
-2. Persist-first insert (`GRV-00801+`, `ANALYSIS_PENDING`) in `POST /api/v1/grievances` (`src/app/api/v1/grievances/route.ts:43`).
-3. Pre-LLM safety screen + prompt-injection audit log (`src/lib/orchestrator/analyze.ts:75`).
-4. Gemini Call 1 extract/triage (`src/lib/orchestrator/analyze.ts:110`); on failure, persist `FAILED_ANALYSIS` and return gracefully (`src/lib/orchestrator/analyze.ts:154`).
-5. Category lookup + initial `evaluateDeterministicPolicy`, then 768d embed + concurrent Top-5 RAG, duplicate linking, and SLA risk (`src/lib/orchestrator/analyze.ts:271`).
-6. Final `evaluateDeterministicPolicy`; Gemini Call 2 starts immediately, overlapping the persist/`assign_grievance_tx`/outbox dispatch (`src/lib/orchestrator/analyze.ts:382`). Call 2 is skipped for the deterministic narrator once Call 1 has used 7s and is capped at 6s (`src/lib/ai/gemini.ts:306`). The function awaits Call 2 (`src/lib/orchestrator/analyze.ts:520`) and webhook delivery before returning, so both are durable.
+1. Optional STT via `POST /api/v1/intake/voice` with `audioDuration` container validation (`src/app/api/v1/intake/voice/route.ts:15`, `src/lib/ai/audio.ts:4`).
+2. Persist-first insert (`GRV-00801+`, `ANALYSIS_PENDING`, `identity_hiding=true`) via `create_intake` RPC + `x-receipt-token` (`src/app/api/v1/grievances/route.ts:20`).
+3. Claim `analysis_claim` lock (`POST /analyze`) and run pre-LLM safety screen + prompt-injection audit log (`src/app/api/v1/grievances/%5Bid%5D/analyze/route.ts:15`, `src/lib/orchestrator/analyze.ts:72`).
+4. Gemini Call 1 extract/triage (`src/lib/orchestrator/analyze.ts:145`); on failure, persist `FAILED_ANALYSIS` and return gracefully.
+5. Category lookup + initial `evaluateDeterministicPolicy` (`src/lib/orchestrator/analyze.ts:247`), then 768d embed + concurrent Top-5 RAG, duplicate linking, and SLA risk (`src/lib/orchestrator/analyze.ts:293`).
+6. Final `evaluateDeterministicPolicy` (`src/lib/orchestrator/analyze.ts:356`), Gemini Call 2 / deterministic fallback (`src/lib/orchestrator/analyze.ts:405`, `src/lib/ai/gemini.ts:314`), atomic `finish_analysis` RPC (`src/lib/orchestrator/analyze.ts:441`), and outbox dispatch (`src/lib/orchestrator/analyze.ts:492`).
 
 ## If you change this
 
-- **Hits:** [orchestrator](../objects/engines/orchestrator.md), [grievance-routes](../objects/api/grievance-routes.md), [citizen-flow](../objects/ui/citizen-flow.md), `tests/verify-m4.test.ts`, `tests/integration/db.test.ts`
+- **Hits:** [orchestrator](../objects/engines/orchestrator.md), [grievance-routes](../objects/api/grievance-routes.md), [citizen-flow](../objects/ui/citizen-flow.md), `tests/verify-m4.test.ts`, `tests/hardening.test.ts`, `tests/integration/db.test.ts`
 - **Does not hit:** `officer-unmask` flow
 
 ## Surfaces

@@ -3,8 +3,8 @@ type: object
 cluster: domain
 universe: live
 status: verified
-verified_at: 2026-12-15
-git_ref: f483d31+working-tree
+verified_at: 2026-12-16
+git_ref: e7248ab+audit-hardening
 entity: src/lib/webhooks/outbox.ts
 description: Append-only action_logs, transactional notification_outbox, and webhook_deliveries records.
 ---
@@ -20,11 +20,11 @@ Transactional audit trail (`action_logs`), async dispatch queue (`notification_o
 
 ## Shape
 
-- `ActionLogRow`: `grievance_id`, `actor`, `action`, `arguments`, `result`, `idempotency_key`.
-- `NotificationOutboxRow`: `mock_webhook_id`, `status` (`PENDING | DELIVERED | RETRYING | FAILED`), `attempts`, `next_retry_at`.
-- `WebhookDeliveryRow`: `outbox_id`, `mock_webhook_id`, `response_status`, `latency_ms`.
+- `ActionLogRow`: `grievance_id`, `actor`, `action`, `arguments`, `result`, `idempotency_key` (replay scope enforced in `create_intake`, `reveal_identity`, `review_case`, and `assign_grievance_tx`).
+- `NotificationOutboxRow`: `mock_webhook_id`, `status` (`PENDING | DELIVERED | RETRYING | FAILED`), `attempts`, `next_retry_at`, `audit_id`, `lease_id`.
+- `WebhookDeliveryRow`: `outbox_id`, `mock_webhook_id`, `response_status`, `latency_ms`, `delivery_key` (deduplicates successful receiver deliveries).
 
-Citations: `src/lib/db/types.ts:98`, `src/lib/db/types.ts:109`, `src/lib/db/types.ts:121`, `src/lib/webhooks/outbox.ts:90`, `supabase/migrations/202612150002_rpc_and_functions.sql:171`.
+Citations: `src/lib/db/types.ts:98`, `src/lib/db/types.ts:109`, `src/lib/db/types.ts:121`, `src/lib/webhooks/outbox.ts:107`, `supabase/migrations/202612160002_reliability.sql:1`.
 
 ## Connected to
 
@@ -34,7 +34,7 @@ Citations: `src/lib/db/types.ts:98`, `src/lib/db/types.ts:109`, `src/lib/db/type
 
 ## If you change this
 
-- **Hits:** `assign_grievance_tx` SQL RPC, [officer-routes](../api/officer-routes.md), [system-routes](../api/system-routes.md), [settings-modal](../ui/settings-modal.md)
+- **Hits:** `assign_grievance_tx` SQL RPC, `src/lib/services/maintenance.ts`, [officer-routes](../api/officer-routes.md), [system-routes](../api/system-routes.md), [settings-modal](../ui/settings-modal.md)
 - **Does not hit:** Citizen voice transcription
 
 ## Surfaces
@@ -48,4 +48,4 @@ Citations: `src/lib/db/types.ts:98`, `src/lib/db/types.ts:109`, `src/lib/db/type
 ## See
 
 - Source: [outbox.ts](../../../src/lib/webhooks/outbox.ts)
-- RPC: [202612150002_rpc_and_functions.sql](../../../supabase/migrations/202612150002_rpc_and_functions.sql)
+- RPC: [202612160002_reliability.sql](../../../supabase/migrations/202612160002_reliability.sql)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 import { AnimatePresence } from "motion/react";
 import { CitizenStep1Describe } from "@/components/citizen/step1-describe";
 import { CitizenStep2QuickCheck } from "@/components/citizen/step2-quick-check";
@@ -8,9 +8,9 @@ import { CitizenStep3Receipt } from "@/components/citizen/step3-receipt";
 import { CitizenTrackBar } from "@/components/citizen/track-bar";
 import type { CitizenRecordState, CitizenStep } from "@/components/citizen/types";
 import { useVoiceRecorder } from "@/components/citizen/use-voice-recorder";
-import type { DemoPreset } from "@/lib/constants/demo-presets";
+import { demoFailures, type DemoPreset } from "@/lib/constants/demo-presets";
 import type { OfficialStatus, WorkflowStage } from "@/lib/constants/enums";
-import { TALUKA_LOCALITIES, type NandedTaluka } from "@/lib/constants/nanded";
+import { suggestPlace, TALUKA_LOCALITIES, type NandedTaluka } from "@/lib/constants/nanded";
 import { UI_LABELS, type UiLang } from "@/lib/i18n/ui-labels";
 import { cn } from "@/lib/utils";
 
@@ -21,14 +21,18 @@ export interface CitizenFlowProps {
 
 export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
   const t = UI_LABELS[lang];
+  const submission = useRef<{ body: string; key: string; token: string } | null>(null);
 
+  const [simulation, setSimulation] = useState(initialPreset?.simulation);
+  const [saveWarning, setSaveWarning] = useState("");
+  const pendingMessage = {
+    en: "Saved for officer review. Keep this ID. You do not need to submit again.",
+    hi: "शिकायत सुरक्षित है। अधिकारी समीक्षा करेंगे। आईडी संभाल कर रखें।",
+    mr: "तक्रार सुरक्षित आहे. अधिकारी तपासणी करतील. हा क्रमांक जपून ठेवा.",
+  }[lang];
   const [step, setStep] = useState<CitizenStep>(1);
-  const [complaintText, setComplaintText] = useState(
-    () => initialPreset?.complaintText ?? ""
-  );
-  const [selectedTaluka, setSelectedTaluka] = useState(
-    () => initialPreset?.taluka ?? ""
-  );
+  const [complaintText, setComplaintText] = useState(() => initialPreset?.complaintText ?? "");
+  const [selectedTaluka, setSelectedTaluka] = useState(() => initialPreset?.taluka ?? "");
   const [selectedLocality, setSelectedLocality] = useState(
     () => initialPreset?.locality ?? ""
   );
@@ -49,10 +53,12 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
   const [trackError, setTrackError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
 
+  const [place, setPlace] = useState<ReturnType<typeof suggestPlace>>(null);
   const voice = useVoiceRecorder({
     lang,
     errMicDenied: t.errMicDenied,
     onTranscript: (transcript) => {
+      setPlace(suggestPlace(transcript));
       setComplaintText((prev) =>
         prev.trim().length > 0 ? `${prev.trim()} ${transcript}` : transcript
       );
@@ -68,6 +74,9 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
   }, [selectedTaluka]);
 
   function applySamplePreset(preset: DemoPreset) {
+    setPlace(null);
+    setSimulation(undefined);
+    voice.cancelRecording();
     setComplaintText(preset.complaintText);
     setSelectedTaluka(preset.taluka);
     setSelectedLocality(preset.locality);
@@ -77,6 +86,8 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
 
   async function handleSaveAndAnalyze(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting || tracking) return;
+    setSaveWarning("");
     const trimmed = complaintText.trim();
     if (trimmed.length < 5) {
       setStep1Error(t.errTooShort);
@@ -88,16 +99,33 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
     setSubmitting(true);
 
     try {
-      const createRes = await fetch("/api/v1/grievances", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          complaint_text: trimmed,
-          language: lang === "mr" ? "mr-IN" : lang === "hi" ? "hi-IN" : "en-IN",
-          broad_location_taluka: selectedTaluka || null,
-          broad_location_locality: selectedLocality || null,
-        }),
+      const body = JSON.stringify({
+        complaint_text: trimmed,
+        language: lang === "mr" ? "mr-IN" : lang === "hi" ? "hi-IN" : "en-IN",
+        broad_location_taluka: selectedTaluka || null,
+        broad_location_locality: selectedLocality || null,
       });
+      // Returning to Step 1 edits the same saved case.
+      const editing = record && submission.current;
+      if (!editing && submission.current?.body !== body) {
+        const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) =>
+          x.toString(16).padStart(2, "0")
+        ).join("");
+        submission.current = { body, key: crypto.randomUUID(), token };
+      }
+      const { key, token } = submission.current!;
+      const createRes = await fetch(
+        editing ? "/api/v1/grievances/" + record!.grievance_id : "/api/v1/grievances",
+        {
+          method: editing ? "PATCH" : "POST",
+          headers: {
+            "content-type": "application/json",
+            "Idempotency-Key": key,
+            "x-receipt-token": token,
+          },
+          body,
+        }
+      );
       const created = (await createRes.json()) as {
         grievance_id?: string;
         status?: OfficialStatus;
@@ -113,6 +141,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
 
       const persistedId = created.grievance_id;
       setRecord({
+        data_origin: "LIVE",
         grievance_id: persistedId,
         status: created.status ?? "Submitted",
         workflow_stage: created.workflow_stage ?? "ANALYSIS_PENDING",
@@ -125,7 +154,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
         normalized_locality: created.normalized_locality ?? null,
         sla_days: null,
         sensitive: false,
-        identity_hiding: false,
+        identity_hiding: true,
         language: null,
         summary_en: null,
         citizen_ack: null,
@@ -138,19 +167,30 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
       setSubmitting(false);
       setAnalyzing(true);
 
-      const analyzeRes = await fetch(
-        `/api/v1/grievances/${encodeURIComponent(persistedId)}/analyze`,
-        { method: "POST" }
-      );
-      const analyzed = (await analyzeRes.json()) as CitizenRecordState & {
-        error?: string;
-      };
+      try {
+        const analyzeRes = await fetch(
+          `/api/v1/grievances/${encodeURIComponent(persistedId)}/analyze`,
+          {
+            method: "POST",
+            headers: {
+              "x-receipt-token": token,
+              ...(simulation ? { "x-demo-failure": simulation } : {}),
+            },
+          }
+        );
+        const analyzed = (await analyzeRes.json()) as CitizenRecordState & {
+          error?: string;
+        };
 
-      if (analyzeRes.ok && analyzed.grievance_id) {
-        setRecord(analyzed);
-        const summary = analyzed.summary_en || trimmed;
-        setEditableSummary(summary);
-        setInitialSummary(summary);
+        if (analyzeRes.ok && analyzed.grievance_id) {
+          setRecord({ ...analyzed, data_origin: "LIVE" });
+          if (analyzed.workflow_stage === "FAILED_ANALYSIS") setSaveWarning(pendingMessage);
+          const summary = analyzed.identity_hiding ? "" : analyzed.summary_en || trimmed;
+          setEditableSummary(summary);
+          setInitialSummary(summary);
+        } else setSaveWarning(pendingMessage);
+      } catch {
+        setSaveWarning(pendingMessage);
       }
     } catch (err) {
       setStep1Error(err instanceof Error ? err.message : "Submission failed.");
@@ -163,30 +203,85 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
 
   async function handleConfirmFinalize() {
     if (!record) return;
+    if (
+      !record.identity_hiding &&
+      editableSummary.trim() !== initialSummary.trim() &&
+      editableSummary.trim().length < 3
+    ) {
+      setSaveWarning("Please enter at least three characters.");
+      return;
+    }
     const summaryChanged =
-      editableSummary.trim().length >= 3 &&
-      editableSummary.trim() !== initialSummary.trim();
+      editableSummary.trim().length >= 3 && editableSummary.trim() !== initialSummary.trim();
     const hasExtra = quickAnswer.trim().length > 0;
 
     if (summaryChanged || hasExtra) {
       setSavingPatch(true);
       try {
-        await fetch(
+        const patch = await fetch(
           `/api/v1/grievances/${encodeURIComponent(record.grievance_id)}`,
           {
             method: "PATCH",
-            headers: { "content-type": "application/json" },
+            headers: {
+              "content-type": "application/json",
+              "x-receipt-token": submission.current?.token ?? "",
+            },
             body: JSON.stringify({
               ...(summaryChanged ? { summary_en: editableSummary.trim() } : {}),
-              ...(hasExtra ? { additional_details: quickAnswer.trim() } : {}),
+              ...(hasExtra
+                ? {
+                    complaint_text:
+                      complaintText.trim() + "\n[Citizen clarification] " + quickAnswer.trim(),
+                  }
+                : {}),
             }),
           }
         );
-        if (summaryChanged) {
-          setRecord((prev) =>
-            prev ? { ...prev, summary_en: editableSummary.trim() } : prev
+        if (!patch.ok) throw new Error();
+        setSaveWarning("");
+        if (hasExtra) {
+          setComplaintText(
+            complaintText.trim() + "\n[Citizen clarification] " + quickAnswer.trim()
           );
-        }
+          setQuickAnswer("");
+          const headers = { "x-receipt-token": submission.current?.token ?? "" };
+          const url = "/api/v1/grievances/" + encodeURIComponent(record.grievance_id);
+          setRecord((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  workflow_stage: "ANALYSIS_PENDING",
+                  category_id: null,
+                  department_id: null,
+                  department_name: null,
+                  citizen_ack: null,
+                  summary_en: null,
+                  identity_hiding: true,
+                }
+              : prev
+          );
+          try {
+            const response = await fetch(url + "/analyze", { method: "POST", headers });
+            const refreshed = await fetch(url, { headers, cache: "no-store" });
+            if (!refreshed.ok) throw new Error();
+            const latest = await refreshed.json();
+            setRecord(latest);
+            if (!response.ok || latest.workflow_stage === "FAILED_ANALYSIS")
+              setSaveWarning(pendingMessage);
+          } catch {
+            setSaveWarning(pendingMessage);
+          }
+        } else if (summaryChanged)
+          setRecord({ ...record, summary_en: editableSummary.trim() });
+      } catch {
+        setSaveWarning(
+          {
+            en: "Your changes could not be confirmed. Check the details and retry.",
+            hi: "बदलाव की पुष्टि नहीं हुई। फिर प्रयास करें।",
+            mr: "बदलांची पुष्टी झाली नाही. पुन्हा प्रयत्न करा.",
+          }[lang]
+        );
+        return;
       } finally {
         setSavingPatch(false);
       }
@@ -198,8 +293,9 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
   async function handleTrackLookup(e: React.FormEvent) {
     e.preventDefault();
     const raw = trackInput.trim();
-    if (!raw) return;
+    if (!raw || submitting || analyzing || savingPatch) return;
     setTrackError(null);
+    voice.cancelRecording();
     setTracking(true);
     try {
       const res = await fetch(`/api/v1/grievances/${encodeURIComponent(raw)}`);
@@ -230,6 +326,10 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
 
   function resetToNewGrievance() {
     setStep(1);
+    submission.current = null;
+    setPlace(null);
+    setSimulation(undefined);
+    setSaveWarning("");
     setComplaintText("");
     setSelectedTaluka("");
     setSelectedLocality("");
@@ -249,8 +349,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
 
   const statusSteps = useMemo(() => {
     if (!record) return [];
-    const isResolved =
-      record.status === "Resolved" || record.status === "Closed";
+    const isResolved = record.status === "Resolved" || record.status === "Closed";
     const isInProgress = record.status === "In Progress" || isResolved;
     const isAssigned =
       record.workflow_stage === "AUTO_ASSIGNED" ||
@@ -265,8 +364,9 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
     ];
   }, [record, t]);
 
-  const effectiveDeptDisplay =
-    record?.department_name && record?.department_id
+  const effectiveDeptDisplay = record?.public_tracking
+    ? "—"
+    : record?.department_name && record?.department_id
       ? `${record.department_name} (${record.department_id})`
       : record?.recommended_department_name && record?.recommended_department_id
         ? `${record.recommended_department_name} (${record.recommended_department_id}) · Pending Review`
@@ -277,6 +377,59 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
       aria-label="Citizen Grievance Intake"
       className="mx-auto flex w-full max-w-md flex-col gap-4 pb-8"
     >
+      {place && step === 1 && (
+        <div
+          className="rounded-xl border bg-[var(--bg-surface)] px-3 py-2 text-sm"
+          aria-live="polite"
+        >
+          <p>
+            {
+              {
+                en: "Is this the right place?",
+                hi: "क्या स्थान सही है?",
+                mr: "हे ठिकाण बरोबर आहे का?",
+              }[lang]
+            }
+          </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <button
+              className="civic-focus min-h-11 rounded-lg bg-[var(--ink-primary)] px-3 text-white"
+              onClick={() => {
+                setSelectedLocality(place.locality);
+                setSelectedTaluka(place.taluka);
+                setPlace(null);
+              }}
+            >
+              ✓ {place.locality} · {place.taluka}
+            </button>
+            <button
+              className="min-h-11 min-w-11 civic-focus underline"
+              onClick={() => setPlace(null)}
+            >
+              {{ en: "Choose below", hi: "नीचे चुनें", mr: "खाली निवडा" }[lang]}
+            </button>
+          </div>
+        </div>
+      )}
+      {simulation && (
+        <p role="status" className="rounded-lg border border-amber-600 p-3 text-sm">
+          Demo simulation · {demoFailures[simulation]}
+        </p>
+      )}
+      {saveWarning && (
+        <p role="alert" className="rounded-lg border p-3 text-sm">
+          {saveWarning}
+        </p>
+      )}
+      {step === 1 && (voice.recording || voice.transcribing) && (
+        <button
+          type="button"
+          className="min-h-11 civic-focus text-sm underline"
+          onClick={voice.cancelRecording}
+        >
+          {{ en: "Cancel voice input", hi: "आवाज़ रद्द करें", mr: "आवाज रद्द करा" }[lang]}
+        </button>
+      )}
       {/* In-place 3-Step Stepper */}
       <nav
         aria-label="Grievance submission progress"
@@ -291,8 +444,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
               className={cn(
                 "flex min-h-10 min-w-0 items-center justify-center rounded-[10px] px-1.5 text-center text-[11px] font-medium leading-tight transition-colors min-[380px]:text-xs",
                 active && "bg-[var(--ink-primary)] text-[var(--bg-canvas)]",
-                completed &&
-                  "bg-[oklch(0.94_0.04_152)] text-[oklch(0.32_0.12_152)]",
+                completed && "bg-[oklch(0.94_0.04_152)] text-[oklch(0.32_0.12_152)]",
                 !active && !completed && "text-[var(--ink-secondary)]"
               )}
             >
@@ -372,7 +524,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
           setTrackInput(val);
           if (trackError) setTrackError(null);
         }}
-        tracking={tracking}
+        tracking={tracking || submitting || analyzing || savingPatch}
         trackError={trackError}
         onSubmit={handleTrackLookup}
       />

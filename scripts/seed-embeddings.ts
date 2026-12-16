@@ -66,9 +66,7 @@ async function embedBatchWithRetry(
       });
       const embeddings = response.embeddings ?? [];
       if (embeddings.length !== texts.length) {
-        throw new Error(
-          `Expected ${texts.length} embeddings, received ${embeddings.length}`
-        );
+        throw new Error(`Expected ${texts.length} embeddings, received ${embeddings.length}`);
       }
       return embeddings.map((e, idx) => {
         const values = e.values;
@@ -106,6 +104,9 @@ async function main() {
     .select(
       "grievance_id, complaint_text, category, subcategory, normalized_taluka, normalized_locality, summary_en"
     )
+    .eq("data_origin", "SYNTHETIC_DEMO")
+    .eq("identity_hiding", false)
+    .eq("sensitive", false)
     .is("embedding", null)
     .order("grievance_id", { ascending: true })
     .limit(limit);
@@ -153,7 +154,9 @@ async function main() {
     );
 
     completed += chunk.length;
-    console.log(`Embedded ${completed} / ${rows.length} pending rows (${AI_MODELS.EMBEDDING}, 768d)`);
+    console.log(
+      `Embedded ${completed} / ${rows.length} pending rows (${AI_MODELS.EMBEDDING}, 768d)`
+    );
   }
 
   console.log(`Embedding backfill complete: ${completed} rows updated.`);

@@ -1,10 +1,9 @@
+import { ownsReceipt } from "@/lib/auth/receipt";
+import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { REDACTED_COMPLAINT_PLACEHOLDER } from "@/lib/constants/enums";
-import {
-  enforceRateLimit,
-  rejectOversizedBody,
-} from "@/lib/http/guards";
+import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import {
   inferTalukaFromLocality,
   normalizeLocality,
@@ -12,15 +11,9 @@ import {
 } from "@/lib/constants/nanded";
 import type { GrievanceRow } from "@/lib/db/types";
 import { jsonError, normalizeGrievanceIdParam } from "@/lib/http/responses";
-import {
-  citizenTrackResponseSchema,
-  patchGrievanceRequestSchema,
-} from "@/lib/schemas";
+import { citizenTrackResponseSchema, patchGrievanceRequestSchema } from "@/lib/schemas";
 
-export async function GET(
-  _request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   const grievanceId = normalizeGrievanceIdParam(id);
 
@@ -44,6 +37,12 @@ export async function GET(
 
   const row = grvData as GrievanceRow;
 
+  const owner = ownsReceipt(request, grvData.receipt_hash);
+  const hidden =
+    !owner ||
+    row.identity_hiding ||
+    row.sensitive ||
+    ["ANALYSIS_PENDING", "ANALYZING", "FAILED_ANALYSIS"].includes(row.workflow_stage);
   let departmentName: string | null = null;
   let recommendedDepartmentId: string | null = row.department_id;
   let recommendedDepartmentName: string | null = null;
@@ -62,15 +61,11 @@ export async function GET(
       .select("responsible_department_id, responsible_department")
       .eq("category_id", row.category_id)
       .maybeSingle();
-    recommendedDepartmentId =
-      (cat?.responsible_department_id as string | undefined) ?? null;
-    recommendedDepartmentName =
-      (cat?.responsible_department as string | undefined) ?? null;
+    recommendedDepartmentId = (cat?.responsible_department_id as string | undefined) ?? null;
+    recommendedDepartmentName = (cat?.responsible_department as string | undefined) ?? null;
   }
 
-  const sanitizedComplaint = row.identity_hiding
-    ? REDACTED_COMPLAINT_PLACEHOLDER
-    : row.complaint_text;
+  const sanitizedComplaint = hidden ? REDACTED_COMPLAINT_PLACEHOLDER : row.complaint_text;
 
   const responsePayload = citizenTrackResponseSchema.parse({
     grievance_id: row.grievance_id,
@@ -105,17 +100,39 @@ export async function GET(
   return NextResponse.json(
     {
       ...responsePayload,
-      recommended_department_id: recommendedDepartmentId,
-      recommended_department_name: recommendedDepartmentName,
+      ...(hidden
+        ? {
+            summary_en: null,
+            citizen_ack: null,
+            missing_fields: [],
+            language: null,
+            broad_location_taluka: null,
+            broad_location_locality: null,
+            normalized_taluka: null,
+            normalized_locality: null,
+          }
+        : {}),
+      ...(!owner
+        ? {
+            public_tracking: true,
+            category_id: null,
+            category: null,
+            subcategory: null,
+            department_id: null,
+            department_name: null,
+            priority: null,
+            sensitive: false,
+            identity_hiding: true,
+          }
+        : {}),
+      recommended_department_id: owner ? recommendedDepartmentId : null,
+      recommended_department_name: owner ? recommendedDepartmentName : null,
     },
     { status: 200 }
   );
 }
 
-export async function PATCH(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const rateLimited = enforceRateLimit(request, "grievances:update", {
     limit: 60,
     windowMs: 60_000,
@@ -163,6 +180,11 @@ export async function PATCH(
     return jsonError(`Grievance ${grievanceId} not found.`, 404, "NOT_FOUND");
   }
 
+  if (!ownsReceipt(request, existing.receipt_hash))
+    return jsonError("Private receipt required.", 403, "RECEIPT_REQUIRED");
+  if (existing.workflow_stage === "ANALYZING" || existing.status === "In Progress") {
+    return jsonError("Case is already being processed.", 409, "CASE_BUSY");
+  }
   const current = existing as GrievanceRow;
   if (current.status === "Resolved" || current.status === "Closed") {
     return jsonError(
@@ -195,8 +217,7 @@ export async function PATCH(
       parsed.data.broad_location_taluka !== undefined
         ? parsed.data.broad_location_taluka
         : current.broad_location_taluka;
-    const normTal =
-      normalizeTaluka(nextTaluka) ?? inferTalukaFromLocality(normLoc);
+    const normTal = normalizeTaluka(nextTaluka) ?? inferTalukaFromLocality(normLoc);
 
     updates.broad_location_locality = nextLocality;
     updates.broad_location_taluka = nextTaluka ?? normTal;
@@ -205,8 +226,7 @@ export async function PATCH(
   }
 
   const contentChanged =
-    parsed.data.complaint_text !== undefined ||
-    parsed.data.additional_details !== undefined;
+    parsed.data.complaint_text !== undefined || parsed.data.additional_details !== undefined;
   const locationChanged =
     parsed.data.broad_location_locality !== undefined ||
     parsed.data.broad_location_taluka !== undefined;
@@ -216,7 +236,12 @@ export async function PATCH(
   // `sensitive` / `identity_hiding` are intentionally preserved so a PATCH can
   // never un-redact a protected case.
   if (contentChanged || locationChanged) {
+    const text = String(updates.complaint_text ?? current.complaint_text);
+    if (text.length > 5000)
+      return jsonError("Complaint exceeds 5000 characters.", 400, "TOO_LONG");
     Object.assign(updates, {
+      sensitive: current.sensitive || runPreLlmSafetyScreen(text).pre_screen_sensitive,
+      identity_hiding: true,
       workflow_stage: "ANALYSIS_PENDING",
       category_id: null,
       category: null,
@@ -227,6 +252,7 @@ export async function PATCH(
       due_at: null,
       embedding: null,
       embedding_model: null,
+      decision_evidence: {},
       trace_id: null,
       officer_rationale: null,
       citizen_ack: null,
@@ -240,6 +266,8 @@ export async function PATCH(
   const { data: updated, error: updErr } = await supabase
     .from("grievances")
     .update(updates)
+    .eq("updated_at", existing.updated_at)
+    .eq("receipt_hash", existing.receipt_hash)
     .eq("grievance_id", grievanceId)
     .select(
       "grievance_id, status, workflow_stage, category_id, department_id, summary_en, normalized_taluka, normalized_locality, identity_hiding, updated_at"
@@ -263,5 +291,8 @@ export async function PATCH(
     },
   });
 
-  return NextResponse.json(updated, { status: 200 });
+  return NextResponse.json(
+    updated.identity_hiding ? { ...updated, summary_en: null } : updated,
+    { status: 200 }
+  );
 }

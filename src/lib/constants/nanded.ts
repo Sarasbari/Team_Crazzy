@@ -136,3 +136,35 @@ export function inferTalukaFromLocality(rawLocality?: string | null): NandedTalu
   if (!normalized) return null;
   return LOCALITY_TO_TALUKA.get(normalized.toLowerCase()) ?? null;
 }
+
+// Suggest only unambiguous names. Keep the original speech transcript untouched.
+const spokenAliases: Record<string, string> = {
+  वजीराबाद: "Vazirabad",
+  वज़ीराबाद: "Vazirabad",
+  वजिराबाद: "Vazirabad",
+  वझिराबाद: "Vazirabad",
+  कुंटूर: "Kuntur",
+  कुंटुर: "Kuntur",
+  सिडको: "CIDCO",
+  "शिवाजी नगर": "Shivaji Nagar",
+  तरोडा: "Taroda",
+  इतवारा: "Itwara",
+};
+export function suggestPlace(transcript: string) {
+  const words = transcript.normalize("NFKC").toLowerCase().replace(/\s+/g, " ");
+  const hits = new Set<string>();
+  for (const name of [...ALL_KNOWN_LOCALITIES, ...Object.keys(spokenAliases)]) {
+    const key = name.toLowerCase().normalize("NFKC");
+    if (
+      new RegExp(
+        "(^|[^\\p{L}\\p{M}])" + key + "(?=$|[^\\p{L}\\p{M}]|मध्ये|जवळ|च्या|ला|त(?:$|\\s))",
+        "u"
+      ).test(words)
+    ) {
+      hits.add(spokenAliases[name] ?? normalizeLocality(name)!);
+    }
+  }
+  const [locality] = hits;
+  const taluka = inferTalukaFromLocality(locality);
+  return hits.size === 1 && locality && taluka ? { locality, taluka } : null;
+}

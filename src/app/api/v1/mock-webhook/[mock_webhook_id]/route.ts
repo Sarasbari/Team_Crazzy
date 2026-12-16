@@ -1,9 +1,7 @@
+import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { NextResponse } from "next/server";
 import { jsonError } from "@/lib/http/responses";
-import {
-  enforceRateLimit,
-  rejectOversizedBody,
-} from "@/lib/http/guards";
+import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import { mockWebhookIdSchema, mockWebhookPayloadSchema } from "@/lib/schemas";
 import { recordMockWebhookDelivery } from "@/lib/webhooks/outbox";
 
@@ -50,6 +48,20 @@ export async function POST(
     );
   }
 
+  const lease = request.headers.get("x-outbox-lease");
+  if (!lease || !parsed.data.outbox_id)
+    return jsonError("Delivery lease required.", 401, "NO_LEASE");
+  const { data: event } = await getSupabaseAdmin()
+    .from("notification_outbox")
+    .select("payload,next_retry_at")
+    .eq("id", parsed.data.outbox_id)
+    .eq("mock_webhook_id", idCheck.data)
+    .eq("grievance_id", parsed.data.grievance_id)
+    .eq("event_type", parsed.data.event_type)
+    .eq("lease_id", lease)
+    .maybeSingle();
+  if (!event || Date.parse(event.next_retry_at) <= Date.now())
+    return jsonError("Delivery unavailable.", 403, "INVALID_LEASE");
   const simulateFailure =
     request.headers.get("x-simulate-webhook-failure")?.toLowerCase() === "true" ||
     parsed.data.simulate_failure === true;
@@ -57,17 +69,13 @@ export async function POST(
   try {
     const delivery = await recordMockWebhookDelivery({
       mockWebhookId: idCheck.data,
-      payload: parsed.data,
+      payload: { ...event.payload, outbox_id: parsed.data.outbox_id },
       simulateFailure,
       startTimeMs: startedAt,
     });
 
     if (delivery.status === 404) {
-      return jsonError(
-        `Unknown mock webhook receiver ${idCheck.data}.`,
-        404,
-        "NOT_FOUND"
-      );
+      return jsonError(`Unknown mock webhook receiver ${idCheck.data}.`, 404, "NOT_FOUND");
     }
 
     return NextResponse.json(

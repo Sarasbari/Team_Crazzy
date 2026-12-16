@@ -77,10 +77,11 @@ test("DB1: migrations create the schema, RPCs, and RLS policies idempotently", a
   const policies = await db.query<{ policyname: string; tablename: string }>(
     `select policyname, tablename from pg_policies where schemaname = 'public'`
   );
-  assert.deepEqual(
-    policies.rows.map((row) => row.tablename).sort(),
-    ["category_master", "departments", "locality_aliases"]
-  );
+  assert.deepEqual(policies.rows.map((row) => row.tablename).sort(), [
+    "category_master",
+    "departments",
+    "locality_aliases",
+  ]);
 });
 
 test("DB2: grievance_id_seq starts at 801 and explicit seed IDs do not advance it", async () => {
@@ -444,10 +445,12 @@ test("DB8: match_similar_grievances ranks by cosine, respects filters, and hides
        from match_similar_grievances($1::vector, 5, $2, null, true)`,
     [query, "GRV-09014"]
   );
-  assert.deepEqual(
-    withSensitive.rows.map((row) => row.grievance_id).sort(),
-    ["GRV-09010", "GRV-09011", "GRV-09012", "GRV-09013"]
-  );
+  assert.deepEqual(withSensitive.rows.map((row) => row.grievance_id).sort(), [
+    "GRV-09010",
+    "GRV-09011",
+    "GRV-09012",
+    "GRV-09013",
+  ]);
   const hidden = withSensitive.rows.find((row) => row.grievance_id === "GRV-09012");
   assert.equal(hidden!.complaint_text, "[IDENTITY PROTECTED — REDACTED]");
   const sensitive = withSensitive.rows.find((row) => row.grievance_id === "GRV-09011");
@@ -620,8 +623,7 @@ test("DB11: RLS exposes reference tables but withholds grievance data from anon"
     }
 
     await assert.rejects(
-      () =>
-        db.query(`insert into grievances (complaint_text) values ('rls probe')`),
+      () => db.query(`insert into grievances (complaint_text) values ('rls probe')`),
       (err: unknown) => {
         const error = err as { code?: string; message?: string };
         assert.equal(error.code, "42501");
@@ -656,9 +658,7 @@ test("DB12: schema constraints and the updated_at trigger hold", async () => {
 
   await assert.rejects(
     () =>
-      db.query(
-        `insert into grievances (complaint_text, data_origin) values ('x', 'REAL')`
-      ),
+      db.query(`insert into grievances (complaint_text, data_origin) values ('x', 'REAL')`),
     (err: unknown) => {
       const error = err as { code?: string };
       assert.equal(error.code, "23514");
@@ -685,10 +685,10 @@ test("DB12: schema constraints and the updated_at trigger hold", async () => {
        from grievances where grievance_id = $1`,
     ["GRV-09050"]
   );
-  await db.query(
-    `update grievances set complaint_text = $1 where grievance_id = $2`,
-    ["edited complaint", "GRV-09050"]
-  );
+  await db.query(`update grievances set complaint_text = $1 where grievance_id = $2`, [
+    "edited complaint",
+    "GRV-09050",
+  ]);
   const updated = await db.query<{ created_at: string; updated_at: string }>(
     `select created_at::text as created_at, updated_at::text as updated_at
        from grievances where grievance_id = $1`,
@@ -701,4 +701,110 @@ test("DB12: schema constraints and the updated_at trigger hold", async () => {
       new Date(created.rows[0]!.updated_at).getTime(),
     "trigger must advance updated_at"
   );
+});
+
+test("Privacy: replay binds the payload, reveal binds the case and reason, stale claims cannot commit", async () => {
+  const create = async (key: string, hash: string) =>
+    (
+      await db.query<{ r: { grievance_id: string; deduplicated: boolean } }>(
+        "select create_intake($1,$2,$3::jsonb) r",
+        [
+          key,
+          hash,
+          JSON.stringify({
+            complaint_text: "Private test report",
+            receipt_hash: "fixture",
+            sensitive: false,
+          }),
+        ]
+      )
+    ).rows[0]!.r;
+  const a = await create("privacy-a", "first");
+  const b = await create("privacy-b", "second");
+  assert.equal((await create("privacy-a", "first")).grievance_id, a.grievance_id);
+  await assert.rejects(create("privacy-a", "mismatch"));
+  const reveal = (id: string, reason: string) =>
+    db.query("select reveal_identity($1,$2,'privacy-reveal')", [id, reason]);
+  await reveal(a.grievance_id, "Verify safety");
+  await reveal(a.grievance_id, "Verify safety");
+  await assert.rejects(reveal(b.grievance_id, "Verify safety"));
+  await assert.rejects(reveal(a.grievance_id, "Different reason"));
+  assert.equal(
+    await countRows(db, "action_logs", "where idempotency_key='privacy-reveal'"),
+    1
+  );
+  const claim = crypto.randomUUID();
+  await db.query(
+    "update grievances set workflow_stage='ANALYZING',analysis_claim=$2 where grievance_id=$1",
+    [a.grievance_id, claim]
+  );
+  const finish = (department: string) =>
+    db.query("select finish_analysis($1,$2,$3::jsonb,$4)", [
+      a.grievance_id,
+      claim,
+      JSON.stringify({ workflow_stage: "AUTO_ASSIGNED", identity_hiding: false }),
+      department,
+    ]);
+  await assert.rejects(finish("D9999"));
+  assert.equal(
+    await countRows(
+      db,
+      "grievances",
+      "where grievance_id=$1 and workflow_stage='ANALYZING' and identity_hiding",
+      [a.grievance_id]
+    ),
+    1
+  );
+  await finish("D901");
+  await assert.rejects(finish("D901"));
+  assert.equal(
+    await countRows(db, "notification_outbox", "where grievance_id=$1", [a.grievance_id]),
+    1
+  );
+});
+
+test("Review and assignment enforce replay scope, terminal states and audit rollback", async () => {
+  const id = "GRV-09587";
+  await insertGrievance(db, { id });
+  const review = (key: string, note: string, status: string) =>
+    db.query("select review_case($1,$2,$3,$4::jsonb,$5::jsonb)", [
+      id,
+      status === "Closed" ? "GRIEVANCE_CLOSED" : "STATUS_IN_PROGRESS",
+      key,
+      JSON.stringify({ note }),
+      JSON.stringify({ status, workflow_stage: "HUMAN_ASSIGNED" }),
+    ]);
+  await assert.rejects(
+    callAssignTx(db, { grievanceId: id, departmentId: "D901", idempotencyKey: "idem-db4" })
+  );
+  await review("progress-one", "Verified", "In Progress");
+  await review("progress-one", "Verified", "In Progress");
+  await assert.rejects(review("progress-one", "Changed", "Closed"));
+  assert.equal(await countRows(db, "action_logs", "where grievance_id=$1", [id]), 1);
+  await db.exec(
+    "alter table action_logs add constraint test_audit_failure check (action <> 'GRIEVANCE_CLOSED') not valid"
+  );
+  try {
+    await assert.rejects(review("close-case", "Completed", "Closed"));
+  } finally {
+    await db.exec("alter table action_logs drop constraint test_audit_failure");
+  }
+  assert.equal(
+    await countRows(db, "grievances", "where grievance_id=$1 and status='In Progress'", [id]),
+    1
+  );
+  await review("close-case", "Completed", "Closed");
+  await assert.rejects(
+    callAssignTx(db, { grievanceId: id, departmentId: "D901", idempotencyKey: "after-close" })
+  );
+});
+
+test("The 90-day recurrence count is independent of vector top-k and excludes later and protected cases", async () => {
+  await db.exec(`insert into grievances(grievance_id,complaint_text,category_id,normalized_taluka,submission_date,sensitive,identity_hiding)
+ select 'GRV-'||(20000+i),'Test report','C901','Taluka fixture',date '2026-12-16'-(i-1),i=2,i=3
+ from generate_series(0,93) i`);
+  const result = await db.query<{ n: number }>(
+    "select count_recurrences('GRV-00000','C901','2026-12-16','Taluka fixture',null,false) n"
+  );
+  assert.equal(result.rows[0]?.n, 89);
 });

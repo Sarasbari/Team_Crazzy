@@ -53,15 +53,15 @@ export type PatchGrievanceRequest = z.infer<typeof patchGrievanceRequestSchema>;
 /**
  * Gemini Call 1 — Structured Extract & Triage (AI_AGENT_SPEC.md §2)
  */
-export const geminiCall1OutputSchema = z.object({
-  summary_en: z.string().trim().min(1),
+export const geminiCall1OutputSchema = z.strictObject({
+  summary_en: z.string().trim().min(1).max(2000),
   language: detectedLanguageSchema,
   category_id: z.union([categoryIdSchema, z.literal("UNCLASSIFIED")]),
-  locality_extracted: z.string().trim().nullable(),
-  taluka_extracted: z.string().trim().nullable(),
+  locality_extracted: z.string().trim().max(120).nullable(),
+  taluka_extracted: z.string().trim().max(120).nullable(),
   urgency_candidate: prioritySchema,
-  missing_fields: z.array(z.string().trim()),
-  sensitive_signals: z.array(z.string().trim()),
+  missing_fields: z.array(z.string().trim().max(160)).max(12),
+  sensitive_signals: z.array(z.string().trim().max(160)).max(12),
   confidence: z.number().min(0).max(1),
 });
 
@@ -70,9 +70,9 @@ export type GeminiCall1Output = z.infer<typeof geminiCall1OutputSchema>;
 /**
  * Gemini Call 2 — Grounded Officer Rationale & Native Citizen Ack (AI_AGENT_SPEC.md §6)
  */
-export const geminiCall2OutputSchema = z.object({
-  officer_rationale: z.string().trim().min(1),
-  citizen_ack: z.string().trim().min(1),
+export const geminiCall2OutputSchema = z.strictObject({
+  officer_rationale: z.string().trim().min(1).max(1500),
+  citizen_ack: z.string().trim().min(1).max(1000),
 });
 
 export type GeminiCall2Output = z.infer<typeof geminiCall2OutputSchema>;

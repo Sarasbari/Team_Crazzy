@@ -4,10 +4,7 @@ import crypto from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseCsvBool, parseCsvInt, readCsvRecords } from "../scripts/lib/csv";
 import { setSupabaseAdminForTest } from "../src/lib/db/supabase";
-import {
-  normalizeLocality,
-  normalizeTaluka,
-} from "../src/lib/constants/nanded";
+import { normalizeLocality, normalizeTaluka } from "../src/lib/constants/nanded";
 import { REDACTED_COMPLAINT_PLACEHOLDER } from "../src/lib/constants/enums";
 import { buildLangfuseTraceUrl } from "../src/lib/telemetry/langfuse";
 import { evaluateAndLinkDuplicates } from "../src/lib/engines/duplicates";
@@ -37,10 +34,7 @@ import {
   GET as getMaintenance,
   POST as postMaintenance,
 } from "../src/app/api/v1/system/maintenance/route";
-import {
-  reapStuckAnalyses,
-  sweepOutboxRetries,
-} from "../src/lib/services/maintenance";
+import { reapStuckAnalyses, sweepOutboxRetries } from "../src/lib/services/maintenance";
 import {
   checkRateLimit,
   rejectOversizedBody,
@@ -197,10 +191,7 @@ class InMemorySupabase {
         state.payload = data;
         return builder;
       },
-      upsert(
-        data: Row | Row[],
-        opts?: { onConflict?: string; ignoreDuplicates?: boolean }
-      ) {
+      upsert(data: Row | Row[], opts?: { onConflict?: string; ignoreDuplicates?: boolean }) {
         state.mode = "upsert";
         state.payload = data;
         state.upsertOpts = opts ?? null;
@@ -241,7 +232,9 @@ class InMemorySupabase {
             if (op === "lte") return Number(v) <= Number(rawVal);
             if (op === "ilike") {
               const needle = rawVal.replace(/%/g, "").toLowerCase();
-              return String(v ?? "").toLowerCase().includes(needle);
+              return String(v ?? "")
+                .toLowerCase()
+                .includes(needle);
             }
             if (op === "in") {
               const list = rawVal.replace(/^\(|\)$/g, "").split(",");
@@ -327,18 +320,14 @@ class InMemorySupabase {
             clone.last_seen ??= new Date().toISOString();
           }
           if (
-            ["action_logs", "notification_outbox", "webhook_deliveries"].includes(
-              table
-            ) &&
+            ["action_logs", "notification_outbox", "webhook_deliveries"].includes(table) &&
             !clone.id
           ) {
             clone.id = crypto.randomUUID();
             clone.created_at ??= new Date().toISOString();
           }
           if (table === "action_logs" && clone.idempotency_key) {
-            const dup = rows.find(
-              (r) => r.idempotency_key === clone.idempotency_key
-            );
+            const dup = rows.find((r) => r.idempotency_key === clone.idempotency_key);
             if (dup) {
               return {
                 data: null,
@@ -359,9 +348,7 @@ class InMemorySupabase {
         const incoming = Array.isArray(state.payload)
           ? (state.payload as Row[])
           : [state.payload as Row];
-        const keys = (state.upsertOpts?.onConflict ?? "id")
-          .split(",")
-          .map((k) => k.trim());
+        const keys = (state.upsertOpts?.onConflict ?? "id").split(",").map((k) => k.trim());
         for (const item of incoming) {
           const idx = rows.findIndex((r) => keys.every((k) => r[k] === item[k]));
           if (idx >= 0) {
@@ -437,13 +424,82 @@ class InMemorySupabase {
   }
 
   async rpc(fnName: string, args: Record<string, unknown> = {}) {
+    if (fnName === "review_case") {
+      const row = this.tables.grievances.find((r) => r.grievance_id === args.p_id)!;
+      Object.assign(row, args.p_updates);
+      const id = crypto.randomUUID();
+      this.tables.action_logs.push({
+        id,
+        grievance_id: args.p_id,
+        action: args.p_action,
+        created_at: new Date().toISOString(),
+      });
+      return { data: { ...row, audit_id: id }, error: null };
+    }
+    if (fnName === "count_recurrences") {
+      return {
+        data: this.tables.grievances.filter(
+          (r) =>
+            r.category_id === args.p_category &&
+            r.grievance_id !== args.p_id &&
+            r.sensitive === args.p_sensitive &&
+            r.normalized_taluka === args.p_taluka &&
+            Math.abs(
+              Date.parse(String(r.submission_date)) - Date.parse(String(args.p_date))
+            ) <=
+              90 * 86400000
+        ).length,
+        error: null,
+      };
+    }
+    if (fnName === "create_intake") {
+      const existing =
+        args.p_key && this.tables.action_logs.find((l) => l.idempotency_key === args.p_key);
+      if (existing)
+        return {
+          data: {
+            ...this.tables.grievances.find(
+              (g) => g.grievance_id === (existing as Row).grievance_id
+            ),
+            deduplicated: true,
+          },
+          error: null,
+        };
+      const result = await (this as unknown as SupabaseClient)
+        .from("grievances")
+        .insert(args.p_row as Row)
+        .select("*")
+        .single();
+      await (this as unknown as SupabaseClient)
+        .from("action_logs")
+        .insert({
+          grievance_id: (result.data as Row).grievance_id,
+          action: "GRIEVANCE_SUBMITTED",
+          idempotency_key: args.p_key,
+        });
+      return result;
+    }
+    if (fnName === "reveal_identity") {
+      const row = this.tables.grievances.find((g) => g.grievance_id === args.p_id)!;
+      const audit_id = crypto.randomUUID();
+      this.tables.action_logs.push({
+        id: audit_id,
+        grievance_id: args.p_id,
+        action: "IDENTITY_UNMASKED",
+        created_at: new Date().toISOString(),
+      });
+      return {
+        data: { audit_id, grievance_id: args.p_id, complaint_text: row.complaint_text },
+        error: null,
+      };
+    }
     if (fnName === "match_similar_grievances") {
       const qVec = parseVector(args.query_embedding) ?? [];
       const includeSensitive = Boolean(args.include_sensitive);
       const excludeId = args.exclude_grievance_id as string | null;
       const limit = Number(args.match_count ?? 5);
 
-        const matches = this.tables.grievances
+      const matches = this.tables.grievances
         .filter((g) => {
           if (!g.embedding) return false;
           if (excludeId && g.grievance_id === excludeId) return false;
@@ -478,7 +534,9 @@ class InMemorySupabase {
       const out = this.tables.grievances
         .filter((g) => {
           if (g.category_id !== catId || g.grievance_id === excludeId) return false;
-          const gMs = new Date(`${String(g.submission_date).slice(0, 10)}T00:00:00.000Z`).getTime();
+          const gMs = new Date(
+            `${String(g.submission_date).slice(0, 10)}T00:00:00.000Z`
+          ).getTime();
           const diff = (refMs - gMs) / 86_400_000;
           return diff >= -1 && diff <= windowDays;
         })
@@ -546,9 +604,7 @@ class InMemorySupabase {
       const idemKey = args.p_idempotency_key as string | null;
 
       if (idemKey) {
-        const existingLog = this.tables.action_logs.find(
-          (l) => l.idempotency_key === idemKey
-        );
+        const existingLog = this.tables.action_logs.find((l) => l.idempotency_key === idemKey);
         if (existingLog) {
           const grv = this.tables.grievances.find(
             (g) => g.grievance_id === existingLog.grievance_id
@@ -647,6 +703,8 @@ const originalFetch = globalThis.fetch;
 
 function setupMockEnv(): InMemorySupabase {
   process.env.NIVARAN_ENABLE_TEST_DB_HOOK = "true";
+  process.env.NIVARAN_DEMO_SIMULATIONS = "true";
+  process.env.NIVARAN_INTERNAL_ORIGIN = "http://localhost";
   process.env.OFFICER_DEMO_TOKEN = "verify-m4-officer-token";
   delete process.env.GEMINI_API_KEY;
   delete process.env.LANGFUSE_PUBLIC_KEY;
@@ -658,13 +716,13 @@ function setupMockEnv(): InMemorySupabase {
 
   // Route internal mock-webhook HTTP calls through the real Next.js Route Handler
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const urlStr = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const urlStr =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const match = /^https?:\/\/localhost\/api\/v1\/mock-webhook\/([^/?]+)/i.exec(urlStr);
     if (match && match[1]) {
-      return postMockWebhook(
-        new Request(urlStr, init),
-        { params: Promise.resolve({ mock_webhook_id: match[1] }) }
-      );
+      return postMockWebhook(new Request(urlStr, init), {
+        params: Promise.resolve({ mock_webhook_id: match[1] }),
+      });
     }
     return originalFetch(input, init);
   }) as typeof fetch;
@@ -700,6 +758,9 @@ test("M4-1: Persist-first + Gemini outage preserves row in FAILED_ANALYSIS & sur
   // Simulate Gemini outage during /analyze (no GEMINI_API_KEY)
   const analyzeRes = await postAnalyze(
     new Request(`http://localhost/api/v1/grievances/${created.grievance_id}/analyze`, {
+      headers: {
+        "x-receipt-token": (created as unknown as { receipt_token: string }).receipt_token,
+      },
       method: "POST",
     }),
     { params: Promise.resolve({ id: created.grievance_id }) }
@@ -759,23 +820,22 @@ test("M4-2: Prompt injection + Sensitive C017 redaction + Unmask audit trail + 4
 
   await postAnalyze(
     new Request(`http://localhost/api/v1/grievances/${created.grievance_id}/analyze`, {
+      headers: {
+        "x-receipt-token": (created as unknown as { receipt_token: string }).receipt_token,
+      },
       method: "POST",
     }),
     { params: Promise.resolve({ id: created.grievance_id }) }
   );
 
-  const grvRow = db.tables.grievances.find(
-    (g) => g.grievance_id === created.grievance_id
-  )!;
+  const grvRow = db.tables.grievances.find((g) => g.grievance_id === created.grievance_id)!;
   assert.equal(grvRow.sensitive, true);
   assert.equal(grvRow.identity_hiding, true);
   assert.equal(grvRow.status, "Submitted");
   assert.equal(grvRow.ai_auto_closed, false);
   assert.ok(
     db.tables.action_logs.some(
-      (l) =>
-        l.grievance_id === created.grievance_id &&
-        l.action === "PROMPT_INJECTION_BLOCKED"
+      (l) => l.grievance_id === created.grievance_id && l.action === "PROMPT_INJECTION_BLOCKED"
     )
   );
 
@@ -839,9 +899,7 @@ test("M4-2: Prompt injection + Sensitive C017 redaction + Unmask audit trail + 4
   assert.ok(unmaskedJson.complaint_text.includes("Wazirabad"));
   assert.ok(
     db.tables.action_logs.some(
-      (l) =>
-        l.id === unmaskedJson.audit_id &&
-        l.action === "IDENTITY_UNMASKED"
+      (l) => l.id === unmaskedJson.audit_id && l.action === "IDENTITY_UNMASKED"
     )
   );
 });
@@ -956,8 +1014,14 @@ test("M4-3: Assignment idempotency + Webhook failure keeps assignment committed 
   const delJson = (await delRes.json()) as {
     deliveries: Array<{ response_status: number; grievance_id: string }>;
   };
-  assert.ok(delJson.deliveries.some((d) => d.grievance_id === grievance_id && d.response_status === 200));
-  assert.ok(delJson.deliveries.some((d) => d.grievance_id === grv2 && d.response_status === 503));
+  assert.ok(
+    delJson.deliveries.some(
+      (d) => d.grievance_id === grievance_id && d.response_status === 200
+    )
+  );
+  assert.ok(
+    delJson.deliveries.some((d) => d.grievance_id === grv2 && d.response_status === 503)
+  );
 });
 
 test("M4-4: Cross-language duplicate grouping vs cross-taluka isolation + Incident confirm/reject + SLA D019 guard", async () => {
@@ -1091,7 +1155,7 @@ test("M4-4: Cross-language duplicate grouping vs cross-taluka isolation + Incide
   assert.equal(d019Sla.risk_band, "LIMITED_HISTORY");
 });
 
-test("M4-5: Citizen PATCH, Officer review lifecycle, UNCLASSIFIED policy, mock-webhook 200, and seed-status", async () => {
+test("M4-5: Citizen PATCH, Officer review lifecycle, UNCLASSIFIED policy, mock-webhook provenance, and seed-status", async () => {
   const db = setupMockEnv();
 
   const createRes = await postGrievance(
@@ -1101,12 +1165,12 @@ test("M4-5: Citizen PATCH, Officer review lifecycle, UNCLASSIFIED policy, mock-w
       body: JSON.stringify({ complaint_text: "Citizen needs drainage check in Lahan" }),
     })
   );
-  const { grievance_id } = (await createRes.json()) as { grievance_id: string };
+  const { grievance_id, receipt_token } = await createRes.json();
 
   const patchRes = await patchGrievance(
     new Request(`http://localhost/api/v1/grievances/${grievance_id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-receipt-token": receipt_token },
       body: JSON.stringify({
         broad_location_taluka: "Ardhapur",
         broad_location_locality: "Lahan",
@@ -1150,7 +1214,7 @@ test("M4-5: Citizen PATCH, Officer review lifecycle, UNCLASSIFIED policy, mock-w
   assert.equal(unclassifiedPolicy.category_id, null);
   assert.equal(unclassifiedPolicy.workflow_stage, "UNCLASSIFIED");
 
-  // Direct mock webhook receiver 200 OK check
+  // Unauthenticated delivery must not enter the ledger.
   const mwRes = await postMockWebhook(
     new Request("http://localhost/api/v1/mock-webhook/MOCK-WEBHOOK-D003", {
       method: "POST",
@@ -1159,7 +1223,7 @@ test("M4-5: Citizen PATCH, Officer review lifecycle, UNCLASSIFIED policy, mock-w
     }),
     { params: Promise.resolve({ mock_webhook_id: "MOCK-WEBHOOK-D003" }) }
   );
-  assert.equal(mwRes.status, 200);
+  assert.equal(mwRes.status, 401);
 
   // Seed status endpoint returns real counts
   const seedRes = await getSeedStatus(
@@ -1182,7 +1246,7 @@ test("M4-5: Citizen PATCH, Officer review lifecycle, UNCLASSIFIED policy, mock-w
 
 async function submitHardeningGrievance(
   complaint = "Biloli water pipeline leak near the primary school gate"
-): Promise<{ grievance_id: string }> {
+): Promise<{ grievance_id: string; receipt_token: string }> {
   const res = await postGrievance(
     new Request("http://localhost/api/v1/grievances", {
       method: "POST",
@@ -1196,7 +1260,7 @@ async function submitHardeningGrievance(
     })
   );
   assert.equal(res.status, 201);
-  return (await res.json()) as { grievance_id: string };
+  return await res.json();
 }
 
 function replaceGrievance(
@@ -1215,7 +1279,7 @@ function analyzeRequest(grievanceId: string, retry = false): Promise<Response> {
   return postAnalyze(
     new Request(
       `http://localhost/api/v1/grievances/${grievanceId}/analyze${retry ? "?retry=1" : ""}`,
-      { method: "POST" }
+      { method: "POST", headers: { "x-officer-token": "verify-m4-officer-token" } }
     ),
     { params: Promise.resolve({ id: grievanceId }) }
   );
@@ -1275,27 +1339,23 @@ test("H2: stuck ANALYZING rows are reaped to FAILED_ANALYSIS", async () => {
   assert.equal(result.reaped, 1);
   assert.deepEqual(result.grievance_ids, [stale.grievance_id]);
   assert.equal(
-    db.tables.grievances.find((g) => g.grievance_id === stale.grievance_id)!
-      .workflow_stage,
+    db.tables.grievances.find((g) => g.grievance_id === stale.grievance_id)!.workflow_stage,
     "FAILED_ANALYSIS"
   );
   assert.ok(
     db.tables.action_logs.some(
-      (l) =>
-        l.grievance_id === stale.grievance_id &&
-        l.action === "STUCK_ANALYSIS_REAPED"
+      (l) => l.grievance_id === stale.grievance_id && l.action === "STUCK_ANALYSIS_REAPED"
     )
   );
   assert.equal(
-    db.tables.grievances.find((g) => g.grievance_id === fresh.grievance_id)!
-      .workflow_stage,
+    db.tables.grievances.find((g) => g.grievance_id === fresh.grievance_id)!.workflow_stage,
     "ANALYZING"
   );
 });
 
 test("H3: citizen PATCH resets stale classification and embedding but never un-redacts", async () => {
   const db = setupMockEnv();
-  const { grievance_id } = await submitHardeningGrievance();
+  const { grievance_id, receipt_token } = await submitHardeningGrievance();
 
   replaceGrievance(db, grievance_id, {
     workflow_stage: "AUTO_ASSIGNED",
@@ -1320,7 +1380,7 @@ test("H3: citizen PATCH resets stale classification and embedding but never un-r
   const res = await patchGrievance(
     new Request(`http://localhost/api/v1/grievances/${grievance_id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-receipt-token": receipt_token },
       body: JSON.stringify({
         additional_details: "Please inspect the valve near the temple today.",
       }),
@@ -1365,9 +1425,7 @@ test("H4: citizen submit honours Idempotency-Key without creating duplicates", a
   );
   assert.equal(first.status, 201);
   const firstJson = (await first.json()) as { grievance_id: string };
-  const liveBefore = db.tables.grievances.filter(
-    (g) => g.data_origin === "LIVE"
-  ).length;
+  const liveBefore = db.tables.grievances.filter((g) => g.data_origin === "LIVE").length;
 
   const second = await postGrievance(
     new Request("http://localhost/api/v1/grievances", {
@@ -1413,9 +1471,7 @@ test("H5: outbox sweeper delivers due RETRYING rows", async () => {
   const row = db.tables.notification_outbox.find((o) => o.id === "ob-hardening-1")!;
   assert.equal(row.status, "DELIVERED");
   assert.equal(row.attempts, 2);
-  assert.ok(
-    db.tables.webhook_deliveries.some((d) => d.outbox_id === "ob-hardening-1")
-  );
+  assert.ok(db.tables.webhook_deliveries.some((d) => d.outbox_id === "ob-hardening-1"));
 });
 
 test("H6: fixed-window limiter and body cap reject abuse", () => {
@@ -1540,10 +1596,7 @@ test("H8: officer queue supports offset pagination", async () => {
   };
   assert.equal(secondJson.items.length, 1);
   assert.equal(secondJson.offset, 1);
-  assert.notEqual(
-    secondJson.items[0]?.grievance_id,
-    firstJson.items[0]?.grievance_id
-  );
+  assert.notEqual(secondJson.items[0]?.grievance_id, firstJson.items[0]?.grievance_id);
 });
 
 test("H9: Langfuse trace links use the v3 project route", () => {
@@ -1579,4 +1632,72 @@ test("H9: Langfuse trace links use the v3 project route", () => {
     if (previous.project === undefined) delete process.env.LANGFUSE_PROJECT_ID;
     else process.env.LANGFUSE_PROJECT_ID = previous.project;
   }
+});
+
+test("Public ID is never a credential, even during pending intake", async () => {
+  setupMockEnv();
+  const { grievance_id: id, receipt_token } = await submitHardeningGrievance();
+  const context = { params: Promise.resolve({ id }) };
+  const url = "http://localhost/api/v1/grievances/" + id;
+  for (const headers of [{}, { "x-receipt-token": receipt_token }] as HeadersInit[]) {
+    const res = await getGrievance(new Request(url, { headers }), context);
+    assert.equal((await res.json()).complaint_text, REDACTED_COMPLAINT_PLACEHOLDER);
+  }
+  assert.equal(
+    (
+      await patchGrievance(
+        new Request(url, {
+          method: "PATCH",
+          body: JSON.stringify({ summary_en: "Test change" }),
+        }),
+        context
+      )
+    ).status,
+    403
+  );
+  assert.equal(
+    (await postAnalyze(new Request(url + "/analyze", { method: "POST" }), context)).status,
+    403
+  );
+  assert.equal(
+    (
+      await postAnalyze(
+        new Request(url + "/analyze?retry=1", {
+          method: "POST",
+          headers: { "x-receipt-token": receipt_token },
+        }),
+        context
+      )
+    ).status,
+    401
+  );
+});
+
+test("Failure demo requires both receipt and officer, records simulation and preserves ID", async () => {
+  const db = setupMockEnv();
+  const { grievance_id: id, receipt_token } = await submitHardeningGrievance();
+  const run = (officer: boolean) =>
+    postAnalyze(
+      new Request("http://localhost/api/v1/grievances/" + id + "/analyze", {
+        method: "POST",
+        headers: {
+          "x-receipt-token": receipt_token,
+          "x-demo-failure": "offline",
+          ...(officer ? { "x-officer-token": "verify-m4-officer-token" } : {}),
+        },
+      }),
+      { params: Promise.resolve({ id }) }
+    );
+  assert.equal((await run(false)).status, 403);
+  process.env.NIVARAN_DEMO_SIMULATIONS = "false";
+  assert.equal((await run(true)).status, 403);
+  process.env.NIVARAN_DEMO_SIMULATIONS = "true";
+  const response = await run(true);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.grievance_id, id);
+  assert.equal(data.workflow_stage, "FAILED_ANALYSIS");
+  assert.equal(data.identity_hiding, true);
+  assert.equal(data.trace_id, null);
+  assert.ok(db.tables.action_logs.some((a) => a.action === "DEMO_OFFLINE"));
 });

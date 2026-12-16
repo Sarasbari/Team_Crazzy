@@ -3,8 +3,8 @@ type: object
 cluster: api
 universe: live
 status: verified
-verified_at: 2026-12-15
-git_ref: f483d31+working-tree
+verified_at: 2026-12-16
+git_ref: e7248ab+audit-hardening
 entity: src/app/api/v1/intake/voice/route.ts
 description: Public Sarvam saaras:v4 multipart REST STT route with 50 Nanded keyterms.
 ---
@@ -19,11 +19,11 @@ Server-side voice transcription handler (`POST /api/v1/intake/voice`) wrapping S
 
 ## Shape
 
-- Guards: `503` if `SARVAM_API_KEY` absent, `400` on missing audio or duration `> 30s`, `413` above `15MB`.
+- Guards: `enforceRateLimit` + `rejectOversizedBody` (`guards.ts`), `503` if `SARVAM_API_KEY` absent, `400` on missing/corrupt audio or inspected `audioDuration(blob) > 30s` (`mediabunny` via `audio.ts`), `413` above `15MB`.
 - Passes `SARVAM_NANDED_KEYTERMS` (`50` terms) JSON-encoded alongside `model=saaras:v4`, `mode=transcribe`.
 - Traces via `withTracedSpan` + `scheduleLangfuseFlush()`.
 
-Citations: `src/app/api/v1/intake/voice/route.ts:8`, `src/app/api/v1/intake/voice/route.ts:13`, `src/lib/constants/nanded.ts:66`.
+Citations: `src/app/api/v1/intake/voice/route.ts:10`, `src/app/api/v1/intake/voice/route.ts:15`, `src/lib/ai/audio.ts:4`, `src/lib/http/guards.ts:85`, `src/lib/constants/nanded.ts:66`.
 
 ## Connected to
 
@@ -32,7 +32,7 @@ Citations: `src/app/api/v1/intake/voice/route.ts:8`, `src/app/api/v1/intake/voic
 
 ## If you change this
 
-- **Hits:** `src/components/citizen/use-voice-recorder.ts`, `src/lib/schemas/intake.ts`, `tests/smoke-m2.test.ts`
+- **Hits:** `src/components/citizen/use-voice-recorder.ts`, `src/lib/ai/audio.ts`, `src/lib/schemas/intake.ts`, `tests/smoke-m2.test.ts`, `tests/hardening.test.ts`
 - **Does not hit:** Supabase tables or Gemini endpoints
 
 ## Surfaces
@@ -44,4 +44,5 @@ Citations: `src/app/api/v1/intake/voice/route.ts:8`, `src/app/api/v1/intake/voic
 ## See
 
 - Source: [route.ts](../../../src/app/api/v1/intake/voice/route.ts)
+- Audio Duration: [audio.ts](../../../src/lib/ai/audio.ts)
 - Keyterms: [nanded.ts](../../../src/lib/constants/nanded.ts)

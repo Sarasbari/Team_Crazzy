@@ -1,8 +1,8 @@
 ---
 type: process
 status: verified
-verified_at: 2026-12-15
-git_ref: f483d31+working-tree
+verified_at: 2026-12-16
+git_ref: e7248ab+audit-hardening
 consumes: [../objects/api/officer-routes.md, ../objects/domain/grievance.md]
 produces: [../objects/domain/audit-outbox.md]
 description: Role-restricted, reason-audited reveal of identity-protected complaints without PII leakage.
@@ -22,10 +22,10 @@ An authenticated officer sends `POST /api/v1/grievances/[id]/unmask` with `{ rea
 
 ## Steps
 
-1. Enforce `requireOfficerAuth` + `unmaskGrievanceRequestSchema` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:17`).
-2. Check existing `idempotency_key` in `action_logs` if supplied (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:59`).
-3. Start Langfuse span with `grievance_id` + `reason` only — never `complaint_text` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:88`).
-4. Insert `IDENTITY_UNMASKED` into `action_logs` and return `complaint_text` + `audit_id` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:95`).
+1. Enforce `requireOfficerAuth` + `unmaskGrievanceRequestSchema` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:11`).
+2. Open Langfuse span `nivaran.officer.identity_unmask` with `grievance_id` + `unmask_reason_length` only — never `complaint_text` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:40`).
+3. Call `reveal_identity` RPC (`supabase/migrations/202612160001_privacy.sql:38`) which locks the row, scopes `idempotency_key` to grievance/actor/reason/revision, writes `IDENTITY_UNMASKED`, and returns raw `complaint_text` + `audit_id` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:51`).
+4. Return `Cache-Control: no-store` response (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:64`).
 
 ## If you change this
 

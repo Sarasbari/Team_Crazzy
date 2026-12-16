@@ -9,7 +9,7 @@ function sha256(value: string): Buffer {
 
 export function isValidOfficerToken(candidate: string | null | undefined): boolean {
   const expected = process.env.OFFICER_DEMO_TOKEN?.trim();
-  if (!expected || !candidate) return false;
+  if (!expected || typeof candidate !== "string") return false;
   const trimmed = candidate.trim();
   if (!trimmed) return false;
   return crypto.timingSafeEqual(sha256(trimmed), sha256(expected));
@@ -22,7 +22,11 @@ function readCookieValue(cookieHeader: string | null, cookieName: string): strin
     if (idx <= 0) continue;
     const name = part.slice(0, idx).trim();
     if (name === cookieName) {
-      return decodeURIComponent(part.slice(idx + 1).trim());
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return null;
+      }
     }
   }
   return null;
@@ -39,10 +43,7 @@ export function verifyOfficerAuth(request: Request): OfficerAuthResult {
     return { authorized: true, actor: "HUMAN_OFFICER" };
   }
 
-  const cookieToken = readCookieValue(
-    request.headers.get("cookie"),
-    OFFICER_COOKIE_NAME
-  );
+  const cookieToken = readCookieValue(request.headers.get("cookie"), OFFICER_COOKIE_NAME);
   if (isValidOfficerToken(cookieToken)) {
     return { authorized: true, actor: "HUMAN_OFFICER" };
   }

@@ -6,6 +6,8 @@ export const AUTO_VALUE = "__AUTO__";
 
 export interface CitizenRecordState {
   grievance_id: string;
+  public_tracking?: boolean;
+  data_origin?: "SYNTHETIC_DEMO" | "LIVE";
   status: OfficialStatus;
   workflow_stage: WorkflowStage;
   category_id: string | null;

@@ -15,7 +15,15 @@ export function sanitizeWebhookPayload(
 ): Record<string, unknown> {
   if (payload.identity_hiding === true) {
     return {
-      ...payload,
+      event_type: payload.event_type,
+      grievance_id: payload.grievance_id,
+      department_id: payload.department_id,
+      mock_webhook_id: payload.mock_webhook_id,
+      outbox_id: payload.outbox_id,
+      identity_hiding: true,
+      status: payload.status,
+      workflow_stage: payload.workflow_stage,
+      sensitive: payload.sensitive,
       complaint_text: REDACTED_COMPLAINT_PLACEHOLDER,
     };
   }
@@ -62,6 +70,7 @@ export async function recordMockWebhookDelivery(params: {
     .from("webhook_deliveries")
     .insert({
       outbox_id: outboxId,
+      delivery_key: responseStatus === 200 ? outboxId : null,
       mock_webhook_id: params.mockWebhookId,
       grievance_id: grievanceId,
       request_payload: sanitized,
@@ -71,6 +80,14 @@ export async function recordMockWebhookDelivery(params: {
     .select("id")
     .single();
 
+  if (insErr?.code === "23505" && outboxId) {
+    const { data: prior } = await supabase
+      .from("webhook_deliveries")
+      .select("id")
+      .eq("delivery_key", outboxId)
+      .maybeSingle();
+    if (prior) return { ok: true, status: 200, latency_ms: latencyMs, delivery_id: prior.id };
+  }
   if (insErr) {
     throw new Error(`Failed recording webhook_deliveries: ${insErr.message}`);
   }
@@ -104,6 +121,37 @@ export async function dispatchOutboxItem(params: {
   }
 
   const row = outbox as NotificationOutboxRow;
+  const lease = crypto.randomUUID();
+  if (
+    !["PENDING", "RETRYING"].includes(row.status) ||
+    Date.parse(row.next_retry_at) > Date.now() + 1000
+  ) {
+    return {
+      outbox_id: row.id,
+      mock_webhook_id: row.mock_webhook_id,
+      outbox_status: row.status,
+      http_status: 0,
+      latency_ms: 0,
+    };
+  }
+  const { data: locked, error: lockError } = await supabase
+    .from("notification_outbox")
+    .update({ lease_id: lease, next_retry_at: new Date(Date.now() + 60000).toISOString() })
+    .eq("id", row.id)
+    .eq("status", row.status)
+    .eq("next_retry_at", row.next_retry_at)
+    .eq("attempts", row.attempts)
+    .select("id")
+    .maybeSingle();
+  if (lockError) throw new Error("Outbox lease failed");
+  if (!locked)
+    return {
+      outbox_id: row.id,
+      mock_webhook_id: row.mock_webhook_id,
+      outbox_status: row.status,
+      http_status: 0,
+      latency_ms: 0,
+    };
   const startedAt = Date.now();
   const sanitizedPayload = sanitizeWebhookPayload({
     ...row.payload,
@@ -115,18 +163,21 @@ export async function dispatchOutboxItem(params: {
   let delivered = false;
 
   try {
-    if (params.origin && /^https?:\/\//i.test(params.origin)) {
+    const trusted = process.env.NIVARAN_INTERNAL_ORIGIN?.trim();
+    if (trusted && params.origin === trusted) {
       const targetUrl = new URL(
         `/api/v1/mock-webhook/${encodeURIComponent(row.mock_webhook_id)}`,
-        params.origin
+        trusted
       );
       const res = await fetch(targetUrl, {
         method: "POST",
         headers: {
           "content-type": "application/json",
+          "x-outbox-lease": lease,
           ...(params.simulateFailure ? { "x-simulate-webhook-failure": "true" } : {}),
         },
         body: JSON.stringify(sanitizedPayload),
+        redirect: "error",
         signal: AbortSignal.timeout(5000),
       });
       httpStatus = res.status;
@@ -160,14 +211,19 @@ export async function dispatchOutboxItem(params: {
     nextRetryAt = new Date(Date.now() + delaySeconds * 1000).toISOString();
   }
 
-  await supabase
+  const { error: saveError } = await supabase
     .from("notification_outbox")
     .update({
       status: nextStatus,
+      lease_id: null,
       attempts: nextAttempts,
       next_retry_at: nextRetryAt,
     })
-    .eq("id", row.id);
+    .eq("id", row.id)
+    .eq("lease_id", lease)
+    .select("id")
+    .single();
+  if (saveError) throw new Error("Outbox result could not be saved");
 
   return {
     outbox_id: row.id,

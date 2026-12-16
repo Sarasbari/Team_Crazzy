@@ -5,12 +5,10 @@ import {
   normalizeLocality,
   normalizeTaluka,
 } from "@/lib/constants/nanded";
-import {
-  enforceRateLimit,
-  rejectOversizedBody,
-} from "@/lib/http/guards";
+import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import { jsonError } from "@/lib/http/responses";
-import { logEvent, logRequest } from "@/lib/observability/logger";
+import { digest, newReceipt } from "@/lib/auth/receipt";
+import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
 import {
   createGrievanceRequestSchema,
   createGrievanceResponseSchema,
@@ -20,7 +18,6 @@ import {
 const MAX_BODY_BYTES = 64 * 1024;
 
 export async function POST(request: Request) {
-  const startedAt = Date.now();
   const rateLimited = enforceRateLimit(request, "grievances:create", {
     limit: 20,
     windowMs: 60_000,
@@ -66,116 +63,54 @@ export async function POST(request: Request) {
 
   const normalizedLocality = normalizeLocality(broad_location_locality);
   const normalizedTaluka =
-    normalizeTaluka(broad_location_taluka) ??
-    inferTalukaFromLocality(normalizedLocality);
+    normalizeTaluka(broad_location_taluka) ?? inferTalukaFromLocality(normalizedLocality);
 
   const supabase = getSupabaseAdmin();
 
-  // Idempotent replay: a repeated submit with the same key returns the original
-  // grievance instead of creating a duplicate (best-effort within the DB race).
-  if (idempotencyKey) {
-    const { data: existingLog, error: idemErr } = await supabase
-      .from("action_logs")
-      .select("grievance_id")
-      .eq("idempotency_key", idempotencyKey)
-      .maybeSingle();
-
-    if (idemErr) {
-      return jsonError(
-        `Idempotency lookup failed: ${idemErr.message}`,
-        500,
-        "DB_ERROR"
-      );
-    }
-
-    if (existingLog?.grievance_id) {
-      const { data: existing } = await supabase
-        .from("grievances")
-        .select(
-          "grievance_id, status, workflow_stage, normalized_taluka, normalized_locality"
-        )
-        .eq("grievance_id", existingLog.grievance_id)
-        .maybeSingle();
-
-      if (existing) {
-        return NextResponse.json(
-          {
-            grievance_id: existing.grievance_id,
-            status: existing.status,
-            workflow_stage: existing.workflow_stage,
-            normalized_taluka: existing.normalized_taluka ?? null,
-            normalized_locality: existing.normalized_locality ?? null,
-            deduplicated: true,
-          },
-          { status: 200 }
-        );
-      }
-    }
-  }
-
-  // Persist-First (No Silent Drops): commit DB row before any AI/embedding/webhook runs
-  const { data: inserted, error: insertErr } = await supabase
-    .from("grievances")
-    .insert({
+  const receipt = newReceipt(request);
+  const screen = runPreLlmSafetyScreen(complaint_text);
+  const { data, error } = await supabase.rpc("create_intake", {
+    p_key: idempotencyKey ? "intake:" + digest(idempotencyKey) : null,
+    p_hash: digest(JSON.stringify(parsed.data)),
+    p_row: {
       complaint_text,
-      category_id: null,
-      department_id: null,
+      language: language ?? null,
       broad_location_taluka: broad_location_taluka ?? normalizedTaluka,
       broad_location_locality: broad_location_locality ?? normalizedLocality,
       normalized_taluka: normalizedTaluka,
       normalized_locality: normalizedLocality,
+      receipt_hash: digest(receipt),
+      sensitive: screen.pre_screen_sensitive,
+      identity_hiding: true,
+      data_origin: "LIVE",
       status: "Submitted",
       workflow_stage: "ANALYSIS_PENDING",
-      data_origin: "LIVE",
-      language: language ?? null,
       ai_auto_closed: false,
-      resolution_actor: "NOT_RESOLVED",
-    })
-    .select("grievance_id, status, workflow_stage, normalized_taluka, normalized_locality")
-    .single();
-
-  if (insertErr || !inserted) {
-    return jsonError(
-      `Failed persisting grievance: ${insertErr?.message ?? "Unknown DB error"}`,
-      500,
-      "DB_INSERT_FAILED"
-    );
-  }
-
-  const { error: logErr } = await supabase.from("action_logs").insert({
-    grievance_id: inserted.grievance_id,
-    actor: "CITIZEN",
-    action: "GRIEVANCE_SUBMITTED",
-    arguments: {
-      normalized_taluka: inserted.normalized_taluka,
-      normalized_locality: inserted.normalized_locality,
-      language: language ?? null,
-    },
-    result: {
-      status: inserted.status,
-      workflow_stage: inserted.workflow_stage,
-    },
-    ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
-  });
-
-  if (logErr) {
-    logEvent("warn", "grievance.submit_log_failed", {
-      grievance_id: inserted.grievance_id,
-      idempotency_key: idempotencyKey,
-      error: logErr.message,
-    });
-  }
-
-  const payload = createGrievanceResponseSchema.parse(inserted);
-  logRequest({
-    route: "/api/v1/grievances",
-    method: "POST",
-    status: 201,
-    durationMs: Date.now() - startedAt,
-    fields: {
-      grievance_id: payload.grievance_id,
-      idempotency_key: idempotencyKey,
     },
   });
-  return NextResponse.json(payload, { status: 201 });
+  if (error || !data) {
+    if (error?.code === "23505")
+      return jsonError("Submission key already used.", 409, "KEY_CONFLICT");
+    return jsonError("Could not save complaint. Retry with the same key.", 500, "DB_ERROR");
+  }
+  // A replay never issues a replacement credential to a holder of the key alone.
+  const { receipt_hash, ...result } = data;
+  const payload = result.deduplicated
+    ? {
+        grievance_id: result.grievance_id,
+        status: result.status,
+        workflow_stage: result.workflow_stage,
+        normalized_taluka: receipt_hash === digest(receipt) ? result.normalized_taluka : null,
+        normalized_locality:
+          receipt_hash === digest(receipt) ? result.normalized_locality : null,
+        deduplicated: true,
+      }
+    : createGrievanceResponseSchema.parse(result);
+  return NextResponse.json(
+    {
+      ...payload,
+      ...(receipt_hash === digest(receipt) ? { receipt_token: receipt } : {}),
+    },
+    { status: result.deduplicated ? 200 : 201, headers: { "Cache-Control": "no-store" } }
+  );
 }

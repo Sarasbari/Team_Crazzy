@@ -1,5 +1,5 @@
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { AI_MODELS, REDACTED_COMPLAINT_PLACEHOLDER } from "@/lib/constants/enums";
+import { AI_MODELS } from "@/lib/constants/enums";
 import {
   inferTalukaFromLocality,
   normalizeLocality,
@@ -21,13 +21,8 @@ import {
 } from "@/lib/engines/duplicates";
 import { computeDepartmentSlaRisk } from "@/lib/engines/sla";
 import { dispatchOutboxItem } from "@/lib/webhooks/outbox";
-import { redactPiiText, withTracedSpan } from "@/lib/telemetry/langfuse";
-import type {
-  AssignTxRow,
-  CategoryMasterRow,
-  DepartmentRow,
-  GrievanceRow,
-} from "@/lib/db/types";
+import { withTracedSpan } from "@/lib/telemetry/langfuse";
+import type { CategoryMasterRow, DepartmentRow, GrievanceRow } from "@/lib/db/types";
 import type { AnalyzeGrievanceResponse, SlaAssessmentDto } from "@/lib/schemas";
 
 // If Call 1 (and the vector tools) already consumed most of the budget, skip
@@ -36,6 +31,8 @@ const CALL_2_SKIP_AFTER_MS = 7_000;
 
 export async function analyzeGrievancePipeline(params: {
   grievanceId: string;
+  claim: string;
+  simulation?: string | null;
   requestOrigin?: string | null;
 }): Promise<AnalyzeGrievanceResponse> {
   const analysisStartedAt = Date.now();
@@ -63,9 +60,7 @@ export async function analyzeGrievancePipeline(params: {
     ]);
 
   if (catsErr || deptsErr) {
-    throw new Error(
-      `Failed loading master tables: ${catsErr?.message ?? deptsErr?.message}`
-    );
+    throw new Error(`Failed loading master tables: ${catsErr?.message ?? deptsErr?.message}`);
   }
 
   const categories = (catsData ?? []) as CategoryMasterRow[];
@@ -73,13 +68,16 @@ export async function analyzeGrievancePipeline(params: {
   const categoryMap = new Map(categories.map((c) => [c.category_id, c]));
   const deptMap = new Map(departments.map((d) => [d.department_id, d]));
 
-  await supabase
-    .from("grievances")
-    .update({ workflow_stage: "ANALYZING" })
-    .eq("grievance_id", grievance.grievance_id);
-
   // Stage 1: Deterministic Pre-LLM Safety Screen
-  const preScreen = runPreLlmSafetyScreen(grievance.complaint_text);
+  const preScreen = runPreLlmSafetyScreen(
+    [
+      grievance.complaint_text,
+      grievance.broad_location_taluka,
+      grievance.broad_location_locality,
+    ]
+      .filter(Boolean)
+      .join(" ")
+  );
 
   const { result } = await withTracedSpan(
     {
@@ -93,15 +91,10 @@ export async function analyzeGrievancePipeline(params: {
       },
       input: {
         grievance_id: grievance.grievance_id,
-        taluka: grievance.broad_location_taluka,
-        locality: grievance.broad_location_locality,
-        complaint_preview: preScreen.pre_screen_sensitive
-          ? REDACTED_COMPLAINT_PLACEHOLDER
-          : redactPiiText(preScreen.normalized_text).slice(0, 280),
       },
     },
     async (rootSpan): Promise<AnalyzeGrievanceResponse> => {
-      const traceId = rootSpan.spanContext().traceId;
+      const traceId = rootSpan.isRecording() ? rootSpan.spanContext().traceId : null;
 
       if (preScreen.prompt_injection_detected) {
         await supabase.from("action_logs").insert({
@@ -113,8 +106,21 @@ export async function analyzeGrievancePipeline(params: {
         });
       }
 
+      if (params.simulation) {
+        const { error } = await supabase
+          .from("action_logs")
+          .insert({
+            grievance_id: grievance.grievance_id,
+            actor: "HUMAN_OFFICER",
+            action: "DEMO_" + params.simulation.toUpperCase(),
+            arguments: {},
+            result: { simulated: true },
+          });
+        if (error) throw new Error("Demo audit unavailable");
+      }
       // Stage 2: Gemini Call 1 (Extract & Triage)
       let call1Output;
+      let extractionAttempts = 0;
       try {
         const call1Res = await withTracedSpan(
           {
@@ -129,8 +135,15 @@ export async function analyzeGrievancePipeline(params: {
             },
           },
           async (span) => {
+            if (params.simulation === "offline")
+              throw new GeminiAnalysisError("DEMO_OFFLINE", "Simulated outage");
+            if (params.simulation === "invalid") {
+              const { geminiCall1OutputSchema } = await import("@/lib/schemas/grievance");
+              if (!geminiCall1OutputSchema.safeParse({ category_id: "missing" }).success)
+                throw new GeminiAnalysisError("DEMO_INVALID", "Simulated invalid output");
+            }
             const res = await runGeminiCall1({
-              normalizedText: preScreen.normalized_text,
+              normalizedText: grievance.complaint_text.normalize("NFKC"),
               categories,
               talukaHint: grievance.broad_location_taluka,
               localityHint: grievance.broad_location_locality,
@@ -149,25 +162,31 @@ export async function analyzeGrievancePipeline(params: {
           }
         );
         call1Output = call1Res.result.output;
+        extractionAttempts = call1Res.result.attempts;
       } catch (err) {
         const reasonMsg =
-          err instanceof GeminiAnalysisError
-            ? err.message
-            : err instanceof Error
-              ? err.message
-              : "Gemini Call 1 failed";
-
-        const failedSensitive = preScreen.pre_screen_sensitive;
-        await supabase
+          err instanceof GeminiAnalysisError ? err.code : "PROVIDER_UNAVAILABLE";
+        const failedSensitive = grievance.sensitive || preScreen.pre_screen_sensitive;
+        const { error: failureError } = await supabase
           .from("grievances")
           .update({
+            analysis_claim: null,
+            decision_evidence: {
+              failure: reasonMsg,
+              duration_ms: Date.now() - analysisStartedAt,
+            },
             workflow_stage: "FAILED_ANALYSIS",
             sensitive: failedSensitive,
-            identity_hiding: failedSensitive,
+            identity_hiding: true,
             priority: failedSensitive ? "CRITICAL" : grievance.priority,
             trace_id: traceId,
           })
-          .eq("grievance_id", grievance.grievance_id);
+          .eq("grievance_id", grievance.grievance_id)
+          .eq("analysis_claim", params.claim)
+          .eq("workflow_stage", "ANALYZING")
+          .select("grievance_id")
+          .single();
+        if (failureError) throw new Error("Analysis claim expired");
 
         await supabase.from("action_logs").insert({
           grievance_id: grievance.grievance_id,
@@ -194,11 +213,10 @@ export async function analyzeGrievancePipeline(params: {
           priority: failedSensitive ? "CRITICAL" : grievance.priority,
           sla_days: null,
           sensitive: failedSensitive,
-          identity_hiding: failedSensitive,
+          identity_hiding: true,
           language: grievance.language as AnalyzeGrievanceResponse["language"],
           summary_en: null,
-          citizen_ack:
-            "Your grievance is safely saved and queued for manual officer triage.",
+          citizen_ack: "Your grievance is safely saved and queued for manual officer triage.",
           officer_rationale: `Automated analysis failed (${reasonMsg}); complaint preserved for officer review.`,
           missing_fields: [],
           normalized_taluka: normalizeTaluka(grievance.broad_location_taluka),
@@ -218,8 +236,7 @@ export async function analyzeGrievancePipeline(params: {
           ? null
           : (categoryMap.get(call1Output.category_id) ?? null);
 
-      const rawLocality =
-        grievance.broad_location_locality ?? call1Output.locality_extracted;
+      const rawLocality = grievance.broad_location_locality ?? call1Output.locality_extracted;
       const normalizedLocality = normalizeLocality(rawLocality);
       const rawTaluka =
         grievance.broad_location_taluka ??
@@ -229,7 +246,11 @@ export async function analyzeGrievancePipeline(params: {
 
       const initialPolicy = evaluateDeterministicPolicy({
         categoryRow: mappedCategory,
-        preScreenSensitive: preScreen.pre_screen_sensitive,
+        injectionDetected: preScreen.prompt_injection_detected,
+        preScreenSensitive:
+          grievance.sensitive ||
+          preScreen.pre_screen_sensitive ||
+          call1Output.sensitive_signals.length > 0,
         preScreenSignals: preScreen.signals,
         llmUrgencyCandidate: call1Output.urgency_candidate,
         llmConfidence: call1Output.confidence,
@@ -244,6 +265,7 @@ export async function analyzeGrievancePipeline(params: {
         incident_id: null,
         has_high_confidence_duplicate: false,
       };
+      let vectorsAvailable = false;
       let slaAssessment: SlaAssessmentDto | null = null;
 
       const embeddingInput = [
@@ -251,8 +273,8 @@ export async function analyzeGrievancePipeline(params: {
         initialPolicy.subcategory,
         normalizedLocality,
         normalizedTaluka,
-        call1Output.summary_en,
-        initialPolicy.identity_hiding ? "" : preScreen.normalized_text,
+        initialPolicy.identity_hiding ? "" : call1Output.summary_en,
+        initialPolicy.identity_hiding ? "" : grievance.complaint_text,
       ]
         .filter((v): v is string => Boolean(v && v.trim().length > 0))
         .join(" | ");
@@ -310,16 +332,14 @@ export async function analyzeGrievancePipeline(params: {
               },
             },
             async () =>
-              computeDepartmentSlaRisk(
-                initialPolicy.department_id,
-                initialPolicy.sla_days
-              )
+              computeDepartmentSlaRisk(initialPolicy.department_id, initialPolicy.sla_days)
           ),
         ]);
 
         similarCases = ragRes.result;
         duplicateResult = dupRes.result;
         slaAssessment = slaRes.result;
+        vectorsAvailable = true;
       } catch (err) {
         await supabase.from("action_logs").insert({
           grievance_id: grievance.grievance_id,
@@ -335,10 +355,15 @@ export async function analyzeGrievancePipeline(params: {
       // Stage 5: Final Deterministic Action Gate
       const finalPolicy = evaluateDeterministicPolicy({
         categoryRow: mappedCategory,
-        preScreenSensitive: preScreen.pre_screen_sensitive,
+        injectionDetected: preScreen.prompt_injection_detected,
+        preScreenSensitive:
+          grievance.sensitive ||
+          preScreen.pre_screen_sensitive ||
+          call1Output.sensitive_signals.length > 0,
         preScreenSignals: preScreen.signals,
         llmUrgencyCandidate: call1Output.urgency_candidate,
         llmConfidence: call1Output.confidence,
+        vectorUnavailable: !vectorsAvailable,
         hasHighConfidenceDuplicate: duplicateResult.has_high_confidence_duplicate,
       });
 
@@ -372,14 +397,15 @@ export async function analyzeGrievancePipeline(params: {
         identityHiding: finalPolicy.identity_hiding,
         policyReasons: finalPolicy.reasons,
         similarCaseIds: similarCases.map((s) => s.grievance_id),
-        duplicateCandidateIds: duplicateResult.candidates.map(
-          (c) => c.grievance_id
-        ),
+        duplicateCandidateIds: duplicateResult.candidates.map((c) => c.grievance_id),
         recurrence90dCount: duplicateResult.recurrence_90d_count,
         slaAssessment,
       };
 
       const call2Promise =
+        extractionAttempts >= 2 ||
+        finalPolicy.identity_hiding ||
+        preScreen.prompt_injection_detected ||
         Date.now() - analysisStartedAt > CALL_2_SKIP_AFTER_MS
           ? Promise.resolve({
               result: {
@@ -399,36 +425,31 @@ export async function analyzeGrievancePipeline(params: {
               },
               async (span) => {
                 const res = await runGeminiCall2(call2Params);
-                span.setAttribute(
-                  "langfuse.observation.model.name",
-                  res.modelUsed
-                );
+                span.setAttribute("langfuse.observation.model.name", res.modelUsed);
                 span.setAttribute(
                   "langfuse.observation.output",
                   JSON.stringify({
                     fallback_used: res.fallbackUsed,
-                    officer_rationale: res.output.officer_rationale,
+                    generated: !res.fallbackUsed,
                   })
                 );
                 return res;
               }
             );
 
-      // Persist all classification, policy, normalized location, and vector fields first
-      const { error: updErr } = await supabase
-        .from("grievances")
-        .update({
+      const call2Res = await call2Promise;
+      const { data: tx, error: txError } = await supabase.rpc("finish_analysis", {
+        p_id: grievance.grievance_id,
+        p_claim: params.claim,
+        p_department: finalPolicy.department_id,
+        p_fields: {
           category_id: finalPolicy.category_id,
           category: finalPolicy.category,
           subcategory: finalPolicy.subcategory,
           department_id:
-            finalPolicy.workflow_stage === "AUTO_ASSIGNED"
-              ? finalPolicy.department_id
-              : null,
-          broad_location_taluka:
-            grievance.broad_location_taluka ?? normalizedTaluka,
-          broad_location_locality:
-            grievance.broad_location_locality ?? normalizedLocality,
+            finalPolicy.workflow_stage === "AUTO_ASSIGNED" ? finalPolicy.department_id : null,
+          broad_location_taluka: grievance.broad_location_taluka ?? normalizedTaluka,
+          broad_location_locality: grievance.broad_location_locality ?? normalizedLocality,
           normalized_taluka: normalizedTaluka,
           normalized_locality: normalizedLocality,
           workflow_stage: finalPolicy.workflow_stage,
@@ -447,88 +468,33 @@ export async function analyzeGrievancePipeline(params: {
                 embedding: `[${embeddingVector.join(",")}]`,
                 embedding_model: AI_MODELS.EMBEDDING,
               }
-            : {}),
+            : { embedding: null, embedding_model: null }),
           trace_id: traceId,
-        })
-        .eq("grievance_id", grievance.grievance_id);
-
-      if (updErr) {
-        throw new Error(`Failed persisting analyzed grievance: ${updErr.message}`);
-      }
-
-      let dispatchPromise: Promise<unknown> | null = null;
-
-      if (
-        finalPolicy.workflow_stage === "AUTO_ASSIGNED" &&
-        finalPolicy.department_id
-      ) {
-        const { data: txData, error: txErr } = await supabase.rpc(
-          "assign_grievance_tx",
-          {
-            p_grievance_id: grievance.grievance_id,
-            p_department_id: finalPolicy.department_id,
-            p_actor: "AI_ORCHESTRATOR",
-            p_workflow_stage: "AUTO_ASSIGNED",
-            p_new_status: "Submitted",
-            p_idempotency_key: `auto-assign:${grievance.grievance_id}`,
-            p_note: `Policy-approved auto-assignment (${finalPolicy.category_id})`,
-            p_event_type: "GRIEVANCE_AUTO_ASSIGNED",
-            p_extra_args: {
-              category_id: finalPolicy.category_id,
-              incident_id: duplicateResult.incident_id,
-            },
-            p_extra_result: { trace_id: traceId },
-          }
-        );
-
-        if (txErr) {
-          throw new Error(`assign_grievance_tx failed: ${txErr.message}`);
-        }
-        const txRow = (Array.isArray(txData) ? txData[0] : txData) as
-          | AssignTxRow
-          | undefined;
-
-        if (txRow?.outbox_id && !txRow.deduplicated) {
-          dispatchPromise = dispatchOutboxItem({
-            outboxId: txRow.outbox_id,
-            origin: params.requestOrigin ?? null,
-          });
-        }
-      } else {
-        await supabase.from("action_logs").insert({
-          grievance_id: grievance.grievance_id,
-          actor: "POLICY_GATE",
-          action: `AI_TRIAGE_${finalPolicy.workflow_stage}`,
-          arguments: {
-            suggested_category_id: finalPolicy.category_id,
-            suggested_department_id: finalPolicy.department_id,
-            sensitive: finalPolicy.sensitive,
-            identity_hiding: finalPolicy.identity_hiding,
-            pre_screen_signals: preScreen.signals,
-            prompt_injection_detected: preScreen.prompt_injection_detected,
-          },
-          result: {
+          decision_evidence: {
+            category_id: finalPolicy.category_id,
             workflow_stage: finalPolicy.workflow_stage,
-            status: "Submitted",
-            auto_close_blocked: true,
+            department_id: finalPolicy.department_id,
+            reasons: finalPolicy.reasons,
+            extraction_attempts: extractionAttempts,
+            fallback: call2Res.result.fallbackUsed,
+            simulation: params.simulation ?? null,
+            recurrence: vectorsAvailable ? duplicateResult.recurrence_90d_count : null,
+            duration_ms: Date.now() - analysisStartedAt,
+            safety: preScreen.signals,
+            injection: preScreen.prompt_injection_detected,
           },
-        });
-      }
-
-      // Await the narrative call started before the DB writes. Webhook delivery
-      // also overlaps it and is awaited before returning so delivery is durable.
-      const call2Res = await call2Promise;
-      if (dispatchPromise) {
-        await dispatchPromise;
-      }
-
-      await supabase
-        .from("grievances")
-        .update({
           officer_rationale: call2Res.result.output.officer_rationale,
           citizen_ack: call2Res.result.output.citizen_ack,
-        })
-        .eq("grievance_id", grievance.grievance_id);
+        },
+      });
+      if (txError || !tx) throw new Error("Analysis commit failed");
+      if (tx.outbox_id) {
+        await dispatchOutboxItem({
+          outboxId: tx.outbox_id,
+          origin: params.requestOrigin,
+          simulateFailure: params.simulation === "notification",
+        });
+      }
 
       const finalResponse: AnalyzeGrievanceResponse = {
         grievance_id: grievance.grievance_id,

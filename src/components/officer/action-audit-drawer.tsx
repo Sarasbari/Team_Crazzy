@@ -1,13 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  Loader2,
-} from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -80,12 +74,19 @@ export function OfficerActionBar({
 }: OfficerActionBarProps) {
   return (
     <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 civic-card-shadow sm:p-5">
+      <p className="mb-2 break-words text-xs">
+        {targetDeptName} · {targetDeptId}
+      </p>
       {/* Strictly 2 primary action controls */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <motion.div whileTap={{ scale: 0.98 }} className="flex-1">
           <Button
             type="button"
-            disabled={assigning}
+            disabled={
+              assigning ||
+              ["Resolved", "Closed"].includes(selected.status) ||
+              selected.workflow_stage === "ANALYZING"
+            }
             onClick={onApproveAssign}
             className="min-h-12 w-full rounded-[8px] bg-[var(--ink-primary)] px-4 text-xs font-semibold text-[var(--bg-canvas)] whitespace-nowrap hover:bg-[oklch(0.26_0.04_258)] civic-navy-shadow civic-focus sm:text-sm"
           >
@@ -95,9 +96,9 @@ export function OfficerActionBar({
                 Executing DB Tx & Webhook…
               </>
             ) : selected.identity_hiding ? (
-              `Assign to ${targetDeptName} (${targetDeptId}) →`
+              `Assign to ${targetDeptId} →`
             ) : (
-              `Approve & Assign to ${targetDeptName} (${targetDeptId}) →`
+              `Approve & Assign to ${targetDeptId} →`
             )}
           </Button>
         </motion.div>
@@ -108,9 +109,7 @@ export function OfficerActionBar({
           onClick={onToggleReview}
           className="min-h-12 rounded-[8px] border-[var(--border-subtle)] px-4 text-xs font-semibold text-[var(--ink-primary)] whitespace-nowrap hover:bg-[var(--bg-subtle)] civic-focus sm:text-sm"
         >
-          {selected.identity_hiding
-            ? "Escalate / Reassign ▾"
-            : "Change Dept / Escalate ▾"}
+          {selected.identity_hiding ? "Escalate / Reassign ▾" : "Change Dept / Escalate ▾"}
         </Button>
       </div>
 
@@ -140,19 +139,11 @@ export function OfficerActionBar({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="reassign_department">
-                    Reassign Department
-                  </SelectItem>
+                  <SelectItem value="reassign_department">Reassign Department</SelectItem>
                   <SelectItem value="escalate">Escalate to CRITICAL</SelectItem>
-                  <SelectItem value="request_info">
-                    Request Citizen Info
-                  </SelectItem>
-                  <SelectItem value="set_in_progress">
-                    Mark In Progress
-                  </SelectItem>
-                  <SelectItem value="mark_resolved">
-                    Mark Resolved (Human)
-                  </SelectItem>
+                  <SelectItem value="request_info">Request Citizen Info</SelectItem>
+                  <SelectItem value="set_in_progress">Mark In Progress</SelectItem>
+                  <SelectItem value="mark_resolved">Mark Resolved (Human)</SelectItem>
                 </SelectContent>
               </Select>
 
@@ -193,14 +184,14 @@ export function OfficerActionBar({
                 type="button"
                 variant="outline"
                 onClick={onCloseReview}
-                className="min-h-10 rounded-[8px] text-xs whitespace-nowrap civic-focus"
+                className="min-h-11 rounded-[8px] text-xs whitespace-nowrap civic-focus"
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 disabled={reviewSubmitting}
-                className="min-h-10 rounded-[8px] bg-[var(--ink-primary)] px-4 text-xs font-semibold text-white whitespace-nowrap civic-focus"
+                className="min-h-11 rounded-[8px] bg-[var(--ink-primary)] px-4 text-xs font-semibold text-white whitespace-nowrap civic-focus"
               >
                 {reviewSubmitting ? "Applying…" : "Commit Review"}
               </Button>
@@ -240,6 +231,30 @@ export function OfficerActionBar({
 
         {auditDrawerOpen && (
           <div className="mt-2 flex flex-col gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+            <div className="civic-mono space-y-1 break-words pb-2 text-xs">
+              <p>Saved · {new Date(selected.created_at).toLocaleString()}</p>
+              {selected.decision_evidence?.duration_ms != null && (
+                <p>Analysis before commit · {selected.decision_evidence.duration_ms} ms</p>
+              )}
+              {selected.decision_evidence?.extraction_attempts != null && (
+                <p>
+                  Extraction attempts · {selected.decision_evidence.extraction_attempts} ·{" "}
+                  {selected.decision_evidence.fallback
+                    ? "Template acknowledgement"
+                    : "Generated acknowledgement"}
+                </p>
+              )}
+              {selected.decision_evidence?.simulation && (
+                <p>Simulated · {selected.decision_evidence.simulation}</p>
+              )}
+              {selected.latest_outbox && (
+                <p>
+                  {selected.latest_outbox.mock_webhook_id} · {selected.latest_outbox.status} ·{" "}
+                  {selected.latest_outbox.attempts} attempts
+                </p>
+              )}
+              {!selected.langfuse_trace_url && <p>Live trace unavailable</p>}
+            </div>
             {selected.recent_action_logs.length === 0 ? (
               <p className="text-xs text-[var(--ink-secondary)]">
                 No audit events recorded for this grievance yet.
@@ -254,9 +269,7 @@ export function OfficerActionBar({
                     <span className="civic-mono font-semibold text-[var(--ink-primary)]">
                       {log.action}
                     </span>{" "}
-                    <span className="text-[var(--ink-secondary)]">
-                      by {log.actor}
-                    </span>
+                    <span className="text-[var(--ink-secondary)]">by {log.actor}</span>
                   </div>
                   <span className="civic-mono text-[11px] text-[var(--ink-secondary)]">
                     {log.created_at.slice(0, 19).replace("T", " ")}

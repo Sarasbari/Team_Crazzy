@@ -19,7 +19,7 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
-  serverExternalPackages: ["@opentelemetry/sdk-node", "@langfuse/otel"],
+  serverExternalPackages: ["@opentelemetry/api", "@opentelemetry/sdk-node", "@langfuse/otel"],
   async headers() {
     return [
       {

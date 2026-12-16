@@ -4,7 +4,7 @@ cluster: engines
 universe: live
 status: verified
 verified_at: 2026-12-16
-git_ref: f483d31+working-tree
+git_ref: e7248ab+audit-hardening
 entity: src/lib/orchestrator/analyze.ts
 description: Bounded 6-stage server orchestrator coordinating safety, 2 Gemini calls, policy, RAG/dup/SLA, and tx dispatch.
 ---
@@ -15,15 +15,15 @@ Single deterministic TypeScript pipeline (`analyzeGrievancePipeline`) running af
 
 ## Why this shape
 
-- Avoids multi-agent loops while bounding latency (max 2 Gemini calls: Call 1 extract/triage, Call 2 grounded rationale/ack); RAG/duplicate/SLA overlap, Call 2 overlaps the DB writes, and Call 2 is swapped for the deterministic narrator when Call 1 runs long.
+- Avoids multi-agent loops while bounding latency (max 2 Gemini calls: Call 1 extract/triage, Call 2 grounded rationale/ack); RAG/duplicate/SLA run concurrently, `finish_analysis` RPC commits state under `analysis_claim`, and Call 2 uses the deterministic narrator if Call 1 retried (`>=2`), `identity_hiding`, prompt injection, or elapsed time exceeds `CALL_2_SKIP_AFTER_MS`.
 - Preserves complaint in `FAILED_ANALYSIS` if Gemini fails or returns invalid JSON.
 
 ## Shape
 
-- Entry: `analyzeGrievancePipeline({ grievanceId, requestOrigin })`.
-- Stages: Pre-LLM Safety -> Gemini Call 1 -> Category Lookup -> 768d Embed + parallel RAG/Duplicate/SLA -> Deterministic Action Gate -> (persist / `assign_grievance_tx` / outbox dispatch **in parallel with** Gemini Call 2) -> await both.
+- Entry: `analyzeGrievancePipeline({ grievanceId, claim, requestOrigin, simulation })`.
+- Stages: Pre-LLM Safety -> Gemini Call 1 -> Category Lookup -> 768d Embed + concurrent RAG/Duplicate/SLA -> Deterministic Action Gate -> Gemini Call 2 / deterministic fallback -> `finish_analysis` RPC (`p_claim` lease + `decision_evidence`) -> outbox dispatch.
 
-Citations: `src/lib/orchestrator/analyze.ts:37`, `src/lib/ai/gemini.ts:128`, `src/lib/ai/gemini.ts:308`.
+Citations: `src/lib/orchestrator/analyze.ts:32`, `src/lib/ai/gemini.ts:131`, `src/lib/ai/gemini.ts:316`, `supabase/migrations/202612160001_privacy.sql:60`.
 
 ## Connected to
 

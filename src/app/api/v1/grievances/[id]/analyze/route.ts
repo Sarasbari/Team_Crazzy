@@ -1,3 +1,5 @@
+import { verifyOfficerAuth } from "@/lib/auth/officer";
+import { ownsReceipt } from "@/lib/auth/receipt";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { enforceRateLimit } from "@/lib/http/guards";
@@ -8,15 +10,9 @@ import { scheduleLangfuseFlush } from "@/lib/telemetry/langfuse";
 
 export const maxDuration = 60;
 
-const ANALYZABLE_STAGES = new Set([
-  "ANALYSIS_PENDING",
-  "FAILED_ANALYSIS",
-]);
+const ANALYZABLE_STAGES = new Set(["ANALYSIS_PENDING", "FAILED_ANALYSIS"]);
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const startedAt = Date.now();
   const rateLimited = enforceRateLimit(request, "grievances:analyze", {
     limit: 30,
@@ -34,15 +30,28 @@ export async function POST(
   }
 
   const url = new URL(request.url);
+  const officer = verifyOfficerAuth(request).authorized;
+  const simulation = request.headers.get("x-demo-failure");
+  if (
+    simulation &&
+    (!officer ||
+      process.env.NIVARAN_DEMO_SIMULATIONS !== "true" ||
+      !["offline", "invalid", "notification"].includes(simulation) ||
+      !request.headers.get("x-receipt-token"))
+  ) {
+    return jsonError("Demo unavailable.", 403, "DEMO_DISABLED");
+  }
+  const claim = crypto.randomUUID();
   const retry = url.searchParams.get("retry") === "1";
 
   // Guard against re-running the (paid, 2-call) pipeline on cases that already
   // have a decision. `?retry=1` is the explicit override for officers/operators.
   try {
     const supabase = getSupabaseAdmin();
+    if (retry && !officer) return jsonError("Officer required.", 401, "OFFICER_REQUIRED");
     const { data: current, error } = await supabase
       .from("grievances")
-      .select("grievance_id, workflow_stage, status")
+      .select("grievance_id, workflow_stage, status, receipt_hash, updated_at, data_origin")
       .eq("grievance_id", grievanceId)
       .maybeSingle();
 
@@ -53,6 +62,8 @@ export async function POST(
       return jsonError(`Grievance ${grievanceId} not found.`, 404, "NOT_FOUND");
     }
 
+    if ((!officer || simulation) && !ownsReceipt(request, current.receipt_hash))
+      return jsonError("Private receipt required.", 403, "RECEIPT_REQUIRED");
     const stage = String(current.workflow_stage);
     const status = String(current.status);
 
@@ -63,9 +74,9 @@ export async function POST(
         "GRIEVANCE_FINALIZED"
       );
     }
-    if (!retry && stage === "ANALYZING") {
+    if (stage === "ANALYZING") {
       return jsonError(
-        `Grievance ${grievanceId} is already being analyzed. Retry with ?retry=1 if it is stuck.`,
+        `Grievance ${grievanceId} is already being analyzed. Wait for recovery if it is stuck.`,
         409,
         "ANALYSIS_IN_PROGRESS"
       );
@@ -77,6 +88,18 @@ export async function POST(
         "ANALYSIS_NOT_REQUIRED"
       );
     }
+    if (status !== "Submitted" || current.data_origin !== "LIVE")
+      return jsonError("Case is not eligible.", 409, "CASE_BUSY");
+    const { data: claimed, error: claimError } = await supabase
+      .from("grievances")
+      .update({ workflow_stage: "ANALYZING", analysis_claim: claim, identity_hiding: true })
+      .eq("grievance_id", grievanceId)
+      .eq("workflow_stage", stage)
+      .eq("updated_at", current.updated_at)
+      .select("grievance_id")
+      .maybeSingle();
+    if (claimError || !claimed)
+      return jsonError("Case changed. Refresh first.", 409, "CASE_BUSY");
   } catch (err) {
     return jsonError(
       err instanceof Error ? err.message : "Analysis pre-check failed",
@@ -96,6 +119,8 @@ export async function POST(
     const result = await analyzeGrievancePipeline({
       grievanceId,
       requestOrigin,
+      claim,
+      simulation,
     });
     logRequest({
       route: "/api/v1/grievances/[id]/analyze",
@@ -110,7 +135,28 @@ export async function POST(
         retry,
       },
     });
-    return NextResponse.json(result, { status: 200 });
+    return NextResponse.json(
+      {
+        ...result,
+        officer_rationale: null,
+        trace_id: null,
+        similar_cases: [],
+        duplicate_candidates: [],
+        recurrence_90d_count: 0,
+        incident_id: null,
+        sla_assessment: null,
+        ...(result.identity_hiding || result.sensitive
+          ? {
+              summary_en: null,
+              citizen_ack: null,
+              missing_fields: [],
+              normalized_taluka: null,
+              normalized_locality: null,
+            }
+          : {}),
+      },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unexpected analysis error";
     logEvent("error", "analyze.failed", {
@@ -121,6 +167,16 @@ export async function POST(
     if (msg.startsWith("NOT_FOUND:")) {
       return jsonError(`Grievance ${grievanceId} not found.`, 404, "NOT_FOUND");
     }
-    return jsonError(msg, 500, "ANALYZE_FAILED");
+    await getSupabaseAdmin()
+      .from("grievances")
+      .update({
+        workflow_stage: "FAILED_ANALYSIS",
+        identity_hiding: true,
+        analysis_claim: null,
+      })
+      .eq("grievance_id", grievanceId)
+      .eq("analysis_claim", claim)
+      .eq("workflow_stage", "ANALYZING");
+    return jsonError("Complaint saved. Analysis requires review.", 500, "ANALYZE_FAILED");
   }
 }
