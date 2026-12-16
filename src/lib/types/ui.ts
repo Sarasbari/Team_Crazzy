@@ -86,6 +86,9 @@ export interface OfficerDepartmentOption {
 
 export interface OfficerQueueResponse {
   filter: string;
+  offset: number;
+  limit: number;
+  has_more: boolean;
   kpis: {
     needs_review: number;
     sla_risk: number;

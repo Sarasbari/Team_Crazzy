@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import { jsonError } from "@/lib/http/responses";
+import {
+  enforceRateLimit,
+  rejectOversizedBody,
+} from "@/lib/http/guards";
 import { mockWebhookIdSchema, mockWebhookPayloadSchema } from "@/lib/schemas";
 import { recordMockWebhookDelivery } from "@/lib/webhooks/outbox";
 
@@ -7,6 +11,15 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ mock_webhook_id: string }> }
 ) {
+  const rateLimited = enforceRateLimit(request, "mock-webhook", {
+    limit: 120,
+    windowMs: 60_000,
+  });
+  if (rateLimited) return rateLimited;
+
+  const oversized = rejectOversizedBody(request, 64 * 1024);
+  if (oversized) return oversized;
+
   const startedAt = Date.now();
   const { mock_webhook_id } = await context.params;
   const normalizedWebhookId = decodeURIComponent(mock_webhook_id).trim().toUpperCase();

@@ -3,7 +3,7 @@ type: object
 cluster: engines
 universe: live
 status: verified
-verified_at: 2026-12-15
+verified_at: 2026-12-16
 git_ref: f483d31+working-tree
 entity: src/lib/orchestrator/analyze.ts
 description: Bounded 6-stage server orchestrator coordinating safety, 2 Gemini calls, policy, RAG/dup/SLA, and tx dispatch.
@@ -15,15 +15,15 @@ Single deterministic TypeScript pipeline (`analyzeGrievancePipeline`) running af
 
 ## Why this shape
 
-- Avoids multi-agent loops while keeping latency `<= 10s` (max 2 Gemini calls: Call 1 extract/triage, Call 2 grounded rationale/ack).
+- Avoids multi-agent loops while bounding latency (max 2 Gemini calls: Call 1 extract/triage, Call 2 grounded rationale/ack); RAG/duplicate/SLA overlap, Call 2 overlaps the DB writes, and Call 2 is swapped for the deterministic narrator when Call 1 runs long.
 - Preserves complaint in `FAILED_ANALYSIS` if Gemini fails or returns invalid JSON.
 
 ## Shape
 
 - Entry: `analyzeGrievancePipeline({ grievanceId, requestOrigin })`.
-- Stages: Pre-LLM Safety -> Gemini Call 1 -> Category Lookup -> 768d Embed + RAG + Duplicate + SLA -> Deterministic Action Gate -> Persist / `assign_grievance_tx` -> Gemini Call 2.
+- Stages: Pre-LLM Safety -> Gemini Call 1 -> Category Lookup -> 768d Embed + parallel RAG/Duplicate/SLA -> Deterministic Action Gate -> (persist / `assign_grievance_tx` / outbox dispatch **in parallel with** Gemini Call 2) -> await both.
 
-Citations: `src/lib/orchestrator/analyze.ts:32`, `src/lib/ai/gemini.ts:112`, `src/lib/ai/gemini.ts:289`.
+Citations: `src/lib/orchestrator/analyze.ts:37`, `src/lib/ai/gemini.ts:128`, `src/lib/ai/gemini.ts:308`.
 
 ## Connected to
 
@@ -32,7 +32,7 @@ Citations: `src/lib/orchestrator/analyze.ts:32`, `src/lib/ai/gemini.ts:112`, `sr
 
 ## If you change this
 
-- **Hits:** [intake-to-analyze](../../processes/intake-to-analyze.md), `src/lib/schemas/grievance.ts`, `tests/verify-m4.test.ts`
+- **Hits:** [intake-to-analyze](../../processes/intake-to-analyze.md), `src/lib/schemas/grievance.ts`, `tests/verify-m4.test.ts`, `tests/integration/db.test.ts`
 - **Does not hit:** Citizen Step 1 `POST /api/v1/grievances` (runs before orchestrator)
 
 ## Surfaces

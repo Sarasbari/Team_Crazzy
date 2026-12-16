@@ -7,6 +7,7 @@ import {
 } from "@/lib/constants/nanded";
 import { evaluateDeterministicPolicy } from "@/lib/engines/policy";
 import {
+  buildDeterministicCall2Fallback,
   GeminiAnalysisError,
   embedText768,
   runGeminiCall1,
@@ -29,10 +30,15 @@ import type {
 } from "@/lib/db/types";
 import type { AnalyzeGrievanceResponse, SlaAssessmentDto } from "@/lib/schemas";
 
+// If Call 1 (and the vector tools) already consumed most of the budget, skip
+// the optional narrative call and use the deterministic narrator instead.
+const CALL_2_SKIP_AFTER_MS = 7_000;
+
 export async function analyzeGrievancePipeline(params: {
   grievanceId: string;
   requestOrigin?: string | null;
 }): Promise<AnalyzeGrievanceResponse> {
+  const analysisStartedAt = Date.now();
   const supabase = getSupabaseAdmin();
 
   const { data: grvData, error: grvErr } = await supabase
@@ -238,6 +244,7 @@ export async function analyzeGrievancePipeline(params: {
         incident_id: null,
         has_high_confidence_duplicate: false,
       };
+      let slaAssessment: SlaAssessmentDto | null = null;
 
       const embeddingInput = [
         initialPolicy.category,
@@ -261,7 +268,7 @@ export async function analyzeGrievancePipeline(params: {
         );
         embeddingVector = embedRes.result;
 
-        const [ragRes, dupRes] = await Promise.all([
+        const [ragRes, dupRes, slaRes] = await Promise.all([
           withTracedSpan(
             {
               name: "tool.pgvector_rag",
@@ -294,10 +301,25 @@ export async function analyzeGrievancePipeline(params: {
                 sensitive: initialPolicy.sensitive,
               })
           ),
+          withTracedSpan(
+            {
+              name: "tool.sla_risk",
+              observationType: "tool",
+              attributes: {
+                department_id: initialPolicy.department_id ?? "NONE",
+              },
+            },
+            async () =>
+              computeDepartmentSlaRisk(
+                initialPolicy.department_id,
+                initialPolicy.sla_days
+              )
+          ),
         ]);
 
         similarCases = ragRes.result;
         duplicateResult = dupRes.result;
+        slaAssessment = slaRes.result;
       } catch (err) {
         await supabase.from("action_logs").insert({
           grievance_id: grievance.grievance_id,
@@ -309,22 +331,6 @@ export async function analyzeGrievancePipeline(params: {
           },
         });
       }
-
-      const slaRes = await withTracedSpan(
-        {
-          name: "tool.sla_risk",
-          observationType: "tool",
-          attributes: {
-            department_id: initialPolicy.department_id ?? "NONE",
-          },
-        },
-        async () =>
-          computeDepartmentSlaRisk(
-            initialPolicy.department_id,
-            initialPolicy.sla_days
-          )
-      );
-      const slaAssessment: SlaAssessmentDto | null = slaRes.result;
 
       // Stage 5: Final Deterministic Action Gate
       const finalPolicy = evaluateDeterministicPolicy({
@@ -347,6 +353,66 @@ export async function analyzeGrievancePipeline(params: {
       const deptRow = finalPolicy.department_id
         ? (deptMap.get(finalPolicy.department_id) ?? null)
         : null;
+
+      // Stage 6 starts here and runs concurrently with the DB persist/assign
+      // below; it only needs the deterministic policy result, not the writes.
+      const call2Params = {
+        grievanceId: grievance.grievance_id,
+        language: call1Output.language,
+        summaryEn: call1Output.summary_en,
+        categoryId: finalPolicy.category_id,
+        categoryName: finalPolicy.category,
+        subcategory: finalPolicy.subcategory,
+        departmentId: finalPolicy.department_id,
+        departmentName: deptRow?.department_name ?? null,
+        slaDays: finalPolicy.sla_days,
+        workflowStage: finalPolicy.workflow_stage,
+        status: "Submitted" as const,
+        sensitive: finalPolicy.sensitive,
+        identityHiding: finalPolicy.identity_hiding,
+        policyReasons: finalPolicy.reasons,
+        similarCaseIds: similarCases.map((s) => s.grievance_id),
+        duplicateCandidateIds: duplicateResult.candidates.map(
+          (c) => c.grievance_id
+        ),
+        recurrence90dCount: duplicateResult.recurrence_90d_count,
+        slaAssessment,
+      };
+
+      const call2Promise =
+        Date.now() - analysisStartedAt > CALL_2_SKIP_AFTER_MS
+          ? Promise.resolve({
+              result: {
+                output: buildDeterministicCall2Fallback(call2Params),
+                modelUsed: "deterministic-fallback",
+                fallbackUsed: true,
+              },
+              traceId,
+            })
+          : withTracedSpan(
+              {
+                name: "gemini.call_2.grounded_narrate",
+                observationType: "generation",
+                attributes: {
+                  "langfuse.observation.model.name": AI_MODELS.PRIMARY,
+                },
+              },
+              async (span) => {
+                const res = await runGeminiCall2(call2Params);
+                span.setAttribute(
+                  "langfuse.observation.model.name",
+                  res.modelUsed
+                );
+                span.setAttribute(
+                  "langfuse.observation.output",
+                  JSON.stringify({
+                    fallback_used: res.fallbackUsed,
+                    officer_rationale: res.output.officer_rationale,
+                  })
+                );
+                return res;
+              }
+            );
 
       // Persist all classification, policy, normalized location, and vector fields first
       const { error: updErr } = await supabase
@@ -390,6 +456,8 @@ export async function analyzeGrievancePipeline(params: {
         throw new Error(`Failed persisting analyzed grievance: ${updErr.message}`);
       }
 
+      let dispatchPromise: Promise<unknown> | null = null;
+
       if (
         finalPolicy.workflow_stage === "AUTO_ASSIGNED" &&
         finalPolicy.department_id
@@ -421,7 +489,7 @@ export async function analyzeGrievancePipeline(params: {
           | undefined;
 
         if (txRow?.outbox_id && !txRow.deduplicated) {
-          await dispatchOutboxItem({
+          dispatchPromise = dispatchOutboxItem({
             outboxId: txRow.outbox_id,
             origin: params.requestOrigin ?? null,
           });
@@ -447,47 +515,12 @@ export async function analyzeGrievancePipeline(params: {
         });
       }
 
-      // Stage 6: Gemini Call 2 (Grounded Rationale & Native Ack)
-      const call2Res = await withTracedSpan(
-        {
-          name: "gemini.call_2.grounded_narrate",
-          observationType: "generation",
-          attributes: { "langfuse.observation.model.name": AI_MODELS.PRIMARY },
-        },
-        async (span) => {
-          const res = await runGeminiCall2({
-            grievanceId: grievance.grievance_id,
-            language: call1Output.language,
-            summaryEn: call1Output.summary_en,
-            categoryId: finalPolicy.category_id,
-            categoryName: finalPolicy.category,
-            subcategory: finalPolicy.subcategory,
-            departmentId: finalPolicy.department_id,
-            departmentName: deptRow?.department_name ?? null,
-            slaDays: finalPolicy.sla_days,
-            workflowStage: finalPolicy.workflow_stage,
-            status: "Submitted",
-            sensitive: finalPolicy.sensitive,
-            identityHiding: finalPolicy.identity_hiding,
-            policyReasons: finalPolicy.reasons,
-            similarCaseIds: similarCases.map((s) => s.grievance_id),
-            duplicateCandidateIds: duplicateResult.candidates.map(
-              (c) => c.grievance_id
-            ),
-            recurrence90dCount: duplicateResult.recurrence_90d_count,
-            slaAssessment,
-          });
-          span.setAttribute("langfuse.observation.model.name", res.modelUsed);
-          span.setAttribute(
-            "langfuse.observation.output",
-            JSON.stringify({
-              fallback_used: res.fallbackUsed,
-              officer_rationale: res.output.officer_rationale,
-            })
-          );
-          return res;
-        }
-      );
+      // Await the narrative call started before the DB writes. Webhook delivery
+      // also overlaps it and is awaited before returning so delivery is durable.
+      const call2Res = await call2Promise;
+      if (dispatchPromise) {
+        await dispatchPromise;
+      }
 
       await supabase
         .from("grievances")

@@ -58,7 +58,12 @@ function getLangfuseBaseUrl(): string {
 export function buildLangfuseTraceUrl(traceId: string | null | undefined): string | null {
   if (!traceId) return null;
   const base = getLangfuseBaseUrl().replace(/\/+$/, "");
-  return `${base}/trace/${traceId}`;
+  // Langfuse v3 serves traces under `/project/<projectId>/traces/<traceId>`.
+  // The older `/trace/<traceId>` route returns 500 on Cloud, so a missing
+  // project id must hide the link instead of shipping a dead one.
+  const projectId = process.env.LANGFUSE_PROJECT_ID?.trim();
+  if (!projectId) return null;
+  return `${base}/project/${projectId}/traces/${traceId}`;
 }
 
 export function ensureLangfuseTelemetry(): LangfuseSpanProcessor | null {

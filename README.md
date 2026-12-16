@@ -5,7 +5,7 @@ Multilingual voice/text intake + deterministic Category Master policy + cross-la
 ## Stack
 - **App:** Next.js `16.5.1` (App Router, Turbopack), React `19.3.1`, TypeScript `7` (`@typescript/native` + `@typescript/typescript6` for ESLint), Tailwind CSS v4, shadcn/ui, `motion/react`
 - **DB/Vector:** Supabase PostgreSQL + `pgvector` (`768` dims, HNSW cosine index)
-- **AI:** `gemini-3.5-flash-lite` (primary), `gemini-3.8-flash` (fallback), `gemini-embedding-001` (`768d`)
+- **AI:** `gemini-3.1-flash-lite-preview` (primary), `gemini-3-flash-preview` (fallback), `gemini-embedding-001` (`768d`); override via `GEMINI_PRIMARY_MODEL` / `GEMINI_FALLBACK_MODEL`
 - **Voice:** Sarvam `saaras:v4` (REST `multipart/form-data`, 50 Nanded `keyterms`)
 - **Observability:** Langfuse OpenTelemetry (`LangfuseSpanProcessor` + Next.js `after()` `forceFlush`)
 
@@ -29,7 +29,7 @@ cp .env.example .env.local
 Required keys in `.env.local` (see [.env.example](.env.example)):
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
 - `GEMINI_API_KEY`, `SARVAM_API_KEY`
-- `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASEURL`
+- `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASEURL`, `LANGFUSE_PROJECT_ID` (for trace deep links)
 - `OFFICER_DEMO_TOKEN`
 
 ```bash
@@ -47,6 +47,7 @@ npm run dev          # Local dev server (Next.js Turbopack)
 npm run typecheck    # TypeScript check
 npm run lint         # ESLint check
 npm test             # Run all tests (tests/*.test.ts)
+npm run test:db      # Real-Postgres migration/RPC/RLS tests (PGlite, no Docker)
 npm run build        # Production build
 python -I map/_tools/links.py .   # Validate ICM links and contracts
 ```

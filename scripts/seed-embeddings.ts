@@ -126,7 +126,7 @@ async function main() {
     return;
   }
 
-  const ai = new GoogleGenAI({ apiKey: apiKey! });
+  const ai = new GoogleGenAI({ apiKey: apiKey!, apiVersion: "v1beta" });
   let completed = 0;
 
   for (let i = 0; i < rows.length; i += batchSize) {

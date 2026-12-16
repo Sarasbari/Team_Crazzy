@@ -28,7 +28,7 @@ export function OfficerConsole({
   onAuthenticated,
   refreshSignal,
 }: OfficerConsoleProps) {
-  const [filter, setFilter] = useState<OfficerQueueFilter>("needs_review");
+  const [filter, setFilter] = useState<OfficerQueueFilter>("all");
   const [talukaFilter, setTalukaFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [hotspotsOpen, setHotspotsOpen] = useState(true);
