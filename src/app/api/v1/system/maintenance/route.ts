@@ -3,10 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { verifyOfficerAuth } from "@/lib/auth/officer";
 import { jsonError } from "@/lib/http/responses";
-import {
-  reapStuckAnalyses,
-  sweepOutboxRetries,
-} from "@/lib/services/maintenance";
+import { reapStuckAnalyses, sweepOutboxRetries } from "@/lib/services/maintenance";
 
 const maintenanceRequestSchema = z.object({
   reap_stuck_analyses: z.boolean().default(true),
@@ -23,9 +20,7 @@ function hasValidCronSecret(request: Request): boolean {
   const expected = process.env.MAINTENANCE_CRON_SECRET?.trim();
   if (!expected) return false;
 
-  const match = /^Bearer\s+(.+)$/i.exec(
-    request.headers.get("authorization")?.trim() ?? ""
-  );
+  const match = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization")?.trim() ?? "");
   const candidate = match?.[1]?.trim();
   if (!candidate) return false;
 
@@ -33,8 +28,12 @@ function hasValidCronSecret(request: Request): boolean {
 }
 
 function authorizeMaintenance(request: Request): NextResponse | null {
-  if (verifyOfficerAuth(request).authorized) return null;
-  if (hasValidCronSecret(request)) return null;
+  if (
+    request.method === "GET"
+      ? hasValidCronSecret(request)
+      : verifyOfficerAuth(request).authorized
+  )
+    return null;
 
   return jsonError(
     "Unauthorized: officer token or maintenance cron secret required.",
@@ -43,10 +42,7 @@ function authorizeMaintenance(request: Request): NextResponse | null {
   );
 }
 
-async function runMaintenance(
-  request: Request,
-  rawBody: unknown
-): Promise<NextResponse> {
+async function runMaintenance(request: Request, rawBody: unknown): Promise<NextResponse> {
   const parsed = maintenanceRequestSchema.safeParse(rawBody);
   if (!parsed.success) {
     return jsonError(

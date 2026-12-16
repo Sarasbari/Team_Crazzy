@@ -7,10 +7,7 @@ import { reviewGrievanceRequestSchema } from "@/lib/schemas";
 import { scheduleLangfuseFlush, withTracedSpan } from "@/lib/telemetry/langfuse";
 import { dispatchOutboxItem } from "@/lib/webhooks/outbox";
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   scheduleLangfuseFlush();
 
   const authError = requireOfficerAuth(request);
@@ -42,27 +39,6 @@ export async function POST(
   const idempotencyKey = request.headers.get("x-idempotency-key")?.trim() || null;
   const supabase = getSupabaseAdmin();
 
-  if (idempotencyKey) {
-    const { data: existingLog } = await supabase
-      .from("action_logs")
-      .select("id, grievance_id, action, result")
-      .eq("idempotency_key", idempotencyKey)
-      .maybeSingle();
-
-    if (existingLog) {
-      return NextResponse.json(
-        {
-          grievance_id: existingLog.grievance_id,
-          audit_id: existingLog.id,
-          action: existingLog.action,
-          ...(existingLog.result as Record<string, unknown>),
-          deduplicated: true,
-        },
-        { status: 200 }
-      );
-    }
-  }
-
   const { data: existingGrv, error: grvErr } = await supabase
     .from("grievances")
     .select("*")
@@ -77,8 +53,7 @@ export async function POST(
   }
 
   const current = existingGrv as GrievanceRow;
-  const { action, department_id, note, resolution_text, missing_fields } =
-    parsed.data;
+  const { action, department_id, note, resolution_text, missing_fields } = parsed.data;
 
   let requestOrigin: string | null = null;
   try {
@@ -100,23 +75,20 @@ export async function POST(
       },
       async () => {
         if (action === "reassign_department" && department_id) {
-          const { data: txData, error: txErr } = await supabase.rpc(
-            "assign_grievance_tx",
-            {
-              p_grievance_id: grievanceId,
-              p_department_id: department_id,
-              p_actor: "HUMAN_OFFICER",
-              p_workflow_stage: "HUMAN_ASSIGNED",
-              p_new_status: "In Progress",
-              p_idempotency_key:
-                idempotencyKey ?? `review-reassign:${grievanceId}:${Date.now()}`,
-              p_note: note,
-              p_event_type: "GRIEVANCE_REASSIGNED",
-              p_extra_args: { previous_department_id: current.department_id },
-              p_extra_result: {},
-            }
-          );
-          if (txErr) throw new Error(txErr.message);
+          const { data: txData, error: txErr } = await supabase.rpc("assign_grievance_tx", {
+            p_grievance_id: grievanceId,
+            p_department_id: department_id,
+            p_actor: "HUMAN_OFFICER",
+            p_workflow_stage: "HUMAN_ASSIGNED",
+            p_new_status: "In Progress",
+            p_idempotency_key:
+              idempotencyKey ?? `review-reassign:${grievanceId}:${Date.now()}`,
+            p_note: note,
+            p_event_type: "GRIEVANCE_REASSIGNED",
+            p_extra_args: { previous_department_id: current.department_id },
+            p_extra_result: {},
+          });
+          if (txErr) throw txErr;
           const txRow = (Array.isArray(txData) ? txData[0] : txData) as AssignTxRow;
 
           let webhookStatus = txRow.outbox_status;
@@ -162,53 +134,30 @@ export async function POST(
           updates.resolution_actor = "HUMAN_OFFICER";
           updates.ai_auto_closed = false;
           updates.workflow_stage = "HUMAN_ASSIGNED";
-          actionName =
-            action === "close" ? "GRIEVANCE_CLOSED" : "GRIEVANCE_RESOLVED";
+          actionName = action === "close" ? "GRIEVANCE_CLOSED" : "GRIEVANCE_RESOLVED";
         }
 
-        const { data: updated, error: updErr } = await supabase
-          .from("grievances")
-          .update(updates)
-          .eq("grievance_id", grievanceId)
-          .select("grievance_id, status, workflow_stage, priority, department_id")
-          .single();
-
-        if (updErr || !updated) {
-          throw new Error(updErr?.message ?? "Failed updating grievance");
-        }
-
-        const { data: logRow, error: logErr } = await supabase
-          .from("action_logs")
-          .insert({
-            grievance_id: grievanceId,
-            actor: "HUMAN_OFFICER",
-            action: actionName,
-            arguments: {
-              note,
-              ...(missing_fields ? { missing_fields } : {}),
-            },
-            result: {
-              status: updated.status,
-              workflow_stage: updated.workflow_stage,
-              priority: updated.priority,
-            },
-            ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
-          })
-          .select("id")
-          .single();
-
-        if (logErr) throw new Error(logErr.message);
-
-        return {
-          ...updated,
-          audit_id: logRow?.id,
-          action: actionName,
-        };
+        const { data: updated, error } = await supabase.rpc("review_case", {
+          p_id: grievanceId,
+          p_action: actionName,
+          p_key: idempotencyKey,
+          p_args: parsed.data,
+          p_updates: updates,
+        });
+        if (error) throw error;
+        return updated;
       }
     );
 
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      ["23505", "23514"].includes(String(err.code))
+    )
+      return jsonError("Review conflicts with existing action.", 409, "CONFLICT");
     return jsonError(
       err instanceof Error ? err.message : "Officer review failed",
       500,

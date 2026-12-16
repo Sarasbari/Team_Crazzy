@@ -11,10 +11,7 @@ import {
 import { scheduleLangfuseFlush, withTracedSpan } from "@/lib/telemetry/langfuse";
 import { dispatchOutboxItem } from "@/lib/webhooks/outbox";
 
-export async function POST(
-  request: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   scheduleLangfuseFlush();
 
   const authError = requireOfficerAuth(request);
@@ -56,6 +53,7 @@ export async function POST(
   const { department_id, note } = parsed.data;
   const supabase = getSupabaseAdmin();
   const simulateFailure =
+    process.env.NIVARAN_DEMO_SIMULATIONS === "true" &&
     request.headers.get("x-simulate-webhook-failure")?.toLowerCase() === "true";
 
   let requestOrigin: string | null = null;
@@ -74,33 +72,28 @@ export async function POST(
           "langfuse.trace.name": "nivaran_officer_assign",
           "nivaran.grievance_id": grievanceId,
           "nivaran.department_id": department_id,
-          "nivaran.idempotency_key": idemParsed.data,
         },
       },
       async (span) => {
-        const { data: txData, error: txErr } = await supabase.rpc(
-          "assign_grievance_tx",
-          {
-            p_grievance_id: grievanceId,
-            p_department_id: department_id,
-            p_actor: "HUMAN_OFFICER",
-            p_workflow_stage: "HUMAN_ASSIGNED",
-            p_new_status: "In Progress",
-            p_idempotency_key: idemParsed.data,
-            p_note: note ?? null,
-            p_event_type: "GRIEVANCE_HUMAN_ASSIGNED",
-            p_extra_args: {},
-            p_extra_result: {},
-          }
-        );
+        const { data: txData, error: txErr } = await supabase.rpc("assign_grievance_tx", {
+          p_grievance_id: grievanceId,
+          p_department_id: department_id,
+          p_actor: "HUMAN_OFFICER",
+          p_workflow_stage: "HUMAN_ASSIGNED",
+          p_new_status: "In Progress",
+          p_idempotency_key: idemParsed.data,
+          p_note: note ?? null,
+          p_event_type: "GRIEVANCE_HUMAN_ASSIGNED",
+          p_extra_args: {},
+          p_extra_result: {},
+        });
 
         if (txErr) {
+          if (["23505", "23514"].includes(txErr.code)) throw new Error("CONFLICT");
           throw new Error(txErr.message);
         }
 
-        const txRow = (Array.isArray(txData) ? txData[0] : txData) as
-          | AssignTxRow
-          | undefined;
+        const txRow = (Array.isArray(txData) ? txData[0] : txData) as AssignTxRow | undefined;
         if (!txRow) {
           throw new Error("assign_grievance_tx returned empty result.");
         }
@@ -127,10 +120,7 @@ export async function POST(
           deduplicated: txRow.deduplicated,
         });
 
-        span.setAttribute(
-          "langfuse.observation.output",
-          JSON.stringify(responsePayload)
-        );
+        span.setAttribute("langfuse.observation.output", JSON.stringify(responsePayload));
         return responsePayload;
       }
     );
@@ -138,6 +128,8 @@ export async function POST(
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Assignment failed";
+    if (msg === "CONFLICT")
+      return jsonError("Assignment conflicts with existing action.", 409, "CONFLICT");
     if (msg.includes("not found")) {
       return jsonError(msg, 404, "NOT_FOUND");
     }

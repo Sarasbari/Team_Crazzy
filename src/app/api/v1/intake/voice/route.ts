@@ -1,11 +1,9 @@
+import { audioDuration } from "@/lib/ai/audio";
 import { NextResponse } from "next/server";
 import { AI_MODELS } from "@/lib/constants/enums";
 import { SARVAM_NANDED_KEYTERMS } from "@/lib/constants/nanded";
 import { jsonError } from "@/lib/http/responses";
-import {
-  enforceRateLimit,
-  rejectOversizedBody,
-} from "@/lib/http/guards";
+import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import { voiceIntakeResponseSchema } from "@/lib/schemas";
 import { scheduleLangfuseFlush, withTracedSpan } from "@/lib/telemetry/langfuse";
 
@@ -59,22 +57,19 @@ export async function POST(request: Request) {
     );
   }
 
-  const rawDuration = incomingForm.get("duration_seconds");
-  if (typeof rawDuration === "string" && rawDuration.trim().length > 0) {
-    const parsedDuration = Number(rawDuration);
-    if (Number.isFinite(parsedDuration) && parsedDuration > MAX_DURATION_SECONDS) {
-      return jsonError(
-        `Audio clip exceeds ${MAX_DURATION_SECONDS}s Sarvam limit.`,
-        400,
-        "DURATION_EXCEEDED"
-      );
-    }
-  }
+  const seconds = await audioDuration(audioEntry).catch(() => null);
+  if (seconds === null)
+    return jsonError(
+      "Could not verify this audio. Record again or type your complaint.",
+      400,
+      "INVALID_AUDIO"
+    );
+  if (seconds > MAX_DURATION_SECONDS)
+    return jsonError("Audio must be 30 seconds or shorter.", 400, "DURATION_EXCEEDED");
 
   const rawLang = incomingForm.get("language_code");
   const languageCode =
-    typeof rawLang === "string" &&
-    ["mr-IN", "hi-IN", "en-IN"].includes(rawLang.trim())
+    typeof rawLang === "string" && ["mr-IN", "hi-IN", "en-IN"].includes(rawLang.trim())
       ? rawLang.trim()
       : null;
 
@@ -113,8 +108,7 @@ export async function POST(request: Request) {
         });
 
         if (!res.ok) {
-          const errText = await res.text().catch(() => "");
-          throw new Error(`Sarvam STT HTTP ${res.status}: ${errText.slice(0, 300)}`);
+          throw new Error("Speech provider unavailable");
         }
 
         const payload = (await res.json()) as {
@@ -143,8 +137,11 @@ export async function POST(request: Request) {
     );
 
     return NextResponse.json(result, { status: 200 });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "Voice transcription failed";
-    return jsonError(msg, 502, "SARVAM_STT_FAILED");
+  } catch {
+    return jsonError(
+      "Voice transcription unavailable. Please try again or type.",
+      502,
+      "SARVAM_STT_FAILED"
+    );
   }
 }

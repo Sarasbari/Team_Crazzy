@@ -16,10 +16,7 @@ export async function GET(request: Request) {
         .select("*")
         .order("last_seen", { ascending: false })
         .limit(50),
-      supabase
-        .from("incident_members")
-        .select("*")
-        .order("score_total", { ascending: false }),
+      supabase.from("incident_members").select("*").order("score_total", { ascending: false }),
     ]);
 
   if (grpErr || memErr) {
@@ -54,25 +51,28 @@ export async function GET(request: Request) {
       : { data: [] };
 
   const grvMap = new Map(
-    ((grvs ?? []) as Array<{
-      grievance_id: string;
-      summary_en: string | null;
-      complaint_text: string;
-      status: string;
-      workflow_stage: string;
-      data_origin: string;
-      normalized_taluka: string | null;
-      normalized_locality: string | null;
-      submission_date: string;
-      identity_hiding: boolean;
-      language: string | null;
-    }>).map((g) => [
+    (
+      (grvs ?? []) as Array<{
+        grievance_id: string;
+        summary_en: string | null;
+        complaint_text: string;
+        status: string;
+        workflow_stage: string;
+        data_origin: string;
+        normalized_taluka: string | null;
+        normalized_locality: string | null;
+        submission_date: string;
+        identity_hiding: boolean;
+        language: string | null;
+      }>
+    ).map((g) => [
       g.grievance_id,
       {
         ...g,
-        complaint_text: g.identity_hiding
-          ? REDACTED_COMPLAINT_PLACEHOLDER
-          : g.complaint_text,
+        ...(g.identity_hiding
+          ? { summary_en: null, normalized_taluka: null, normalized_locality: null }
+          : {}),
+        complaint_text: g.identity_hiding ? REDACTED_COMPLAINT_PLACEHOLDER : g.complaint_text,
       },
     ])
   );
