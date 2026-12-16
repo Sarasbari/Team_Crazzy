@@ -16,6 +16,7 @@ Server-side voice transcription handler (`POST /api/v1/intake/voice`) wrapping S
 ## Why this shape
 
 - Direct REST `multipart/form-data` ensures `keyterms` are forwarded reliably while keeping `SARVAM_API_KEY` server-only.
+- After duration validation, strip recorder codec parameters from the upload MIME type. Keep the original audio bytes.
 
 ## Shape
 

@@ -71,9 +71,6 @@ export function CitizenStep1Describe({
       className="flex flex-col gap-4"
     >
       <div>
-        <h1 className="text-lg font-semibold tracking-tight text-[var(--ink-primary)]">
-          {t.describeTitle}
-        </h1>
         <p className="mt-1 text-sm text-[var(--ink-secondary)]">
           {t.describeSubtitle}
         </p>

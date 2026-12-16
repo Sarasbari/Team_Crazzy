@@ -1,10 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { PaperSkeleton } from "@/components/paper/skeleton";
 import {
-  OfficerActionBar,
-  type ReviewActionKind,
-} from "@/components/officer/action-audit-drawer";
+  CommandCentre,
+  HistorySummary,
+  useOfficerHistory,
+  type InsightSelection,
+  type QuickAction,
+} from "./command-centre";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { OfficerActionBar, type ReviewActionKind } from "@/components/officer/action-audit-drawer";
 import { GrievanceDetailCard } from "@/components/officer/grievance-detail-card";
 import { IncidentRagCard } from "@/components/officer/incident-rag-card";
 import { KpiFilterBar } from "@/components/officer/kpi-filter-bar";
@@ -12,6 +18,12 @@ import { OfficerAuthGate } from "@/components/officer/officer-auth-gate";
 import { QueueListPane } from "@/components/officer/queue-list-pane";
 import type { OfficerQueueFilter } from "@/lib/constants/enums";
 import type { OfficerQueueItem, OfficerQueueResponse, SimilarRagCase } from "@/lib/types/ui";
+
+const DistrictInsights = dynamic(
+  () => import("./district-insights").then((m) => m.DistrictInsights),
+  { loading: () => <PaperSkeleton /> }
+);
+type View = "Overview" | "Queue" | "Insights";
 
 export interface OfficerConsoleProps {
   authenticated: boolean;
@@ -24,13 +36,19 @@ export function OfficerConsole({
   onAuthenticated,
   refreshSignal,
 }: OfficerConsoleProps) {
+  const [view, setView] = useState<View>("Overview");
+  const [insight, setInsight] = useState<InsightSelection>({});
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [requested, setRequested] = useState<string | null>(null);
+  const [revision, reload] = useState(0);
+  const history = useOfficerHistory(authenticated);
   const [filter, setFilter] = useState<OfficerQueueFilter>("all");
   const [talukaFilter, setTalukaFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [hotspotsOpen, setHotspotsOpen] = useState(true);
+  const [hotspotsOpen, setHotspotsOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [queueData, setQueueData] = useState<OfficerQueueResponse | null>(null);
+  const [response, setQueueData] = useState<OfficerQueueResponse | null>(null);
   const [queueError, setQueueError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
@@ -43,9 +61,7 @@ export function OfficerConsole({
   const [unmaskReason, setUnmaskReason] = useState("");
   const [unmaskSubmitting, setUnmaskSubmitting] = useState(false);
   const [unmaskError, setUnmaskError] = useState<string | null>(null);
-  const [reveal, setReveal] = useState<{ id: string; text: string; expires: number } | null>(
-    null
-  );
+  const [reveal, setReveal] = useState<{ id: string; text: string; expires: number } | null>(null);
   const [remaining, setRemaining] = useState(0);
   const [retrying, setRetrying] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -87,71 +103,69 @@ export function OfficerConsole({
   const [auditDrawerOpen, setAuditDrawerOpen] = useState(false);
   const [incidentBusy, setIncidentBusy] = useState<string | null>(null);
 
+  const busy = assigning || reviewSubmitting || !!incidentBusy || retrying;
+  const currentId = useRef(selectedId);
+  useEffect(() => {
+    currentId.current = selectedId;
+  }, [selectedId]);
+  const [loadedUrl, setLoadedUrl] = useState("");
   const buildQueueUrl = useCallback(() => {
+    if (view === "Overview") return "/api/v1/officer/queue?overview=1&filter=all&limit=5";
     const qs = new URLSearchParams({ filter, limit: "60" });
     if (talukaFilter) qs.set("taluka", talukaFilter);
+    if (requested) qs.set("exact", "1");
     if (searchQuery.trim()) qs.set("search", searchQuery.trim());
     return `/api/v1/officer/queue?${qs.toString()}`;
-  }, [filter, talukaFilter, searchQuery]);
+  }, [filter, talukaFilter, searchQuery, view, requested]);
+  const queueUrl = buildQueueUrl();
+  const queueData = loadedUrl === queueUrl ? response : null;
 
-  const refreshQueue = useCallback(async () => {
-    if (!authenticated) return;
-    const res = await fetch(buildQueueUrl());
-    const data = (await res.json()) as OfficerQueueResponse & { error?: string };
-    if (!res.ok) {
-      throw new Error(data.error || "Failed loading officer queue");
-    }
-    setQueueData(data);
-    setQueueError(null);
-    setSelectedId((prev) =>
-      prev && data.items.some((item) => item.grievance_id === prev)
-        ? prev
-        : (data.items[0]?.grievance_id ?? null)
-    );
-  }, [authenticated, buildQueueUrl]);
-
+  // Refresh through a single effect so a stale request cannot replace a newer selection.
+  function refreshQueue() {
+    reload((n) => n + 1);
+  }
   useEffect(() => {
-    if (!authenticated) return;
-    let cancelled = false;
-
-    fetch(buildQueueUrl())
+    if (!authenticated || view === "Insights") return;
+    const controller = new AbortController();
+    fetch(queueUrl, { signal: controller.signal })
       .then(async (res) => {
-        const data = (await res.json()) as OfficerQueueResponse & {
-          error?: string;
-        };
-        if (!res.ok) {
-          throw new Error(data.error || "Failed loading officer queue");
-        }
-        return data;
-      })
-      .then((data) => {
-        if (cancelled) return;
+        const data = (await res.json()) as OfficerQueueResponse & { error?: string };
+        if (!res.ok) throw new Error(data.error || "Could not load the queue.");
+        if (controller.signal.aborted) return;
         setQueueData(data);
+        setLoadedUrl(queueUrl);
         setQueueError(null);
-        setSelectedId((prev) =>
-          prev && data.items.some((item) => item.grievance_id === prev)
-            ? prev
-            : (data.items[0]?.grievance_id ?? null)
-        );
+        const id = currentId.current;
+        if (!id || !data.items.some((item) => item.grievance_id === id)) {
+          // A refreshed filter may remove the active case. Never carry its draft forward.
+          setReviewOpen(false);
+          setReviewNote("");
+          setReviewResolution("");
+          setReviewAction("reassign_department");
+          setUnmaskReason("");
+          setUnmaskOpenForId(null);
+          setAuditDrawerOpen(false);
+          setActionFeedback(null);
+          setSelectedId(data.items[0]?.grievance_id ?? null);
+        }
       })
       .catch((err) => {
-        if (!cancelled) {
-          setQueueError(err instanceof Error ? err.message : "Queue fetch error");
-        }
+        if (!controller.signal.aborted)
+          setQueueError(err instanceof Error ? err.message : "Could not load the queue.");
       });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [authenticated, buildQueueUrl, refreshSignal]);
+    return () => controller.abort();
+  }, [authenticated, view, queueUrl, refreshSignal, revision]);
 
   // Cmd/Ctrl+K focuses search, Esc clears/closes secondary panels
   useEffect(() => {
     if (!authenticated) return;
     function onKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if (!busy && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        searchInputRef.current?.focus();
+        hideIdentity();
+        setDetailOpen(false);
+        setView("Queue");
+        requestAnimationFrame(() => searchInputRef.current?.focus());
       } else if (e.key === "Escape") {
         hideIdentity();
         setReviewOpen(false);
@@ -160,15 +174,15 @@ export function OfficerConsole({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [authenticated, hideIdentity]);
+  }, [authenticated, hideIdentity, busy]);
 
   const selected: OfficerQueueItem | null = useMemo(() => {
-    if (!queueData || !selectedId) return null;
+    if (view !== "Queue" || !queueData || !selectedId) return null;
     return queueData.items.find((i) => i.grievance_id === selectedId) ?? null;
-  }, [queueData, selectedId]);
+  }, [queueData, selectedId, view]);
 
   useEffect(() => {
-    if (!selected || !authenticated || selected.sensitive) return;
+    if (!selected || !authenticated || selected.sensitive || selected.identity_hiding) return;
     let cancelled = false;
     const targetId = selected.grievance_id;
 
@@ -190,7 +204,49 @@ export function OfficerConsole({
     };
   }, [selected, authenticated]);
 
+  function clearDetail() {
+    hideIdentity();
+    setDetailOpen(false);
+    setRequested(null);
+    setReviewAction("reassign_department");
+    setReviewNote("");
+    setReviewResolution("");
+    setReviewOpen(false);
+    setUnmaskOpenForId(null);
+    setUnmaskReason("");
+    setUnmaskError(null);
+    setAuditDrawerOpen(false);
+    setActionFeedback(null);
+    setQueueError(null);
+  }
+  function navigate(next: View, selection: InsightSelection = {}) {
+    clearDetail();
+    setInsight(selection);
+    setView(next);
+    if (next !== "Queue" || requested) {
+      setSearchQuery("");
+      setFilter("all");
+      setTalukaFilter("");
+    }
+    window.scrollTo(0, 0);
+  }
+  function openCase(item: OfficerQueueItem, action: QuickAction) {
+    navigate("Queue");
+    setFilter("all");
+    setTalukaFilter("");
+    setSearchQuery(item.grievance_id);
+    setRequested(item.grievance_id);
+    setSelectedId(item.grievance_id);
+    setDetailOpen(true);
+    if (action === "mark_resolved" || action === "set_in_progress") {
+      setReviewAction(action);
+      setReviewOpen(true);
+    }
+  }
   function handleSelectItem(item: OfficerQueueItem) {
+    clearDetail();
+    setDetailOpen(true);
+    if (window.matchMedia("(max-width:1023px)").matches) window.scrollTo(0, 0);
     setSelectedId(item.grievance_id);
     setActionFeedback(null);
     setReviewOpen(false);
@@ -203,7 +259,7 @@ export function OfficerConsole({
   }
 
   async function handleApproveAndAssign() {
-    if (!selected) return;
+    if (!selected || assigning) return;
     const deptId = selected.recommended_department_id || selected.department_id || "D020";
     setAssigning(true);
     setActionFeedback(null);
@@ -236,7 +292,7 @@ export function OfficerConsole({
       setActionFeedback(
         `Assigned to ${deptId} · ${data.mock_webhook_id ?? "WEBHOOK"} (${data.webhook_status ?? "Pending confirmation"})`
       );
-      await refreshQueue();
+      refreshQueue();
     } catch (err) {
       setActionFeedback(err instanceof Error ? err.message : "Assignment error");
     } finally {
@@ -247,6 +303,15 @@ export function OfficerConsole({
   async function handleSubmitReview(e: React.FormEvent) {
     e.preventDefault();
     if (!selected) return;
+    if (
+      reviewNote.trim().length < 3 ||
+      (reviewAction === "mark_resolved" && reviewResolution.trim().length < 5)
+    ) {
+      setActionFeedback(
+        "Enter an audit note and, for resolution, a summary of at least five characters."
+      );
+      return;
+    }
     setReviewSubmitting(true);
     setActionFeedback(null);
     try {
@@ -261,7 +326,7 @@ export function OfficerConsole({
           body: JSON.stringify({
             action: reviewAction,
             ...(reviewAction === "reassign_department" ? { department_id: reviewDeptId } : {}),
-            note: reviewNote.trim() || `Officer action: ${reviewAction}`,
+            note: reviewNote.trim(),
             ...(reviewAction === "mark_resolved"
               ? { resolution_text: reviewResolution.trim() }
               : {}),
@@ -274,7 +339,7 @@ export function OfficerConsole({
       setReviewNote("");
       setReviewResolution("");
       setActionFeedback(`Updated ${selected.grievance_id} (${reviewAction})`);
-      await refreshQueue();
+      refreshQueue();
     } catch (err) {
       setActionFeedback(err instanceof Error ? err.message : "Review failed");
     } finally {
@@ -323,7 +388,7 @@ export function OfficerConsole({
       });
       setUnmaskOpenForId(null);
       setUnmaskReason("");
-      await refreshQueue();
+      refreshQueue();
     } catch (err) {
       if (control.signal.aborted) return;
       setUnmaskError(err instanceof Error ? err.message : "Unmask error");
@@ -352,7 +417,7 @@ export function OfficerConsole({
         }),
       });
       if (res.ok) {
-        await refreshQueue();
+        refreshQueue();
       }
     } finally {
       setIncidentBusy(null);
@@ -397,7 +462,7 @@ export function OfficerConsole({
       const data = await response.json();
       if (!response.ok) throw new Error();
       setActionFeedback(id + " · " + data.workflow_stage);
-      await refreshQueue();
+      refreshQueue();
     } catch {
       setActionFeedback("Could not confirm analysis. Refresh before retrying.");
     } finally {
@@ -408,16 +473,15 @@ export function OfficerConsole({
     return <OfficerAuthGate onAuthenticated={onAuthenticated} />;
   }
 
-  const targetDeptId =
-    selected?.recommended_department_id || selected?.department_id || "D020";
+  const targetDeptId = selected?.recommended_department_id || selected?.department_id || "D020";
   const targetDeptName =
     selected?.recommended_department_name ||
-    selected?.department_name ||
-    "District Coordination Cell";
+    queueData?.departments.find((d) => d.department_id === targetDeptId)?.department_name ||
+    (selected?.department_id === targetDeptId ? selected.department_name : null) ||
+    (targetDeptId === "D020" ? "District Grievance Coordination Cell" : targetDeptId);
 
   const isAlreadyAssigned =
-    selected?.workflow_stage === "HUMAN_ASSIGNED" ||
-    selected?.workflow_stage === "AUTO_ASSIGNED";
+    selected?.workflow_stage === "HUMAN_ASSIGNED" || selected?.workflow_stage === "AUTO_ASSIGNED";
 
   const drawerSummaryText = selected
     ? selected.identity_hiding
@@ -428,178 +492,266 @@ export function OfficerConsole({
     : "Pending Assignment";
 
   const loadingSimilar = Boolean(
-    selected && !selected.sensitive && similarState.forId !== selected.grievance_id
+    selected &&
+    !selected.sensitive &&
+    !selected.identity_hiding &&
+    similarState.forId !== selected.grievance_id
   );
   const similarCases =
     selected && similarState.forId === selected.grievance_id ? similarState.cases : [];
+
+  const historyFallback = history.failed ? (
+    <p role="alert">
+      Historical reports unavailable.{" "}
+      <button className="underline" onClick={history.retry}>
+        Try again
+      </button>
+    </p>
+  ) : (
+    <PaperSkeleton />
+  );
+  const detailVisible = detailOpen && (!queueData || !!selected);
 
   return (
     <section
       aria-label="Officer Triage Console"
       className="mx-auto flex w-full max-w-7xl flex-col gap-3 pb-8"
     >
-      <KpiFilterBar
-        filter={filter}
-        onFilterChange={setFilter}
-        kpis={queueData?.kpis}
-        hotspotsOpen={hotspotsOpen}
-        onToggleHotspots={() => setHotspotsOpen((prev) => !prev)}
-        talukaFilter={talukaFilter}
-        onTalukaChange={setTalukaFilter}
-        talukaHotspots={queueData?.taluka_hotspots}
-      />
-
-      {/* Master-Detail Split */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <QueueListPane
-          hasMore={!!queueData?.has_more}
-          loadingMore={loadingMore}
-          onLoadMore={loadMore}
-          searchInputRef={searchInputRef}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          queueError={queueError}
-          items={queueData?.items ?? null}
-          selectedId={selected?.grievance_id ?? null}
-          onSelectItem={handleSelectItem}
-        />
-
-        <div className="min-w-0 flex-1">
-          {!selected ? (
-            <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-secondary)] civic-card-shadow">
-              Select a grievance from the queue to inspect policy, RAG evidence, and execute
-              dispatch.
-            </div>
+      <nav className="pc-nav" aria-label="Officer workspace">
+        {(["Overview", "Queue", "Insights"] as const).map((name) => (
+          <button
+            key={name}
+            disabled={busy}
+            aria-current={view === name ? "page" : undefined}
+            onClick={() => navigate(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
+      {view === "Overview" ? (
+        <CommandCentre
+          data={queueData}
+          error={queueError}
+          retry={refreshQueue}
+          open={openCase}
+          filter={(id) => {
+            navigate("Queue");
+            setFilter(id);
+          }}
+        >
+          {history.rows ? (
+            <HistorySummary
+              rows={history.rows}
+              open={(selection) => navigate("Insights", selection)}
+            />
           ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="civic-mono font-semibold">
-                  {selected.data_origin} · {selected.workflow_stage}
-                </span>
-                {selected.data_origin === "LIVE" &&
-                  selected.status === "Submitted" &&
-                  ["FAILED_ANALYSIS", "ANALYSIS_PENDING"].includes(
-                    selected.workflow_stage
-                  ) && (
-                    <button
-                      className="civic-focus min-h-11 rounded-lg border bg-white px-3 font-medium"
-                      disabled={retrying}
-                      onClick={recover}
-                    >
-                      {retrying ? "Analyzing…" : "Run analysis again"}
-                    </button>
-                  )}
-                {reveal?.id === selected.grievance_id && (
-                  <button
-                    type="button"
-                    className="civic-focus min-h-11 rounded-lg border px-3 font-medium"
-                    onClick={hideIdentity}
-                  >
-                    Hide identity now · {remaining}s
-                  </button>
-                )}
-              </div>
-              <GrievanceDetailCard
-                selected={selected}
-                targetDeptId={targetDeptId}
-                targetDeptName={targetDeptName}
-                unmaskedText={reveal?.id === selected.grievance_id ? reveal.text : undefined}
-                unmaskOpen={unmaskOpenForId === selected.grievance_id}
-                unmaskReason={unmaskReason}
-                unmaskSubmitting={unmaskSubmitting}
-                unmaskError={unmaskError}
-                onOpenUnmask={() => setUnmaskOpenForId(selected.grievance_id)}
-                onCancelUnmask={() => setUnmaskOpenForId(null)}
-                onUnmaskReasonChange={setUnmaskReason}
-                onConfirmUnmask={handleConfirmUnmask}
+            historyFallback
+          )}
+        </CommandCentre>
+      ) : view === "Insights" ? (
+        history.rows ? (
+          <DistrictInsights rows={history.rows} initial={insight} />
+        ) : (
+          historyFallback
+        )
+      ) : (
+        <div className={"pc-queue " + (detailVisible ? "pc-selected" : "")}>
+          <div className="pc-filter-stack" inert={busy}>
+            <KpiFilterBar
+              filter={filter}
+              onFilterChange={(id) => {
+                clearDetail();
+                setFilter(id);
+                if (requested) setSearchQuery("");
+              }}
+              kpis={queueData?.kpis}
+              hotspotsOpen={hotspotsOpen}
+              onToggleHotspots={() => setHotspotsOpen((prev) => !prev)}
+              talukaFilter={talukaFilter}
+              onTalukaChange={(v) => {
+                clearDetail();
+                setTalukaFilter(v);
+              }}
+              talukaHotspots={queueData?.taluka_hotspots}
+            />
+          </div>
+          {queueError && (
+            <button className="pc-more" onClick={refreshQueue}>
+              Retry queue
+            </button>
+          )}
+          {requested && (
+            <button disabled={busy} className="pc-more" onClick={() => navigate("Queue")}>
+              ← Full queue
+            </button>
+          )}
+          {/* Master-Detail Split */}
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+            <div className="contents" inert={busy}>
+              <QueueListPane
+                hasMore={!!queueData?.has_more}
+                loadingMore={loadingMore}
+                onLoadMore={loadMore}
+                searchInputRef={searchInputRef}
+                searchQuery={searchQuery}
+                onSearchChange={(q) => {
+                  clearDetail();
+                  setSearchQuery(q);
+                }}
+                queueError={queueError}
+                items={queueData?.items ?? null}
+                selectedId={selected?.grievance_id ?? null}
+                onSelectItem={handleSelectItem}
               />
+            </div>
 
-              <details className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-sm">
-                <summary className="civic-focus flex min-h-12 cursor-pointer items-center justify-between gap-2 font-semibold">
-                  Why this decision? <span aria-hidden>⌄</span>
-                </summary>
-                <div className="space-y-2 pb-4 leading-relaxed">
-                  <p>
-                    {selected.subcategory ?? "Classification pending"} ·{" "}
-                    {selected.language ?? "Language pending"}
-                  </p>
-                  <p>
-                    {selected.decision_evidence?.department_id
-                      ? "Policy recommendation · " + selected.decision_evidence.department_id
-                      : "No recorded policy recommendation"}
-                  </p>
-                  {selected.decision_evidence?.reasons?.map((reason) => (
-                    <p key={reason}>{reason}</p>
-                  ))}
-                  {selected.decision_evidence?.failure && (
-                    <p>
-                      Analysis stopped · {selected.decision_evidence.failure}. The original
-                      receipt remains valid.
-                    </p>
-                  )}
-                  {selected.decision_evidence?.recurrence != null && (
-                    <p>
-                      Prior reports in the same area over 90 days ·{" "}
-                      {selected.decision_evidence.recurrence}
-                    </p>
-                  )}
-                  {selected.sla_assessment?.grounded_reasons.map((reason) => (
-                    <p key={reason}>{reason}</p>
-                  ))}
-                  {selected.identity_hiding && (
-                    <p>
-                      Audited reveals · {selected.unmask_events_count}
-                      {selected.last_reveal &&
-                        " · Last revealed " + new Date(selected.last_reveal).toLocaleString()}
-                    </p>
+            <div className="pc-detail min-w-0 flex-1">
+              {!requested && (
+                <button disabled={busy} className="pc-more lg:hidden" onClick={clearDetail}>
+                  ← Back to queue
+                </button>
+              )}
+              {!queueData ? (
+                queueError ? (
+                  <p role="alert">{queueError}</p>
+                ) : (
+                  <PaperSkeleton />
+                )
+              ) : !selected || (requested && requested !== selected.grievance_id) ? (
+                <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-secondary)] civic-card-shadow">
+                  Select a grievance from the queue to inspect policy, RAG evidence, and execute
+                  dispatch.
+                </div>
+              ) : (
+                <div key={selected.grievance_id} className="pc-case flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="civic-mono font-semibold">
+                      {selected.data_origin} · {selected.workflow_stage}
+                    </span>
+                    {selected.data_origin === "LIVE" &&
+                      selected.status === "Submitted" &&
+                      ["FAILED_ANALYSIS", "ANALYSIS_PENDING"].includes(selected.workflow_stage) && (
+                        <button
+                          className="civic-focus min-h-11 rounded-lg border bg-white px-3 font-medium"
+                          disabled={retrying}
+                          onClick={recover}
+                        >
+                          {retrying ? "Analyzing…" : "Run analysis again"}
+                        </button>
+                      )}
+                    {reveal?.id === selected.grievance_id && (
+                      <button
+                        type="button"
+                        className="civic-focus min-h-11 rounded-lg border px-3 font-medium"
+                        onClick={hideIdentity}
+                      >
+                        Hide identity now · {remaining}s
+                      </button>
+                    )}
+                  </div>
+                  <OfficerActionBar
+                    selected={selected}
+                    departments={queueData?.departments ?? []}
+                    targetDeptId={targetDeptId}
+                    targetDeptName={targetDeptName}
+                    assigning={assigning}
+                    actionFeedback={actionFeedback}
+                    onApproveAssign={handleApproveAndAssign}
+                    reviewOpen={reviewOpen}
+                    onToggleReview={() => {
+                      if (!reviewOpen && selected.recommended_department_id) {
+                        setReviewDeptId(selected.recommended_department_id);
+                      }
+                      setReviewOpen((prev) => !prev);
+                    }}
+                    onCloseReview={() => setReviewOpen(false)}
+                    reviewAction={reviewAction}
+                    setReviewAction={setReviewAction}
+                    reviewDeptId={reviewDeptId}
+                    setReviewDeptId={setReviewDeptId}
+                    reviewNote={reviewNote}
+                    setReviewNote={setReviewNote}
+                    reviewResolution={reviewResolution}
+                    setReviewResolution={setReviewResolution}
+                    reviewSubmitting={reviewSubmitting}
+                    onSubmitReview={handleSubmitReview}
+                    auditDrawerOpen={auditDrawerOpen}
+                    setAuditDrawerOpen={setAuditDrawerOpen}
+                    drawerSummaryText={drawerSummaryText}
+                  />
+                  <GrievanceDetailCard
+                    selected={selected}
+                    targetDeptId={targetDeptId}
+                    targetDeptName={targetDeptName}
+                    unmaskedText={reveal?.id === selected.grievance_id ? reveal.text : undefined}
+                    unmaskOpen={unmaskOpenForId === selected.grievance_id}
+                    unmaskReason={unmaskReason}
+                    unmaskSubmitting={unmaskSubmitting}
+                    unmaskError={unmaskError}
+                    onOpenUnmask={() => setUnmaskOpenForId(selected.grievance_id)}
+                    onCancelUnmask={() => setUnmaskOpenForId(null)}
+                    onUnmaskReasonChange={setUnmaskReason}
+                    onConfirmUnmask={handleConfirmUnmask}
+                  />
+
+                  <details className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-sm">
+                    <summary className="civic-focus flex min-h-12 cursor-pointer items-center justify-between gap-2 font-semibold">
+                      Why this decision? <span aria-hidden>⌄</span>
+                    </summary>
+                    <div className="space-y-2 pb-4 leading-relaxed">
+                      <p>
+                        {selected.subcategory ?? "Classification pending"} ·{" "}
+                        {selected.language ?? "Language pending"}
+                      </p>
+                      <p>
+                        {selected.decision_evidence?.department_id
+                          ? "Policy recommendation · " + selected.decision_evidence.department_id
+                          : "No recorded policy recommendation"}
+                      </p>
+                      {selected.decision_evidence?.reasons?.map((reason) => (
+                        <p key={reason}>{reason}</p>
+                      ))}
+                      {selected.decision_evidence?.failure && (
+                        <p>
+                          Analysis stopped · {selected.decision_evidence.failure}. The original
+                          receipt remains valid.
+                        </p>
+                      )}
+                      {selected.decision_evidence?.recurrence != null && (
+                        <p>
+                          Prior reports in the same area over 90 days ·{" "}
+                          {selected.decision_evidence.recurrence}
+                        </p>
+                      )}
+                      {selected.sla_assessment?.grounded_reasons.map((reason) => (
+                        <p key={reason}>{reason}</p>
+                      ))}
+                      {selected.identity_hiding && (
+                        <p>
+                          Audited reveals · {selected.unmask_events_count}
+                          {selected.last_reveal &&
+                            " · Last revealed " + new Date(selected.last_reveal).toLocaleString()}
+                        </p>
+                      )}
+                    </div>
+                  </details>
+                  {!selected.identity_hiding && (
+                    <IncidentRagCard
+                      grievanceId={selected.grievance_id}
+                      incidentLinks={selected.incident_links}
+                      incidentBusy={incidentBusy}
+                      onIncidentDecision={handleIncidentDecision}
+                      loadingSimilar={loadingSimilar}
+                      similarCases={similarCases}
+                    />
                   )}
                 </div>
-              </details>
-              {!selected.identity_hiding && (
-                <IncidentRagCard
-                  grievanceId={selected.grievance_id}
-                  incidentLinks={selected.incident_links}
-                  incidentBusy={incidentBusy}
-                  onIncidentDecision={handleIncidentDecision}
-                  loadingSimilar={loadingSimilar}
-                  similarCases={similarCases}
-                />
               )}
-
-              <OfficerActionBar
-                selected={selected}
-                departments={queueData?.departments ?? []}
-                targetDeptId={targetDeptId}
-                targetDeptName={targetDeptName}
-                assigning={assigning}
-                actionFeedback={actionFeedback}
-                onApproveAssign={handleApproveAndAssign}
-                reviewOpen={reviewOpen}
-                onToggleReview={() => {
-                  if (!reviewOpen && selected.recommended_department_id) {
-                    setReviewDeptId(selected.recommended_department_id);
-                  }
-                  setReviewOpen((prev) => !prev);
-                }}
-                onCloseReview={() => setReviewOpen(false)}
-                reviewAction={reviewAction}
-                setReviewAction={setReviewAction}
-                reviewDeptId={reviewDeptId}
-                setReviewDeptId={setReviewDeptId}
-                reviewNote={reviewNote}
-                setReviewNote={setReviewNote}
-                reviewResolution={reviewResolution}
-                setReviewResolution={setReviewResolution}
-                reviewSubmitting={reviewSubmitting}
-                onSubmitReview={handleSubmitReview}
-                auditDrawerOpen={auditDrawerOpen}
-                setAuditDrawerOpen={setAuditDrawerOpen}
-                drawerSummaryText={drawerSummaryText}
-              />
             </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState, useRef } from "react";
+import { Welcome } from "@/components/paper/welcome";
+import { PaperSkeleton } from "@/components/paper/skeleton";
 import { AnimatePresence } from "motion/react";
 import { CitizenStep1Describe } from "@/components/citizen/step1-describe";
 import { CitizenStep2QuickCheck } from "@/components/citizen/step2-quick-check";
@@ -21,6 +23,8 @@ export interface CitizenFlowProps {
 
 export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
   const t = UI_LABELS[lang];
+  const [welcome, setWelcome] = useState(!initialPreset);
+  const [lookup, setLookup] = useState(false);
   const submission = useRef<{ body: string; key: string; token: string } | null>(null);
 
   const [simulation, setSimulation] = useState(initialPreset?.simulation);
@@ -33,9 +37,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
   const [step, setStep] = useState<CitizenStep>(1);
   const [complaintText, setComplaintText] = useState(() => initialPreset?.complaintText ?? "");
   const [selectedTaluka, setSelectedTaluka] = useState(() => initialPreset?.taluka ?? "");
-  const [selectedLocality, setSelectedLocality] = useState(
-    () => initialPreset?.locality ?? ""
-  );
+  const [selectedLocality, setSelectedLocality] = useState(() => initialPreset?.locality ?? "");
 
   const [submitting, setSubmitting] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
@@ -218,25 +220,22 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
     if (summaryChanged || hasExtra) {
       setSavingPatch(true);
       try {
-        const patch = await fetch(
-          `/api/v1/grievances/${encodeURIComponent(record.grievance_id)}`,
-          {
-            method: "PATCH",
-            headers: {
-              "content-type": "application/json",
-              "x-receipt-token": submission.current?.token ?? "",
-            },
-            body: JSON.stringify({
-              ...(summaryChanged ? { summary_en: editableSummary.trim() } : {}),
-              ...(hasExtra
-                ? {
-                    complaint_text:
-                      complaintText.trim() + "\n[Citizen clarification] " + quickAnswer.trim(),
-                  }
-                : {}),
-            }),
-          }
-        );
+        const patch = await fetch(`/api/v1/grievances/${encodeURIComponent(record.grievance_id)}`, {
+          method: "PATCH",
+          headers: {
+            "content-type": "application/json",
+            "x-receipt-token": submission.current?.token ?? "",
+          },
+          body: JSON.stringify({
+            ...(summaryChanged ? { summary_en: editableSummary.trim() } : {}),
+            ...(hasExtra
+              ? {
+                  complaint_text:
+                    complaintText.trim() + "\n[Citizen clarification] " + quickAnswer.trim(),
+                }
+              : {}),
+          }),
+        });
         if (!patch.ok) throw new Error();
         setSaveWarning("");
         if (hasExtra) {
@@ -271,8 +270,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
           } catch {
             setSaveWarning(pendingMessage);
           }
-        } else if (summaryChanged)
-          setRecord({ ...record, summary_en: editableSummary.trim() });
+        } else if (summaryChanged) setRecord({ ...record, summary_en: editableSummary.trim() });
       } catch {
         setSaveWarning(
           {
@@ -304,6 +302,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
         throw new Error(data.error || t.errTrackNotFound);
       }
       setRecord(data);
+      setLookup(true);
       setStep(3);
     } catch (err) {
       setTrackError(err instanceof Error ? err.message : t.errTrackNotFound);
@@ -325,6 +324,9 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
   }
 
   function resetToNewGrievance() {
+    setLookup(false);
+    setTrackInput("");
+    setWelcome(true);
     setStep(1);
     submission.current = null;
     setPlace(null);
@@ -372,162 +374,244 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
         ? `${record.recommended_department_name} (${record.recommended_department_id}) · Pending Review`
         : "District Coordination Triage";
 
-  return (
-    <section
-      aria-label="Citizen Grievance Intake"
-      className="mx-auto flex w-full max-w-md flex-col gap-4 pb-8"
-    >
-      {place && step === 1 && (
-        <div
-          className="rounded-xl border bg-[var(--bg-surface)] px-3 py-2 text-sm"
-          aria-live="polite"
-        >
-          <p>
-            {
-              {
-                en: "Is this the right place?",
-                hi: "क्या स्थान सही है?",
-                mr: "हे ठिकाण बरोबर आहे का?",
-              }[lang]
-            }
-          </p>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              className="civic-focus min-h-11 rounded-lg bg-[var(--ink-primary)] px-3 text-white"
-              onClick={() => {
-                setSelectedLocality(place.locality);
-                setSelectedTaluka(place.taluka);
-                setPlace(null);
-              }}
-            >
-              ✓ {place.locality} · {place.taluka}
-            </button>
-            <button
-              className="min-h-11 min-w-11 civic-focus underline"
-              onClick={() => setPlace(null)}
-            >
-              {{ en: "Choose below", hi: "नीचे चुनें", mr: "खाली निवडा" }[lang]}
-            </button>
-          </div>
-        </div>
-      )}
-      {simulation && (
-        <p role="status" className="rounded-lg border border-amber-600 p-3 text-sm">
-          Demo simulation · {demoFailures[simulation]}
-        </p>
-      )}
-      {saveWarning && (
-        <p role="alert" className="rounded-lg border p-3 text-sm">
-          {saveWarning}
-        </p>
-      )}
-      {step === 1 && (voice.recording || voice.transcribing) && (
-        <button
-          type="button"
-          className="min-h-11 civic-focus text-sm underline"
-          onClick={voice.cancelRecording}
-        >
-          {{ en: "Cancel voice input", hi: "आवाज़ रद्द करें", mr: "आवाज रद्द करा" }[lang]}
-        </button>
-      )}
-      {/* In-place 3-Step Stepper */}
-      <nav
-        aria-label="Grievance submission progress"
-        className="grid grid-cols-3 gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 civic-card-shadow"
-      >
-        {stepperItems.map((item) => {
-          const active = step === item.num;
-          const completed = step > item.num;
-          return (
-            <div
-              key={item.num}
-              className={cn(
-                "flex min-h-10 min-w-0 items-center justify-center rounded-[10px] px-1.5 text-center text-[11px] font-medium leading-tight transition-colors min-[380px]:text-xs",
-                active && "bg-[var(--ink-primary)] text-[var(--bg-canvas)]",
-                completed && "bg-[oklch(0.94_0.04_152)] text-[oklch(0.32_0.12_152)]",
-                !active && !completed && "text-[var(--ink-secondary)]"
-              )}
-            >
-              <span className="truncate">{item.label}</span>
-            </div>
-          );
-        })}
-      </nav>
-
-      {/* Main Step Card */}
-      <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 civic-card-shadow sm:p-5">
-        <AnimatePresence mode="wait">
-          {step === 1 && (
-            <CitizenStep1Describe
-              t={t}
-              complaintText={complaintText}
-              onComplaintChange={(text) => {
-                setComplaintText(text);
-                if (step1Error) setStep1Error(null);
-              }}
-              selectedTaluka={selectedTaluka}
-              onTalukaChange={(taluka) => {
-                setSelectedTaluka(taluka);
-                setSelectedLocality("");
-              }}
-              selectedLocality={selectedLocality}
-              onLocalityChange={setSelectedLocality}
-              availableLocalities={availableLocalities}
-              recording={voice.recording}
-              transcribing={voice.transcribing}
-              recordSeconds={voice.recordSeconds}
-              voiceError={voice.voiceError}
-              step1Error={step1Error}
-              shakeTrigger={shakeTrigger}
-              submitting={submitting}
-              onToggleVoice={voice.toggleVoiceRecording}
-              onApplyPreset={applySamplePreset}
-              onSubmit={handleSaveAndAnalyze}
-            />
-          )}
-
-          {step === 2 && record && (
-            <CitizenStep2QuickCheck
-              t={t}
-              record={record}
-              analyzing={analyzing}
-              editableSummary={editableSummary}
-              onSummaryChange={setEditableSummary}
-              quickAnswer={quickAnswer}
-              onQuickAnswerChange={setQuickAnswer}
-              effectiveDeptDisplay={effectiveDeptDisplay}
-              savingPatch={savingPatch}
-              onConfirmFinalize={handleConfirmFinalize}
-              onBackToStep1={() => setStep(1)}
-            />
-          )}
-
-          {step === 3 && record && (
-            <CitizenStep3Receipt
-              t={t}
-              record={record}
-              copiedId={copiedId}
-              statusSteps={statusSteps}
-              effectiveDeptDisplay={effectiveDeptDisplay}
-              onCopyId={handleCopyId}
-              onResetNew={resetToNewGrievance}
-            />
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Pinned Track Existing Complaint Bar (F14) */}
-      <CitizenTrackBar
-        t={t}
-        trackInput={trackInput}
-        onTrackInputChange={(val) => {
-          setTrackInput(val);
-          if (trackError) setTrackError(null);
+  if (welcome)
+    return (
+      <Welcome
+        lang={lang}
+        labels={stepperItems.map((item) => item.label)}
+        intro={t.describeSubtitle}
+        district={t.districtDemo}
+        start={(choice) => {
+          setWelcome(false);
+          setLookup(choice === "track");
+          if (choice === "voice") void voice.toggleVoiceRecording();
+          else
+            requestAnimationFrame(() =>
+              document
+                .getElementById(choice === "edit" ? "citizen-complaint-text" : "citizen-track-id")
+                ?.focus({ preventScroll: true })
+            );
         }}
-        tracking={tracking || submitting || analyzing || savingPatch}
-        trackError={trackError}
-        onSubmit={handleTrackLookup}
       />
+    );
+
+  const speaking = voice.recording || voice.transcribing;
+  const art = lookup
+    ? "track"
+    : step === 3
+      ? "receipt"
+      : step === 2
+        ? "check"
+        : speaking
+          ? "voice"
+          : "edit";
+  const title = lookup
+    ? t.trackLabel
+    : step === 3
+      ? t.receiptTitle
+      : step === 2
+        ? t.step2Label
+        : speaking
+          ? voice.recording
+            ? t.micListening
+            : t.micTranscribing
+          : t.describeTitle;
+  return (
+    <section aria-label="Citizen Grievance Intake" className="pc-flow">
+      <div className="pc-flow-intro">
+        <button
+          className="pc-home"
+          disabled={submitting || savingPatch || analyzing || tracking}
+          onClick={() => {
+            voice.cancelRecording();
+            if (step === 3) resetToNewGrievance();
+            else {
+              setStep(1);
+              setWelcome(true);
+              setLookup(false);
+            }
+          }}
+        >
+          ← {{ en: "Home", hi: "मुख्य पृष्ठ", mr: "मुख्यपृष्ठ" }[lang]}
+        </button>
+        <h1>{title}</h1>
+        {voice.recording && (
+          <button type="button" className="pc-stop" onClick={voice.toggleVoiceRecording}>
+            {{ en: "Stop recording", hi: "रिकॉर्डिंग रोकें", mr: "रेकॉर्डिंग थांबवा" }[lang]}
+          </button>
+        )}
+        <div
+          key={art}
+          className={"pc-object pc-" + art}
+          aria-hidden="true"
+          style={{ backgroundImage: "url(/paper/" + art + ".webp)" }}
+        />
+      </div>
+      <div className="pc-form-stack">
+        {(!lookup || step === 3) && (
+          <>
+            {place && step === 1 && (
+              <div
+                className="rounded-xl border bg-[var(--bg-surface)] px-3 py-2 text-sm"
+                aria-live="polite"
+              >
+                <p>
+                  {
+                    {
+                      en: "Is this the right place?",
+                      hi: "क्या स्थान सही है?",
+                      mr: "हे ठिकाण बरोबर आहे का?",
+                    }[lang]
+                  }
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    className="civic-focus min-h-11 rounded-lg bg-[var(--ink-primary)] px-3 text-white"
+                    onClick={() => {
+                      setSelectedLocality(place.locality);
+                      setSelectedTaluka(place.taluka);
+                      setPlace(null);
+                    }}
+                  >
+                    ✓ {place.locality} · {place.taluka}
+                  </button>
+                  <button
+                    className="min-h-11 min-w-11 civic-focus underline"
+                    onClick={() => setPlace(null)}
+                  >
+                    {{ en: "Choose below", hi: "नीचे चुनें", mr: "खाली निवडा" }[lang]}
+                  </button>
+                </div>
+              </div>
+            )}
+            {simulation && (
+              <p role="status" className="rounded-lg border border-amber-600 p-3 text-sm">
+                Demo simulation · {demoFailures[simulation]}
+              </p>
+            )}
+            {saveWarning && (
+              <p role="alert" className="rounded-lg border p-3 text-sm">
+                {saveWarning}
+              </p>
+            )}
+            {step === 1 && (voice.recording || voice.transcribing) && (
+              <button
+                type="button"
+                className="min-h-11 civic-focus text-sm underline"
+                onClick={voice.cancelRecording}
+              >
+                {{ en: "Cancel voice input", hi: "आवाज़ रद्द करें", mr: "आवाज रद्द करा" }[lang]}
+              </button>
+            )}
+            {!lookup && (
+              <nav
+                aria-label="Grievance submission progress"
+                className="grid grid-cols-3 gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 civic-card-shadow"
+              >
+                {stepperItems.map((item) => {
+                  const active = step === item.num;
+                  const completed = step > item.num;
+                  return (
+                    <div
+                      key={item.num}
+                      className={cn(
+                        "flex min-h-10 min-w-0 items-center justify-center rounded-[10px] px-1.5 text-center text-[11px] font-medium leading-tight transition-colors min-[380px]:text-xs",
+                        active && "bg-[var(--ink-primary)] text-[var(--bg-canvas)]",
+                        completed && "bg-[oklch(0.94_0.04_152)] text-[oklch(0.32_0.12_152)]",
+                        !active && !completed && "text-[var(--ink-secondary)]"
+                      )}
+                    >
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                  );
+                })}
+              </nav>
+            )}
+
+            {/* Main Step Card */}
+            <div
+              className={
+                "pc-sheet pc-sheet-" +
+                art +
+                " rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 civic-card-shadow sm:p-5"
+              }
+            >
+              <AnimatePresence mode="wait">
+                {step === 1 && (
+                  <CitizenStep1Describe
+                    t={t}
+                    complaintText={complaintText}
+                    onComplaintChange={(text) => {
+                      setComplaintText(text);
+                      if (step1Error) setStep1Error(null);
+                    }}
+                    selectedTaluka={selectedTaluka}
+                    onTalukaChange={(taluka) => {
+                      setSelectedTaluka(taluka);
+                      setSelectedLocality("");
+                    }}
+                    selectedLocality={selectedLocality}
+                    onLocalityChange={setSelectedLocality}
+                    availableLocalities={availableLocalities}
+                    recording={voice.recording}
+                    transcribing={voice.transcribing}
+                    recordSeconds={voice.recordSeconds}
+                    voiceError={voice.voiceError}
+                    step1Error={step1Error}
+                    shakeTrigger={shakeTrigger}
+                    submitting={submitting}
+                    onToggleVoice={voice.toggleVoiceRecording}
+                    onApplyPreset={applySamplePreset}
+                    onSubmit={handleSaveAndAnalyze}
+                  />
+                )}
+
+                {step === 2 && record && (
+                  <CitizenStep2QuickCheck
+                    t={t}
+                    record={record}
+                    analyzing={analyzing}
+                    editableSummary={editableSummary}
+                    onSummaryChange={setEditableSummary}
+                    quickAnswer={quickAnswer}
+                    onQuickAnswerChange={setQuickAnswer}
+                    effectiveDeptDisplay={effectiveDeptDisplay}
+                    savingPatch={savingPatch}
+                    onConfirmFinalize={handleConfirmFinalize}
+                    onBackToStep1={() => setStep(1)}
+                  />
+                )}
+
+                {step === 3 && record && (
+                  <CitizenStep3Receipt
+                    t={t}
+                    record={record}
+                    copiedId={copiedId}
+                    statusSteps={statusSteps}
+                    effectiveDeptDisplay={effectiveDeptDisplay}
+                    onCopyId={handleCopyId}
+                    onResetNew={resetToNewGrievance}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
+          </>
+        )}
+        {(tracking || submitting || savingPatch) && (
+          <PaperSkeleton label={tracking ? t.trackLabel : title} />
+        )}
+        <CitizenTrackBar
+          t={t}
+          trackInput={trackInput}
+          onTrackInputChange={(val) => {
+            setTrackInput(val);
+            if (trackError) setTrackError(null);
+          }}
+          tracking={tracking || submitting || analyzing || savingPatch}
+          trackError={trackError}
+          onSubmit={handleTrackLookup}
+        />
+      </div>
     </section>
   );
 }

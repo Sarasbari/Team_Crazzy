@@ -4,12 +4,20 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Lock, Settings, ShieldCheck } from "lucide-react";
 import { CitizenFlow } from "@/components/citizen/citizen-flow";
-import { OfficerConsole } from "@/components/officer/officer-console";
+import dynamic from "next/dynamic";
+import { PaperSkeleton } from "@/components/paper/skeleton";
 import { SettingsModal } from "@/components/settings/settings-modal";
 import type { DemoPreset } from "@/lib/constants/demo-presets";
 import { CIVIC_SPRING } from "@/lib/constants/motion";
 import { UI_LABELS, type UiLang } from "@/lib/i18n/ui-labels";
 import { cn } from "@/lib/utils";
+
+const OfficerConsole = dynamic(
+  () => import("./officer/officer-console").then((m) => m.OfficerConsole),
+  {
+    loading: () => <PaperSkeleton />,
+  }
+);
 
 type AppMode = "citizen" | "officer";
 
@@ -69,17 +77,19 @@ export function NivaranApp() {
   }
 
   return (
-    <div className="min-h-svh overflow-x-clip bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+    <div className="pc-app min-h-svh overflow-x-clip bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       {/* Single Top Bar (Zero Sidebar, Zero Decorative Bell Icon) */}
       <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[oklch(0.982_0.006_80/0.92)] backdrop-blur-xs">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
           {/* Left: Brand + Demo Disclaimer */}
           <div className="flex min-w-0 items-center gap-2">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[var(--ink-primary)] text-sm font-bold text-[var(--bg-canvas)]">
-              N
+            <div className="pc-mark" aria-hidden="true">
+              <i />
+              <i />
+              <i />
             </div>
             <div className="min-w-0">
-              <div className="text-sm font-bold leading-tight tracking-tight text-[var(--ink-primary)]">
+              <div className="pc-brand text-sm font-bold leading-tight tracking-tight text-[var(--ink-primary)]">
                 NivaranOS
               </div>
               <div className="truncate text-[11px] font-medium text-[var(--ink-secondary)]">
@@ -102,6 +112,7 @@ export function NivaranApp() {
                   <button
                     key={item}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => handleModeChange(item)}
                     className={cn(
                       "relative min-h-11 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors civic-focus",
@@ -137,6 +148,7 @@ export function NivaranApp() {
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setLang(opt.id)}
                     className={cn(
                       "relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors min-[380px]:text-xs civic-focus",
@@ -163,10 +175,11 @@ export function NivaranApp() {
                 type="button"
                 onClick={handleOfficerSignOut}
                 title="Officer session active (click to lock)"
-                className="hidden min-h-11 items-center gap-1 rounded-full border border-[oklch(0.84_0.08_152)] bg-[oklch(0.95_0.04_152)] px-3 text-xs font-semibold text-[oklch(0.32_0.13_152)] whitespace-nowrap sm:inline-flex civic-focus"
+                aria-label="Lock officer session"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[oklch(0.84_0.08_152)] bg-[oklch(0.95_0.04_152)] px-3 text-xs font-semibold text-[oklch(0.32_0.13_152)] whitespace-nowrap sm:inline-flex civic-focus"
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
-                Officer
+                <span className="hidden lg:inline">Officer</span>
                 <Lock className="ml-0.5 h-3 w-3 opacity-70" />
               </button>
             )}
@@ -189,7 +202,7 @@ export function NivaranApp() {
           {mode === "citizen" ? (
             <motion.div
               key="mode-citizen"
-              initial={{ opacity: 0, y: 6 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.18 }}

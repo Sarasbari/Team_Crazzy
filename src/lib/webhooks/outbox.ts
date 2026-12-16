@@ -100,6 +100,18 @@ export async function recordMockWebhookDelivery(params: {
   };
 }
 
+export function isDispatchDue(
+  row: Pick<NotificationOutboxRow, "status" | "attempts" | "created_at" | "next_retry_at">,
+  now = Date.now()
+) {
+  if (row.status !== "PENDING" && row.status !== "RETRYING") return false;
+  // The DB stamps both columns in the same transaction for immediate delivery.
+  // A slower app clock must not skip that first attempt. Leases change next_retry_at.
+  if (row.status === "PENDING" && row.attempts === 0 && row.created_at === row.next_retry_at)
+    return true;
+  return Date.parse(row.next_retry_at) <= now;
+}
+
 /**
  * Dispatches an outbox row to POST /api/v1/mock-webhook/[mock_webhook_id]
  * with bounded exponential backoff retry tracking on failure.
@@ -122,10 +134,7 @@ export async function dispatchOutboxItem(params: {
 
   const row = outbox as NotificationOutboxRow;
   const lease = crypto.randomUUID();
-  if (
-    !["PENDING", "RETRYING"].includes(row.status) ||
-    Date.parse(row.next_retry_at) > Date.now() + 1000
-  ) {
+  if (!isDispatchDue(row)) {
     return {
       outbox_id: row.id,
       mock_webhook_id: row.mock_webhook_id,

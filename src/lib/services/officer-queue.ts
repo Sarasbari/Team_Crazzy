@@ -1,3 +1,4 @@
+import { priorityIds } from "@/lib/officer-priority";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import {
   REDACTED_COMPLAINT_PLACEHOLDER,
@@ -96,7 +97,7 @@ const NEEDS_REVIEW_STAGES = [
 ] as const;
 
 export async function getOfficerQueue(
-  params: OfficerQueueQuery
+  params: OfficerQueueQuery, overview = false, exact = false
 ): Promise<OfficerQueueResponse> {
   const { filter, taluka, search, limit, offset } = params;
   const supabase = getSupabaseAdmin();
@@ -110,7 +111,7 @@ export async function getOfficerQueue(
     supabase
       .from("grievances")
       .select(
-        "grievance_id, workflow_stage, status, department_id, priority, sla_days, sensitive, normalized_taluka, category_id, data_origin"
+        "grievance_id, workflow_stage, status, department_id, priority, sla_days, sensitive, normalized_taluka, category_id, data_origin, created_at"
       ),
     supabase
       .from("incident_members")
@@ -167,6 +168,7 @@ export async function getOfficerQueue(
   );
 
   const allMeta = (summaryRows ?? []) as Array<{
+    created_at: string;
     grievance_id: string;
     workflow_stage: string;
     status: string;
@@ -235,11 +237,16 @@ export async function getOfficerQueue(
     .order("submission_date", { ascending: false })
     .range(offset, offset + limit);
 
+  const top = overview ? priorityIds(allMeta, new Set(riskIds), NEEDS_REVIEW_STAGES) : null;
+  if (top) query = query.in("grievance_id", top.length ? top : ["NONE"]);
+
   if (taluka && taluka.length > 0) {
     query = query.eq("normalized_taluka", taluka);
   }
 
-  if (search && search.length > 0) {
+  if (exact && search) {
+    query = query.eq("grievance_id", search);
+  } else if (search && search.length > 0) {
     const safeSearch = search.replace(/[,%()]/g, " ").trim();
     if (safeSearch.length > 0) {
       query = query.or(
@@ -397,6 +404,7 @@ export async function getOfficerQueue(
   );
 
   items.sort((a, b) => {
+    if (top) return top.indexOf(a.grievance_id) - top.indexOf(b.grievance_id);
     if (a.data_origin !== b.data_origin) {
       return a.data_origin === "LIVE" ? -1 : 1;
     }
