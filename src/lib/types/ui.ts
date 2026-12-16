@@ -7,7 +7,16 @@ import type {
 } from "@/lib/constants/enums";
 import type { SlaAssessmentDto } from "@/lib/schemas";
 
+export interface IncidentPeer {
+  grievance_id: string;
+  language: string | null;
+  normalized_locality: string | null;
+  category_id: string | null;
+  submission_date: string;
+  data_origin: DataOrigin;
+}
 export interface OfficerIncidentLink {
+  peers?: IncidentPeer[];
   incident_id: string;
   score_total: number;
   score_s: number | null;
@@ -36,6 +45,19 @@ export interface OfficerOutboxSummary {
 }
 
 export interface OfficerQueueItem {
+  decision_evidence?: {
+    reasons?: string[];
+    safety?: string[];
+    injection?: boolean;
+    department_id?: string;
+    duration_ms?: number;
+    recurrence?: number | null;
+    extraction_attempts?: number;
+    fallback?: boolean;
+    simulation?: string;
+    failure?: string;
+  };
+  last_reveal?: string;
   grievance_id: string;
   complaint_text: string;
   category_id: string | null;

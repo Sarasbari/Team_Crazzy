@@ -1,6 +1,13 @@
 import type { DetectedLanguage } from "@/lib/constants/enums";
 
+export type DemoFailure = "offline" | "invalid" | "notification";
+export const demoFailures: Record<DemoFailure, string> = {
+  offline: "AI unavailable",
+  invalid: "Invalid AI output",
+  notification: "Notification unavailable",
+};
 export interface DemoPreset {
+  simulation?: DemoFailure;
   id: "mr-water" | "hi-duplicate" | "sensitive-c017";
   chipLabel: string;
   modalTitle: string;
@@ -29,7 +36,8 @@ export const DEMO_PRESETS: readonly DemoPreset[] = [
     id: "hi-duplicate",
     chipLabel: "Hindi water",
     modalTitle: "Hindi Water Duplicate (C003 → INC)",
-    modalSubtitle: "Biloli · Kuntur — tests cross-language duplicate linking (0.60S+0.25G+0.15T).",
+    modalSubtitle:
+      "Biloli · Kuntur — tests cross-language duplicate linking (0.60S+0.25G+0.15T).",
     language: "hi-IN",
     taluka: "Biloli",
     locality: "Kuntur",
@@ -41,7 +49,8 @@ export const DEMO_PRESETS: readonly DemoPreset[] = [
     id: "sensitive-c017",
     chipLabel: "Sensitive case",
     modalTitle: "Sensitive Case C017 (Women Safety)",
-    modalSubtitle: "Nanded · Vazirabad — tests Pre-LLM Safety Gate, identity masking & REVIEW_PENDING.",
+    modalSubtitle:
+      "Nanded · Vazirabad — tests Pre-LLM Safety Gate, identity masking & REVIEW_PENDING.",
     language: "mr-IN",
     taluka: "Nanded",
     locality: "Vazirabad",

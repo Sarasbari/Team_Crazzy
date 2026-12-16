@@ -36,7 +36,10 @@ function maskSpanValue(data: unknown): unknown {
   if (data && typeof data === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(data as Record<string, unknown>)) {
-      if (key === "complaint_text" && (data as Record<string, unknown>).identity_hiding === true) {
+      if (
+        key === "complaint_text" &&
+        (data as Record<string, unknown>).identity_hiding === true
+      ) {
         out[key] = REDACTED_COMPLAINT_PLACEHOLDER;
       } else {
         out[key] = maskSpanValue(val);
@@ -56,7 +59,7 @@ function getLangfuseBaseUrl(): string {
 }
 
 export function buildLangfuseTraceUrl(traceId: string | null | undefined): string | null {
-  if (!traceId) return null;
+  if (!traceId || /^0+$/.test(traceId)) return null;
   const base = getLangfuseBaseUrl().replace(/\/+$/, "");
   // Langfuse v3 serves traces under `/project/<projectId>/traces/<traceId>`.
   // The older `/trace/<traceId>` route returns 500 on Cloud, so a missing
@@ -87,8 +90,7 @@ export function ensureLangfuseTelemetry(): LangfuseSpanProcessor | null {
     environment: process.env.NODE_ENV || "development",
     exportMode: "immediate",
     mask: ({ data }) => maskSpanValue(data),
-    shouldExportSpan: ({ otelSpan }) =>
-      otelSpan.instrumentationScope.name === "langfuse-sdk",
+    shouldExportSpan: ({ otelSpan }) => otelSpan.instrumentationScope.name === "langfuse-sdk",
   });
 
   const sdk = new NodeSDK({
@@ -111,7 +113,7 @@ export async function flushLangfuse(): Promise<void> {
   try {
     await processor.forceFlush();
   } catch (err) {
-    console.warn("[Langfuse] forceFlush warning:", err instanceof Error ? err.message : err);
+    console.warn("[Langfuse] forceFlush failed", err instanceof Error ? err.name : "unknown");
   }
 }
 
@@ -155,7 +157,13 @@ export async function withTracedSpan<T>(
       if (opts.input !== undefined) {
         span.setAttribute(
           "langfuse.observation.input",
-          JSON.stringify(maskSpanValue(opts.input))
+          JSON.stringify(
+            Object.fromEntries(
+              Object.entries(opts.input ?? {}).filter(([key]) =>
+                ["grievance_id", "pre_screen_sensitive"].includes(key)
+              )
+            )
+          )
         );
       }
       const traceId = span.spanContext().traceId;
@@ -163,10 +171,10 @@ export async function withTracedSpan<T>(
       span.setStatus({ code: SpanStatusCode.OK });
       return { result, traceId };
     } catch (err) {
-      span.recordException(err instanceof Error ? err : new Error(String(err)));
+      span.setAttribute("error.type", "operation_failed");
       span.setStatus({
         code: SpanStatusCode.ERROR,
-        message: err instanceof Error ? err.message : String(err),
+        message: "Operation failed",
       });
       throw err;
     } finally {

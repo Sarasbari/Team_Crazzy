@@ -8,12 +8,13 @@ import {
 } from "@/lib/constants/enums";
 import { NANDED_TALUKAS } from "@/lib/constants/nanded";
 import { computeDepartmentSlaRisk } from "@/lib/engines/sla";
-import type { OfficerQueueQuery, SlaAssessmentDto } from "@/lib/schemas";
+import type { OfficerQueueQuery } from "@/lib/schemas";
 import { buildLangfuseTraceUrl } from "@/lib/telemetry/langfuse";
 import type {
   OfficerActionLogItem,
   OfficerDepartmentOption,
   OfficerIncidentLink,
+  IncidentPeer,
   OfficerOutboxSummary,
   OfficerQueueItem,
   OfficerQueueResponse,
@@ -47,6 +48,7 @@ const QUEUE_SELECT = [
   "citizen_ack",
   "officer_rationale",
   "missing_fields",
+  "decision_evidence",
   "trace_id",
   "created_at",
   "updated_at",
@@ -108,7 +110,7 @@ export async function getOfficerQueue(
     supabase
       .from("grievances")
       .select(
-        "grievance_id, workflow_stage, status, priority, sla_days, sensitive, normalized_taluka, category_id, data_origin"
+        "grievance_id, workflow_stage, status, department_id, priority, sla_days, sensitive, normalized_taluka, category_id, data_origin"
       ),
     supabase
       .from("incident_members")
@@ -149,10 +151,26 @@ export async function getOfficerQueue(
     incidentByGrv.set(link.grievance_id, list);
   }
 
+  const deptMap = new Map(
+    ((deptsData ?? []) as OfficerDepartmentOption[]).map((d) => [d.department_id, d])
+  );
+
+  const catMap = new Map(
+    (
+      (catsData ?? []) as Array<{
+        category_id: string;
+        responsible_department_id: string;
+        responsible_department: string;
+        sla_days: number;
+      }>
+    ).map((c) => [c.category_id, c])
+  );
+
   const allMeta = (summaryRows ?? []) as Array<{
     grievance_id: string;
     workflow_stage: string;
     status: string;
+    department_id: string | null;
     priority: string | null;
     sla_days: number | null;
     sensitive: boolean;
@@ -165,7 +183,37 @@ export async function getOfficerQueue(
   for (const t of NANDED_TALUKAS) talukaCounts.set(t, 0);
 
   let needsReviewCount = 0;
-  let slaRiskCount = 0;
+  const riskIds: string[] = [];
+  const stats = new Map<
+    string,
+    Promise<Awaited<ReturnType<typeof computeDepartmentSlaRisk>>>
+  >();
+  function assess(row: {
+    category_id: string | null;
+    department_id: string | null;
+    sla_days: number | null;
+  }) {
+    const category = row.category_id ? catMap.get(row.category_id) : null;
+    const dept = row.department_id ?? category?.responsible_department_id;
+    if (!dept) return null;
+    const days = row.sla_days ?? category?.sla_days ?? null;
+    const key = dept + ":" + days;
+    if (!stats.has(key))
+      stats.set(
+        key,
+        computeDepartmentSlaRisk(dept, days).catch(() => null)
+      );
+    return stats.get(key);
+  }
+  await Promise.all(
+    allMeta.map(async (row) => {
+      if (
+        ["Submitted", "In Progress"].includes(row.status) &&
+        (await assess(row))?.risk_band === "HIGH"
+      )
+        riskIds.push(row.grievance_id);
+    })
+  );
   let sensitiveCount = 0;
   let repeatCount = 0;
 
@@ -173,21 +221,10 @@ export async function getOfficerQueue(
     if ((NEEDS_REVIEW_STAGES as readonly string[]).includes(r.workflow_stage)) {
       needsReviewCount += 1;
     }
-    if (
-      (r.status === "Submitted" || r.status === "In Progress") &&
-      (r.priority === "CRITICAL" ||
-        r.priority === "HIGH" ||
-        (r.sla_days !== null && r.sla_days <= 3))
-    ) {
-      slaRiskCount += 1;
-    }
     if (r.sensitive) sensitiveCount += 1;
     if (repeatIdSet.has(r.grievance_id) || r.category_id === "C029") repeatCount += 1;
     if (r.normalized_taluka) {
-      talukaCounts.set(
-        r.normalized_taluka,
-        (talukaCounts.get(r.normalized_taluka) ?? 0) + 1
-      );
+      talukaCounts.set(r.normalized_taluka, (talukaCounts.get(r.normalized_taluka) ?? 0) + 1);
     }
   }
 
@@ -196,7 +233,7 @@ export async function getOfficerQueue(
     .select(QUEUE_SELECT)
     .order("created_at", { ascending: false })
     .order("submission_date", { ascending: false })
-    .range(offset, offset + limit - 1);
+    .range(offset, offset + limit);
 
   if (taluka && taluka.length > 0) {
     query = query.eq("normalized_taluka", taluka);
@@ -206,7 +243,7 @@ export async function getOfficerQueue(
     const safeSearch = search.replace(/[,%()]/g, " ").trim();
     if (safeSearch.length > 0) {
       query = query.or(
-        `grievance_id.ilike.%${safeSearch}%,summary_en.ilike.%${safeSearch}%,normalized_locality.ilike.%${safeSearch}%,normalized_taluka.ilike.%${safeSearch}%,category.ilike.%${safeSearch}%`
+        `grievance_id.ilike.%${safeSearch}%,normalized_locality.ilike.%${safeSearch}%,normalized_taluka.ilike.%${safeSearch}%,category.ilike.%${safeSearch}%`
       );
     }
   }
@@ -216,15 +253,11 @@ export async function getOfficerQueue(
   } else if (filter === "sensitive") {
     query = query.eq("sensitive", true);
   } else if (filter === "sla_risk") {
-    query = query
-      .in("status", ["Submitted", "In Progress"])
-      .or("priority.eq.CRITICAL,priority.eq.HIGH,sla_days.lte.3");
+    query = query.in("grievance_id", riskIds.length ? riskIds : ["NONE"]);
   } else if (filter === "repeat") {
     const ids = [...repeatIdSet];
     if (ids.length > 0) {
-      query = query.or(
-        `category_id.eq.C029,grievance_id.in.(${ids.slice(0, 150).join(",")})`
-      );
+      query = query.or(`category_id.eq.C029,grievance_id.in.(${ids.slice(0, 150).join(",")})`);
     } else {
       query = query.eq("category_id", "C029");
     }
@@ -235,21 +268,8 @@ export async function getOfficerQueue(
     throw new Error(`Queue query failed: ${rowsErr.message}`);
   }
 
-  const rows = (rowsData ?? []) as unknown as QueueGrievanceRow[];
+  const rows = (rowsData ?? []).slice(0, limit) as unknown as QueueGrievanceRow[];
   const grievanceIds = rows.map((r) => r.grievance_id);
-
-  const deptMap = new Map(
-    ((deptsData ?? []) as OfficerDepartmentOption[]).map((d) => [d.department_id, d])
-  );
-
-  const catMap = new Map(
-    ((catsData ?? []) as Array<{
-      category_id: string;
-      responsible_department_id: string;
-      responsible_department: string;
-      sla_days: number;
-    }>).map((c) => [c.category_id, c])
-  );
 
   const [{ data: logsData }, { data: outboxData }] =
     grievanceIds.length > 0
@@ -279,8 +299,42 @@ export async function getOfficerQueue(
     }
     const existing = logsByGrv.get(log.grievance_id) ?? [];
     if (existing.length < 6) {
-      existing.push(log);
+      existing.push({ ...log, arguments: {}, result: {} });
       logsByGrv.set(log.grievance_id, existing);
+    }
+  }
+
+  const visibleGroups = new Set(
+    rows
+      .filter((r) => !r.identity_hiding && !r.sensitive)
+      .flatMap((r) => incidentByGrv.get(r.grievance_id)?.map((l) => l.incident_id) ?? [])
+  );
+  const peersByGroup = new Map<string, IncidentPeer[]>();
+  const peerIds = [...incidentByGrv]
+    .filter(([, links]) => links.some((l) => visibleGroups.has(l.incident_id)))
+    .map(([id]) => id);
+  if (peerIds.length) {
+    const { data: peers } = await supabase
+      .from("grievances")
+      .select(
+        "grievance_id,language,normalized_locality,category_id,submission_date,data_origin"
+      )
+      .in("grievance_id", peerIds.slice(0, 200))
+      .eq("identity_hiding", false)
+      .eq("sensitive", false);
+    for (const peer of (peers ?? []) as IncidentPeer[]) {
+      for (const link of incidentByGrv.get(peer.grievance_id) ?? []) {
+        const list = peersByGroup.get(link.incident_id) ?? [];
+        list.push({
+          grievance_id: peer.grievance_id,
+          language: peer.language,
+          normalized_locality: peer.normalized_locality,
+          category_id: peer.category_id,
+          submission_date: peer.submission_date,
+          data_origin: peer.data_origin,
+        });
+        peersByGroup.set(link.incident_id, list);
+      }
     }
   }
 
@@ -291,34 +345,31 @@ export async function getOfficerQueue(
     }
   }
 
-  const slaCache = new Map<string, SlaAssessmentDto | null>();
   const items: OfficerQueueItem[] = await Promise.all(
     rows.map(async (row) => {
       const catInfo = row.category_id ? catMap.get(row.category_id) : undefined;
-      const targetDeptId =
-        row.department_id ?? catInfo?.responsible_department_id ?? null;
+      const targetDeptId = row.department_id ?? catInfo?.responsible_department_id ?? null;
       const deptInfo = targetDeptId ? deptMap.get(targetDeptId) : undefined;
-      const effectiveSla = row.sla_days ?? catInfo?.sla_days ?? null;
-
-      let slaAssessment: SlaAssessmentDto | null = null;
-      if (targetDeptId) {
-        const cacheKey = `${targetDeptId}:${effectiveSla ?? "none"}`;
-        if (!slaCache.has(cacheKey)) {
-          slaCache.set(
-            cacheKey,
-            await computeDepartmentSlaRisk(targetDeptId, effectiveSla).catch(
-              () => null
-            )
-          );
-        }
-        slaAssessment = slaCache.get(cacheKey) ?? null;
-      }
-
+      const slaAssessment = (await assess(row)) ?? null;
       return {
         ...row,
-        complaint_text: row.identity_hiding
-          ? REDACTED_COMPLAINT_PLACEHOLDER
-          : row.complaint_text,
+        identity_hiding: row.sensitive || row.identity_hiding,
+        ...(row.identity_hiding || row.sensitive
+          ? {
+              summary_en: null,
+              officer_rationale: null,
+              citizen_ack: null,
+              missing_fields: [],
+              broad_location_locality: null,
+              broad_location_taluka: null,
+              normalized_locality: null,
+              normalized_taluka: null,
+            }
+          : {}),
+        complaint_text:
+          row.identity_hiding || row.sensitive
+            ? REDACTED_COMPLAINT_PLACEHOLDER
+            : row.complaint_text,
         department_name: row.department_id
           ? (deptMap.get(row.department_id)?.department_name ?? null)
           : null,
@@ -326,7 +377,16 @@ export async function getOfficerQueue(
         recommended_department_name:
           deptInfo?.department_name ?? catInfo?.responsible_department ?? null,
         mock_webhook_id: deptInfo?.mock_webhook_id ?? null,
-        incident_links: incidentByGrv.get(row.grievance_id) ?? [],
+        incident_links: (incidentByGrv.get(row.grievance_id) ?? []).map((link) => ({
+          ...link,
+          peers:
+            row.identity_hiding || row.sensitive
+              ? []
+              : (peersByGroup.get(link.incident_id) ?? []),
+        })),
+        last_reveal: (logsData ?? []).find(
+          (log) => log.grievance_id === row.grievance_id && log.action === "IDENTITY_UNMASKED"
+        )?.created_at,
         sla_assessment: slaAssessment,
         recent_action_logs: logsByGrv.get(row.grievance_id) ?? [],
         unmask_events_count: unmaskCountByGrv.get(row.grievance_id) ?? 0,
@@ -351,10 +411,10 @@ export async function getOfficerQueue(
     filter,
     offset,
     limit,
-    has_more: rows.length === limit,
+    has_more: (rowsData ?? []).length > limit,
     kpis: {
       needs_review: needsReviewCount,
-      sla_risk: slaRiskCount,
+      sla_risk: riskIds.length,
       sensitive: sensitiveCount,
       repeat: repeatCount,
       all: allMeta.length,

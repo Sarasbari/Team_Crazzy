@@ -27,15 +27,21 @@ export async function reapStuckAnalyses(params?: {
   const { data, error } = await supabase
     .from("grievances")
     .select("grievance_id, workflow_stage, updated_at, sensitive, priority")
-    .eq("workflow_stage", "ANALYZING");
+    .in("workflow_stage", ["ANALYZING", "ANALYSIS_PENDING"])
+    .eq("data_origin", "LIVE");
 
   if (error) {
     throw new Error(`Failed loading ANALYZING rows: ${error.message}`);
   }
 
-  const stuck = ((data ?? []) as Array<
-    Pick<GrievanceRow, "grievance_id" | "workflow_stage" | "updated_at" | "sensitive" | "priority">
-  >).filter((row) => {
+  const stuck = (
+    (data ?? []) as Array<
+      Pick<
+        GrievanceRow,
+        "grievance_id" | "workflow_stage" | "updated_at" | "sensitive" | "priority"
+      >
+    >
+  ).filter((row) => {
     const updated = Date.parse(row.updated_at);
     return Number.isFinite(updated) && updated <= cutoffMs;
   });
@@ -46,10 +52,16 @@ export async function reapStuckAnalyses(params?: {
       .from("grievances")
       .update({
         workflow_stage: "FAILED_ANALYSIS",
+        identity_hiding: true,
+        analysis_claim: null,
         officer_rationale:
           "Analysis timed out before completion. Complaint preserved for manual officer triage.",
       })
-      .eq("grievance_id", row.grievance_id);
+      .eq("grievance_id", row.grievance_id)
+      .eq("workflow_stage", row.workflow_stage)
+      .eq("updated_at", row.updated_at)
+      .select("grievance_id")
+      .single();
 
     if (updErr) {
       logEvent("warn", "maintenance.reap_stuck_analyses.update_failed", {
@@ -105,7 +117,7 @@ export async function sweepOutboxRetries(params?: {
   const { data, error } = await supabase
     .from("notification_outbox")
     .select("*")
-    .eq("status", "RETRYING")
+    .in("status", ["PENDING", "RETRYING"])
     .order("next_retry_at", { ascending: true })
     .limit(limit);
 

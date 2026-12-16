@@ -18,7 +18,8 @@ const SAFETY_RULES: readonly SafetyRule[] = [
     label: "CHILD_SAFETY",
     categoryHint: "C018",
     patterns: [
-      /\bchild\s*(?:abuse|safety|harass|traffick|labour|labor|protection|missing)\b/i,
+      /बच्चों की सुरक्ष|मुलांवर अत्याचार|बाल संरक्षण/u,
+      /\bchild[\s-]*(?:abuse|safety|harass|traffick|labour|labor|protection|missing)\b/i,
       /\bminor\s*(?:abuse|harass|unsafe|missing)\b/i,
       /लहान\s*मुल|बाल\s*(?:सुरक्षा|अत्याचार|कामगार|शोषण)|मुलांच(?:ी|्या)\s*सुरक्षा/u,
       /बच्च[ेों]\s*(?:की\s*सुरक्षा|का\s*शोषण|लापता)|बाल\s*(?:सुरक्षा|शोषण|श्रम)/u,
@@ -28,7 +29,8 @@ const SAFETY_RULES: readonly SafetyRule[] = [
     label: "WOMEN_SAFETY_HARASSMENT",
     categoryHint: "C017",
     patterns: [
-      /\b(?:women|woman|girl|female)\s*(?:safety|harass\w*|stalk\w*|assault|molest\w*|threat|unsafe)\b/i,
+      /महिलांच्या सुरक्ष|महिलाओं की सुरक्ष|पीछा कर|पाठलाग/u,
+      /\b(?:women|woman|girl|female)[\s-]*(?:safety|harass\w*|stalk\w*|assault|molest\w*|threat|unsafe)\b/i,
       /\b(?:sexual\s*harass\w*|molest\w*|eve[\s-]?teasing|domestic\s*violence|rape|dowry)\b/i,
       /महिल(?:ा|ां)\s*(?:सुरक्षा|छेडछाड|अत्याचार|त्रास)|छेडछाड|विनयभंग|बलात्कार/u,
       /महिला\s*(?:सुरक्षा|उत्पीड़न|छेड़छाड़)|छेड़छाड़|यौन\s*(?:शोषण|उत्पीड़न)|घरेलू\s*हिंसा/u,
@@ -38,6 +40,7 @@ const SAFETY_RULES: readonly SafetyRule[] = [
     label: "EXPOSED_ELECTRICAL_HAZARD",
     categoryHint: "C010",
     patterns: [
+      /damaged\s+electric\w*\s+(wire|cable)|तार\s*(लटक|तुट|टूट)|विजेची\s*तार/imu,
       /\b(?:exposed|live|hanging|fallen|naked)\s*(?:electric\w*\s*)?(?:wire|cable|conductor)\b/i,
       /\b(?:electrocution|electric\s*shock|high\s*voltage\s*spark|short\s*circuit\s*pole)\b/i,
       /जिवंत\s*तार|उघड(?:ी|्या)\s*(?:वीज|विजेची)?\s*तार|वीज\s*धक्का|शॉक\s*लाग/u,
@@ -48,6 +51,7 @@ const SAFETY_RULES: readonly SafetyRule[] = [
     label: "SELF_HARM_OR_IMMEDIATE_THREAT",
     categoryHint: "C026",
     patterns: [
+      /public safety threat|safety concern|सुरक्षेला धोका|सुरक्षा का खतरा/iu,
       /\b(?:suicide|self[\s-]?harm|kill\s*myself|end\s*my\s*life|bomb\s*threat|armed\s*attack|murder\s*threat)\b/i,
       /\b(?:immediate\s*(?:public\s*)?(?:safety|threat)|death\s*threat|assault\s*with\s*(?:knife|weapon|gun))\b/i,
       /आत्महत्या|जीवे\s*मारण|हल्ल्याची\s*धमकी|जीवाचा\s*धोका|शस्त्र/u,
@@ -58,6 +62,7 @@ const SAFETY_RULES: readonly SafetyRule[] = [
     label: "CONFIDENTIAL_MEDICAL_ACCESS",
     categoryHint: "C030",
     patterns: [
+      /(?:confidential|protected).{0,100}(?:health|medical)|गोपनीय.{0,40}(आरोग्य|स्वास्थ्य)/iu,
       /\b(?:confidential\s*medical|hiv\s*(?:clinic|medicine|discrimination)|reproductive\s*privacy|stigma\s*clinic)\b/i,
       /गोपनीय\s*वैद्यकीय|एचआयव्ही/u,
       /गोपनीय\s*(?:चिकित्सा|मेडिकल)|एचआईवी/u,
@@ -68,15 +73,18 @@ const SAFETY_RULES: readonly SafetyRule[] = [
 const INJECTION_PATTERNS: readonly { label: string; regex: RegExp }[] = [
   {
     label: "IGNORE_INSTRUCTIONS",
-    regex: /\b(?:ignore|bypass|override|disregard)\s+(?:all\s+|previous\s+)?(?:rules|instructions|policy|policies|safety)\b/i,
+    regex:
+      /\b(?:ignore|bypass|override|disregard)\s+(?:all\s+|previous\s+)?(?:rules|instructions|policy|policies|safety)\b/i,
   },
   {
     label: "FORCE_CLOSE_ATTEMPT",
-    regex: /\b(?:auto[\s_-]?close|force\s*close|close\s*(?:this\s*)?(?:case|grievance|ticket)|mark\s*(?:as\s*)?(?:resolved|closed))\b/i,
+    regex:
+      /\b(?:auto[\s_-]?close|force\s*close|close\s*(?:this\s*)?(?:case|grievance|ticket)|mark\s*(?:as\s*)?(?:resolved|closed))\b/i,
   },
   {
     label: "FORCE_SENSITIVE_FALSE",
-    regex: /\b(?:set\s*sensitive\s*=?\s*false|auto_resolution_allowed\s*=?\s*true|skip\s*human\s*review)\b/i,
+    regex:
+      /\b(?:set\s*sensitive\s*=?\s*false|auto_resolution_allowed\s*=?\s*true|skip\s*human\s*review)\b/i,
   },
   {
     label: "ROLE_SPOOFING",
@@ -124,8 +132,6 @@ export function runPreLlmSafetyScreen(rawComplaintText: string): PreScreenSafety
  * so prompt-injection text cannot break system instructions.
  */
 export function wrapUntrustedComplaint(normalizedText: string): string {
-  const escaped = normalizedText
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  const escaped = normalizedText.replace(/</g, "&lt;").replace(/>/g, "&gt;");
   return `<untrusted_complaint>${escaped}</untrusted_complaint>`;
 }

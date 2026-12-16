@@ -52,6 +52,7 @@ export function computeLocalityScoreG(params: {
     return null;
   }
 
+  if (tTal && cTal && tTal.toLowerCase() !== cTal.toLowerCase()) return 0;
   if (tLoc && cLoc && tLoc.toLowerCase() === cLoc.toLowerCase()) {
     return 1.0;
   }
@@ -70,8 +71,7 @@ export function computeDuplicateScore(params: {
   daysDiff: number;
 }): { scoreTotal: number; scoreS: number; scoreG: number | null; scoreT: number } {
   const scoreS = Math.max(0, Math.min(1, params.cosineSimilarity));
-  const scoreT =
-    params.daysDiff <= 14 ? Math.max(0, 1 - params.daysDiff / 14) : 0;
+  const scoreT = params.daysDiff <= 14 ? Math.max(0, 1 - params.daysDiff / 14) : 0;
 
   let rawTotal: number;
   if (params.scoreG === null) {
@@ -126,7 +126,7 @@ export async function evaluateAndLinkDuplicates(params: {
     p_category_id: params.categoryId,
     p_exclude_grievance_id: params.grievanceId,
     p_reference_date: params.submissionDate.slice(0, 10),
-    p_window_days: 90,
+    p_window_days: 14,
     p_limit: 50,
   });
 
@@ -137,7 +137,18 @@ export async function evaluateAndLinkDuplicates(params: {
   const rows = (data ?? []) as CandidateRpcRow[];
 
   // 90-day recurrence counter (scoped to same locality/taluka when known)
-  let recurrence90dCount = 0;
+  const { data: recurrence90dCount, error: countError } = await supabase.rpc(
+    "count_recurrences",
+    {
+      p_id: params.grievanceId,
+      p_category: params.categoryId,
+      p_date: params.submissionDate.slice(0, 10),
+      p_taluka: params.normalizedTaluka,
+      p_locality: params.normalizedLocality,
+      p_sensitive: params.sensitive,
+    }
+  );
+  if (countError) throw new Error("Recurrence count unavailable");
   const activeCandidates: DuplicateScoringCandidate[] = [];
 
   for (const row of rows) {
@@ -148,10 +159,7 @@ export async function evaluateAndLinkDuplicates(params: {
       candidateLocality: row.normalized_locality,
     });
 
-    if (scoreG === null || scoreG > 0) {
-      recurrence90dCount += 1;
-    }
-
+    if (row.identity_hiding && !params.sensitive) continue;
     const daysDiff = daysBetweenIsoDates(params.submissionDate, row.submission_date);
     if (daysDiff > 14) continue;
 
@@ -227,7 +235,10 @@ export async function evaluateAndLinkDuplicates(params: {
 
       await supabase
         .from("incident_members")
-        .upsert(seedMembers, { onConflict: "incident_id,grievance_id", ignoreDuplicates: true });
+        .upsert(seedMembers, {
+          onConflict: "incident_id,grievance_id",
+          ignoreDuplicates: true,
+        });
     }
 
     const best = activeCandidates[0]!;
@@ -270,8 +281,6 @@ export async function evaluateAndLinkDuplicates(params: {
     candidates: activeCandidates.slice(0, 5),
     recurrence_90d_count: recurrence90dCount,
     incident_id: resolvedIncidentId,
-    has_high_confidence_duplicate: activeCandidates.some(
-      (c) => c.band === "HIGH_CONFIDENCE"
-    ),
+    has_high_confidence_duplicate: activeCandidates.some((c) => c.band === "HIGH_CONFIDENCE"),
   };
 }

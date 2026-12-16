@@ -16,6 +16,13 @@ const SENSITIVE_KEYS = new Set([
   "audio",
   "authorization",
   "x-officer-token",
+  "receipt_token",
+  "x-receipt-token",
+  "receipt_hash",
+  "idempotency_key",
+  "summary_en",
+  "officer_rationale",
+  "citizen_ack",
   "cookie",
   "apikey",
 ]);
@@ -26,7 +33,7 @@ function sanitize(fields: Record<string, unknown>): Record<string, unknown> {
     if (SENSITIVE_KEYS.has(key.toLowerCase())) {
       out[key] = "[REDACTED]";
     } else if (value instanceof Error) {
-      out[key] = { name: value.name, message: value.message };
+      out[key] = { name: value.name };
     } else {
       out[key] = value;
     }
