@@ -41,7 +41,11 @@ export function CitizenStep3Receipt({
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[oklch(0.38_0.13_152)]">
             <CheckCircle2 className="h-4 w-4" />
-            <span>{t.receiptTitle}</span>
+            <span role="status">
+              {record.public_tracking
+                ? statusSteps.filter((step) => step.done).at(-1)?.label
+                : t.receiptTitle}
+            </span>
           </div>
           <div className="civic-mono mt-1 text-2xl font-bold tracking-tight text-[var(--ink-primary)]">
             {record.grievance_id}
@@ -121,12 +125,14 @@ export function CitizenStep3Receipt({
 
       {/* Meta Rows */}
       <dl className="grid grid-cols-1 gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-xs">
-        <div className="flex items-center justify-between gap-2">
-          <dt className="font-medium text-[var(--ink-secondary)]">{t.deptLabel}</dt>
-          <dd className="text-right font-medium text-[var(--ink-primary)]">
-            {effectiveDeptDisplay}
-          </dd>
-        </div>
+        {!record.public_tracking && (
+          <div className="flex items-center justify-between gap-2">
+            <dt className="font-medium text-[var(--ink-secondary)]">{t.deptLabel}</dt>
+            <dd className="text-right font-medium text-[var(--ink-primary)]">
+              {effectiveDeptDisplay}
+            </dd>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-2">
           <dt className="font-medium text-[var(--ink-secondary)]">{t.slaLabel}</dt>
           <dd className="civic-mono font-medium text-[var(--ink-primary)]">

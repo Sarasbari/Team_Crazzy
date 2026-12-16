@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
+import "./paper.css";
 import { Providers } from "@/components/providers";
 import { cn } from "@/lib/utils";
 
