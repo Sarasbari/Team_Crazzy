@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel, type ThinkingConfig } from "@google/genai";
 import {
   AI_MODELS,
   DETECTED_LANGUAGES,
@@ -30,13 +30,29 @@ function getGenAiClient(): GoogleGenAI {
   if (!apiKey) {
     throw new GeminiAnalysisError("MISSING_API_KEY", "GEMINI_API_KEY is not configured.");
   }
-  return new GoogleGenAI({ apiKey });
+  // Preview model IDs (e.g. gemini-3.1-flash-lite-preview) are only served on v1beta.
+  return new GoogleGenAI({ apiKey, apiVersion: "v1beta" });
 }
 
 function getGenerativeModels(): readonly [string, string] {
   const primary = process.env.GEMINI_PRIMARY_MODEL?.trim() || AI_MODELS.PRIMARY;
   const fallback = process.env.GEMINI_FALLBACK_MODEL?.trim() || AI_MODELS.FALLBACK;
   return [primary, fallback];
+}
+
+function getThinkingConfig(
+  model: string,
+  level: "LOW" | "MINIMAL"
+): ThinkingConfig {
+  // Gemini 3 models take a thinking level; Gemini 2.5-era models take a token
+  // budget. Keeping thinking low cuts several seconds from each pipeline call.
+  if (/^gemini-3/i.test(model)) {
+    return {
+      thinkingLevel:
+        level === "LOW" ? ThinkingLevel.LOW : ThinkingLevel.MINIMAL,
+    };
+  }
+  return { thinkingBudget: 0 };
 }
 
 const CALL_1_JSON_SCHEMA = {
@@ -157,6 +173,7 @@ export async function runGeminiCall1(
               abortSignal,
               systemInstruction,
               temperature: 0.1,
+              thinkingConfig: getThinkingConfig(model, "LOW"),
               responseMimeType: "application/json",
               responseJsonSchema: CALL_1_JSON_SCHEMA,
             },
@@ -286,6 +303,8 @@ export function buildDeterministicCall2Fallback(
   };
 }
 
+const CALL_2_TIMEOUT_MS = 6_000;
+
 export async function runGeminiCall2(
   params: GeminiCall2Params
 ): Promise<{ output: GeminiCall2Output; modelUsed: string; fallbackUsed: boolean }> {
@@ -345,11 +364,12 @@ export async function runGeminiCall2(
               abortSignal,
               systemInstruction,
               temperature: 0.2,
+              thinkingConfig: getThinkingConfig(model, "MINIMAL"),
               responseMimeType: "application/json",
               responseJsonSchema: CALL_2_JSON_SCHEMA,
             },
           }),
-        15_000,
+        CALL_2_TIMEOUT_MS,
         `Gemini Call 2 (${model})`
       );
 
@@ -362,8 +382,12 @@ export async function runGeminiCall2(
           fallbackUsed: false,
         };
       }
-    } catch {
-      // Try fallback model or deterministic template
+    } catch (err) {
+      // A slow primary should fall straight to the deterministic narrator rather
+      // than burning a second model timeout on the critical path.
+      if (err instanceof GeminiAnalysisError && err.code === "GEMINI_TIMEOUT") {
+        break;
+      }
     }
   }
 

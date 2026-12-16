@@ -96,7 +96,7 @@ const NEEDS_REVIEW_STAGES = [
 export async function getOfficerQueue(
   params: OfficerQueueQuery
 ): Promise<OfficerQueueResponse> {
-  const { filter, taluka, search, limit } = params;
+  const { filter, taluka, search, limit, offset } = params;
   const supabase = getSupabaseAdmin();
 
   const [
@@ -196,7 +196,7 @@ export async function getOfficerQueue(
     .select(QUEUE_SELECT)
     .order("created_at", { ascending: false })
     .order("submission_date", { ascending: false })
-    .limit(limit);
+    .range(offset, offset + limit - 1);
 
   if (taluka && taluka.length > 0) {
     query = query.eq("normalized_taluka", taluka);
@@ -349,6 +349,9 @@ export async function getOfficerQueue(
 
   return {
     filter,
+    offset,
+    limit,
+    has_more: rows.length === limit,
     kpis: {
       needs_review: needsReviewCount,
       sla_risk: slaRiskCount,

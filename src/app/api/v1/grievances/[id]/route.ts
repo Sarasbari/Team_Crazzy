@@ -2,6 +2,10 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { REDACTED_COMPLAINT_PLACEHOLDER } from "@/lib/constants/enums";
 import {
+  enforceRateLimit,
+  rejectOversizedBody,
+} from "@/lib/http/guards";
+import {
   inferTalukaFromLocality,
   normalizeLocality,
   normalizeTaluka,
@@ -112,6 +116,15 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const rateLimited = enforceRateLimit(request, "grievances:update", {
+    limit: 60,
+    windowMs: 60_000,
+  });
+  if (rateLimited) return rateLimited;
+
+  const oversized = rejectOversizedBody(request, 64 * 1024);
+  if (oversized) return oversized;
+
   const { id } = await context.params;
   const grievanceId = normalizeGrievanceIdParam(id);
 
@@ -191,12 +204,45 @@ export async function PATCH(
     updates.normalized_taluka = normTal;
   }
 
+  const contentChanged =
+    parsed.data.complaint_text !== undefined ||
+    parsed.data.additional_details !== undefined;
+  const locationChanged =
+    parsed.data.broad_location_locality !== undefined ||
+    parsed.data.broad_location_taluka !== undefined;
+
+  // Edits invalidate the prior classification, embedding, and assignment.
+  // Reset to ANALYSIS_PENDING so the next /analyze pass re-derives them.
+  // `sensitive` / `identity_hiding` are intentionally preserved so a PATCH can
+  // never un-redact a protected case.
+  if (contentChanged || locationChanged) {
+    Object.assign(updates, {
+      workflow_stage: "ANALYSIS_PENDING",
+      category_id: null,
+      category: null,
+      subcategory: null,
+      department_id: null,
+      priority: null,
+      sla_days: null,
+      due_at: null,
+      embedding: null,
+      embedding_model: null,
+      trace_id: null,
+      officer_rationale: null,
+      citizen_ack: null,
+      missing_fields: [],
+    });
+    if (parsed.data.summary_en === undefined) {
+      updates.summary_en = null;
+    }
+  }
+
   const { data: updated, error: updErr } = await supabase
     .from("grievances")
     .update(updates)
     .eq("grievance_id", grievanceId)
     .select(
-      "grievance_id, status, workflow_stage, summary_en, normalized_taluka, normalized_locality, identity_hiding, updated_at"
+      "grievance_id, status, workflow_stage, category_id, department_id, summary_en, normalized_taluka, normalized_locality, identity_hiding, updated_at"
     )
     .single();
 

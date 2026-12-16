@@ -23,12 +23,34 @@ All inputs validated with `zod`. Officer routes require `x-officer-token` verifi
 | `PATCH` | `/api/v1/incidents/[id]/members` | Officer | Confirm/reject incident link (`link_status`: `CONFIRMED\|REJECTED`) |
 | `POST` | `/api/v1/mock-webhook/[mock_webhook_id]` | Internal | Native mock receiver (`MOCK-WEBHOOK-D001..D020`) → `webhook_deliveries` |
 | `GET` | `/api/v1/webhook-deliveries` | Officer | Recent deliveries for Settings Modal |
+| `GET` | `/api/v1/system/health` | Public | DB readiness probe (`200` ok / `503` degraded) |
+| `GET` | `/api/v1/system/maintenance` | Cron secret | Reap stuck `ANALYZING` rows + deliver due outbox retries (cron-friendly) |
+| `POST` | `/api/v1/system/maintenance` | Officer | Same maintenance run with tuning knobs |
 
 ## Key Payloads
 
 ### `POST /api/v1/grievances`
 Req: `{ complaint_text: string, language?: string, broad_location_taluka?: string, broad_location_locality?: string }`
+Optional header: `Idempotency-Key` (8–128 chars). A replay returns `200` with the original `grievance_id` and `deduplicated: true`.
 Res (`201`): `{ grievance_id: "GRV-00801", status: "Submitted", workflow_stage: "ANALYSIS_PENDING" }`
+
+### `POST /api/v1/grievances/[id]/analyze`
+Runs only when the row is `ANALYSIS_PENDING` or `FAILED_ANALYSIS`. Otherwise:
+- `409 ANALYSIS_IN_PROGRESS` while `ANALYZING`
+- `409 ANALYSIS_NOT_REQUIRED` for an already-decided stage
+- `409 GRIEVANCE_FINALIZED` once `Resolved`/`Closed`
+- `?retry=1` forces a re-run (operator override)
+Rate limit: 30 requests/minute/IP.
+
+### `GET /api/v1/officer/queue`
+Query: `filter`, `taluka`, `search`, `limit` (1–200), `offset` (≥0).
+Res: `{ filter, offset, limit, has_more, kpis, taluka_hotspots, departments, items }`
+
+### `PATCH /api/v1/grievances/[id]`
+Content or location edits invalidate the prior decision: the row resets to
+`workflow_stage='ANALYSIS_PENDING'` with `category_id`/`department_id`/`priority`/`sla_days`/
+`embedding`/`trace_id` cleared, so the next `/analyze` re-derives them. `sensitive` and
+`identity_hiding` are preserved (a citizen edit can never un-redact a protected case).
 
 ### `POST /api/v1/grievances/[id]/assign`
 Headers: `x-officer-token`, `x-idempotency-key`

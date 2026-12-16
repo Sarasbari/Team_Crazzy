@@ -1,7 +1,7 @@
 ---
 type: process
 status: verified
-verified_at: 2026-12-15
+verified_at: 2026-12-16
 git_ref: f483d31+working-tree
 consumes: [../objects/api/grievance-routes.md, ../objects/engines/safety-gate.md, ../objects/engines/policy-gate.md, ../objects/engines/rag-dup-sla.md]
 produces: [../objects/domain/grievance.md, ../objects/domain/incident-group.md, ../objects/domain/audit-outbox.md]
@@ -26,12 +26,12 @@ Citizen complaint + optional taluka/locality enter `POST /api/v1/grievances`, co
 2. Persist-first insert (`GRV-00801+`, `ANALYSIS_PENDING`) in `POST /api/v1/grievances` (`src/app/api/v1/grievances/route.ts:43`).
 3. Pre-LLM safety screen + prompt-injection audit log (`src/lib/orchestrator/analyze.ts:75`).
 4. Gemini Call 1 extract/triage (`src/lib/orchestrator/analyze.ts:110`); on failure, persist `FAILED_ANALYSIS` and return gracefully (`src/lib/orchestrator/analyze.ts:154`).
-5. Category lookup + initial `evaluateDeterministicPolicy`, then 768d embed + parallel Top-5 RAG & duplicate linking + SLA risk (`src/lib/orchestrator/analyze.ts:223`).
-6. Final `evaluateDeterministicPolicy`, persist `grievances`, execute `assign_grievance_tx` if `AUTO_ASSIGNED` else log `POLICY_GATE`, then Gemini Call 2 (`src/lib/orchestrator/analyze.ts:329`).
+5. Category lookup + initial `evaluateDeterministicPolicy`, then 768d embed + concurrent Top-5 RAG, duplicate linking, and SLA risk (`src/lib/orchestrator/analyze.ts:271`).
+6. Final `evaluateDeterministicPolicy`; Gemini Call 2 starts immediately, overlapping the persist/`assign_grievance_tx`/outbox dispatch (`src/lib/orchestrator/analyze.ts:382`). Call 2 is skipped for the deterministic narrator once Call 1 has used 7s and is capped at 6s (`src/lib/ai/gemini.ts:306`). The function awaits Call 2 (`src/lib/orchestrator/analyze.ts:520`) and webhook delivery before returning, so both are durable.
 
 ## If you change this
 
-- **Hits:** [orchestrator](../objects/engines/orchestrator.md), [grievance-routes](../objects/api/grievance-routes.md), [citizen-flow](../objects/ui/citizen-flow.md), `tests/verify-m4.test.ts`
+- **Hits:** [orchestrator](../objects/engines/orchestrator.md), [grievance-routes](../objects/api/grievance-routes.md), [citizen-flow](../objects/ui/citizen-flow.md), `tests/verify-m4.test.ts`, `tests/integration/db.test.ts`
 - **Does not hit:** `officer-unmask` flow
 
 ## Surfaces

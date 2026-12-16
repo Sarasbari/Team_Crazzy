@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     taluka: url.searchParams.get("taluka") ?? undefined,
     search: url.searchParams.get("search") ?? undefined,
     limit: url.searchParams.get("limit") ?? undefined,
+    offset: url.searchParams.get("offset") ?? undefined,
   });
 
   if (!parsedQuery.success) {

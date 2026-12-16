@@ -17,6 +17,7 @@ export const officerQueueQuerySchema = z.object({
   taluka: z.string().trim().max(120).optional(),
   search: z.string().trim().max(120).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 
 export type OfficerQueueQuery = z.infer<typeof officerQueueQuerySchema>;

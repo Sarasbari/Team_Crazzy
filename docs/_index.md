@@ -6,6 +6,7 @@
 - [AI Agent Specification — Prompts, RAG, Duplicates & SLA](ai_agent_specification.md) - Safety screen, Gemini Call 1 & 2 contracts, RAG, duplicate formula, SLA engine, and Sarvam keyterms. (live)
 - [API Contract — Next.js Route Handlers](api_contract.md) - HTTP route contracts, auth requirements, and key request/response payloads. (live)
 - [Architecture Decision Records (ADRs)](architecture_decision_records.md) - Architecture Decision Records (ADR-01 through ADR-10) and rejected alternatives. (live)
+- [Backend Build Plan — Staged Bring-Up](backend_build_plan.md) - Staged backend bring-up plan — baseline audit, database, seed, embeddings, API, AI pipeline, execution, hardening, real-DB tests, deploy. (live)
 - [Database Schema — Supabase PostgreSQL + pgvector](database_schema.md) - Seed CSV ground truth, PostgreSQL + pgvector DDL, and required indexes. (live)
 - [NivaranOS — UI/UX Implementation Plan (v2.0)](nivaranos_ui_ux_implementation_plan.md) - UI/UX design tokens, screen specs, motion rules, and pre-ship gates. (live)
 - [Product Requirements Document (PRD)](product_requirements_document.md) - Product problem statement, Citizen/Officer SPA views, and P0/P1/Drop scope. (live)

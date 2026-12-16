@@ -12,4 +12,5 @@ If you are changing **X**, open only these cards before touching code:
 | Sarvam `saaras:v4` or Nanded talukas/localities | [intake-routes](../objects/api/intake-routes.md) · [rag-dup-sla](../objects/engines/rag-dup-sla.md) · [citizen-flow](../objects/ui/citizen-flow.md) |
 | Officer auth, queue filters, review, or unmask | [officer-routes](../objects/api/officer-routes.md) · [officer-console](../objects/ui/officer-console.md) · [sensitive-unmask](../processes/sensitive-unmask.md) |
 | CSV seed data or Settings Modal controls | [csv-seed-sync](../processes/csv-seed-sync.md) · [system-routes](../objects/api/system-routes.md) · [settings-modal](../objects/ui/settings-modal.md) |
+| SQL migrations, RPCs, sequences, RLS, or DB integration tests | [grievance](../objects/domain/grievance.md) · [audit-outbox](../objects/domain/audit-outbox.md) · [rag-dup-sla](../objects/engines/rag-dup-sla.md) · `tests/integration/db.test.ts` |
 | App shell, language pills, or motion spring | [app-shell](../objects/ui/app-shell.md) · [unused-ui-primitives](../objects/ui/unused-ui-primitives.md) |

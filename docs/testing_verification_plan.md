@@ -36,3 +36,28 @@ Report only measured numbers with denominators. Never fabricate results.
 - All IDs/metrics use slashed zeros + tabular nums (`F07`).
 - All touch targets `>=44×44px` (`F08`), crisp `focus-visible` rings (`F09`).
 - `prefers-reduced-motion: reduce` disables spatial motion (`F13`).
+
+## 4. Database Integration Suite (`npm run test:db`)
+
+The route/engine tests use an in-memory Supabase stub; `tests/integration/db.test.ts` exercises the
+actual SQL. It boots PGlite (WASM PostgreSQL 19) with `pgvector` + `pgcrypto`, applies every file in
+`supabase/migrations` twice, and recreates Supabase's `anon`/`authenticated` roles and grants.
+
+| ID | Covers |
+|---|---|
+| `DB1` | Migrations are re-runnable; all tables, RPCs, and the 3 public-read policies exist |
+| `DB2` | `grievance_id_seq` starts at 801; explicit `GRV-00800` does not advance it |
+| `DB3` | `sync_grievance_sequence` clamps to 801 and repairs a drifted sequence |
+| `DB4` | `assign_grievance_tx` writes grievance + audit + outbox in one call |
+| `DB5` | Same idempotency key replays without new rows; a new key mutates again |
+| `DB6` | Failed status check rolls back **all** function writes |
+| `DB7` | Missing grievance/department raises `P0002` and leaves state untouched |
+| `DB8` | RAG rank/filters, sensitive exclusion, identity-hiding redaction, `match_count` clamp |
+| `DB9` | Duplicate-candidate window (90d/30d), category filter, limit, incident link |
+| `DB10` | SLA stats: exact backlog, breach count, p50/p75 |
+| `DB11` | RLS hides `grievances`/`action_logs`/`notification_outbox` from anon and blocks inserts |
+| `DB12` | Status/data-origin/unclassified CHECKs and the `updated_at` trigger |
+
+Run both layers with `npm test && npm run test:db`. Docker is not required. The only gap is true
+multi-session concurrency (PGlite is single-connection): the advisory-lock race is covered as a
+sequential replay plus the `idempotency_key` unique constraint.

@@ -9,6 +9,7 @@ import {
   normalizeTaluka,
 } from "../src/lib/constants/nanded";
 import { REDACTED_COMPLAINT_PLACEHOLDER } from "../src/lib/constants/enums";
+import { buildLangfuseTraceUrl } from "../src/lib/telemetry/langfuse";
 import { evaluateAndLinkDuplicates } from "../src/lib/engines/duplicates";
 import { retrieveSimilarCases } from "../src/lib/engines/rag";
 import { computeDepartmentSlaRisk } from "../src/lib/engines/sla";
@@ -31,6 +32,20 @@ import { PATCH as patchIncidentMember } from "../src/app/api/v1/incidents/[id]/m
 import { POST as postMockWebhook } from "../src/app/api/v1/mock-webhook/[mock_webhook_id]/route";
 import { GET as getWebhookDeliveries } from "../src/app/api/v1/webhook-deliveries/route";
 import { GET as getSeedStatus } from "../src/app/api/v1/system/seed-status/route";
+import { GET as getHealth } from "../src/app/api/v1/system/health/route";
+import {
+  GET as getMaintenance,
+  POST as postMaintenance,
+} from "../src/app/api/v1/system/maintenance/route";
+import {
+  reapStuckAnalyses,
+  sweepOutboxRetries,
+} from "../src/lib/services/maintenance";
+import {
+  checkRateLimit,
+  rejectOversizedBody,
+  resetRateLimitsForTest,
+} from "../src/lib/http/guards";
 
 type Row = Record<string, unknown>;
 
@@ -162,6 +177,7 @@ class InMemorySupabase {
       filters: [] as Array<(row: Row) => boolean>,
       sorts: [] as Array<{ col: string; asc: boolean }>,
       limitCount: null as number | null,
+      offsetCount: 0,
       singleMode: null as "single" | "maybeSingle" | null,
     };
 
@@ -242,6 +258,11 @@ class InMemorySupabase {
       },
       limit(n: number) {
         state.limitCount = n;
+        return builder;
+      },
+      range(from: number, to: number) {
+        state.offsetCount = Math.max(0, from);
+        state.limitCount = Math.max(0, to - from + 1);
         return builder;
       },
       single() {
@@ -390,6 +411,9 @@ class InMemorySupabase {
         });
       }
       const totalCount = result.length;
+      if (state.offsetCount > 0) {
+        result = result.slice(state.offsetCount);
+      }
       if (state.limitCount !== null) {
         result = result.slice(0, state.limitCount);
       }
@@ -627,6 +651,7 @@ function setupMockEnv(): InMemorySupabase {
   delete process.env.GEMINI_API_KEY;
   delete process.env.LANGFUSE_PUBLIC_KEY;
   delete process.env.LANGFUSE_SECRET_KEY;
+  resetRateLimitsForTest();
 
   const mockDb = new InMemorySupabase();
   setSupabaseAdminForTest(mockDb as unknown as SupabaseClient);
@@ -1149,4 +1174,409 @@ test("M4-5: Citizen PATCH, Officer review lifecycle, UNCLASSIFIED policy, mock-w
   };
   assert.equal(seedJson.departments_count, 20);
   assert.equal(seedJson.categories_count, 30);
+});
+
+// ---------------------------------------------------------------------------
+// Stage 8 hardening regressions
+// ---------------------------------------------------------------------------
+
+async function submitHardeningGrievance(
+  complaint = "Biloli water pipeline leak near the primary school gate"
+): Promise<{ grievance_id: string }> {
+  const res = await postGrievance(
+    new Request("http://localhost/api/v1/grievances", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        complaint_text: complaint,
+        language: "en-IN",
+        broad_location_taluka: "Biloli",
+        broad_location_locality: "Kuntur",
+      }),
+    })
+  );
+  assert.equal(res.status, 201);
+  return (await res.json()) as { grievance_id: string };
+}
+
+function replaceGrievance(
+  db: InMemorySupabase,
+  grievanceId: string,
+  patch: Record<string, unknown>
+): Row {
+  const idx = db.tables.grievances.findIndex((g) => g.grievance_id === grievanceId);
+  assert.ok(idx >= 0, `grievance ${grievanceId} missing`);
+  const next = { ...db.tables.grievances[idx]!, ...patch };
+  db.tables.grievances[idx] = next;
+  return next;
+}
+
+function analyzeRequest(grievanceId: string, retry = false): Promise<Response> {
+  return postAnalyze(
+    new Request(
+      `http://localhost/api/v1/grievances/${grievanceId}/analyze${retry ? "?retry=1" : ""}`,
+      { method: "POST" }
+    ),
+    { params: Promise.resolve({ id: grievanceId }) }
+  );
+}
+
+test("H1: /analyze blocks re-runs unless ?retry=1 or the row is analyzable", async () => {
+  const db = setupMockEnv();
+  const { grievance_id } = await submitHardeningGrievance();
+
+  replaceGrievance(db, grievance_id, { workflow_stage: "AUTO_ASSIGNED" });
+  const blocked = await analyzeRequest(grievance_id);
+  assert.equal(blocked.status, 409);
+  assert.equal(((await blocked.json()) as { code: string }).code, "ANALYSIS_NOT_REQUIRED");
+
+  replaceGrievance(db, grievance_id, { workflow_stage: "ANALYZING" });
+  const inProgress = await analyzeRequest(grievance_id);
+  assert.equal(inProgress.status, 409);
+  assert.equal(((await inProgress.json()) as { code: string }).code, "ANALYSIS_IN_PROGRESS");
+
+  replaceGrievance(db, grievance_id, {
+    workflow_stage: "HUMAN_ASSIGNED",
+    status: "Resolved",
+  });
+  const finalized = await analyzeRequest(grievance_id);
+  assert.equal(finalized.status, 409);
+  assert.equal(((await finalized.json()) as { code: string }).code, "GRIEVANCE_FINALIZED");
+
+  // Explicit retry overrides the stage guard (Gemini is intentionally absent,
+  // so the pipeline records FAILED_ANALYSIS rather than succeeding).
+  replaceGrievance(db, grievance_id, {
+    workflow_stage: "AUTO_ASSIGNED",
+    status: "Submitted",
+  });
+  const forced = await analyzeRequest(grievance_id, true);
+  assert.equal(forced.status, 200);
+  assert.equal(
+    ((await forced.json()) as { workflow_stage: string }).workflow_stage,
+    "FAILED_ANALYSIS"
+  );
+});
+
+test("H2: stuck ANALYZING rows are reaped to FAILED_ANALYSIS", async () => {
+  const db = setupMockEnv();
+  const stale = await submitHardeningGrievance();
+  const fresh = await submitHardeningGrievance("Fresh analysis still running in Biloli");
+
+  replaceGrievance(db, stale.grievance_id, {
+    workflow_stage: "ANALYZING",
+    updated_at: "2020-01-01T00:00:00.000Z",
+  });
+  replaceGrievance(db, fresh.grievance_id, {
+    workflow_stage: "ANALYZING",
+    updated_at: new Date().toISOString(),
+  });
+
+  const result = await reapStuckAnalyses({ olderThanMinutes: 10 });
+  assert.equal(result.reaped, 1);
+  assert.deepEqual(result.grievance_ids, [stale.grievance_id]);
+  assert.equal(
+    db.tables.grievances.find((g) => g.grievance_id === stale.grievance_id)!
+      .workflow_stage,
+    "FAILED_ANALYSIS"
+  );
+  assert.ok(
+    db.tables.action_logs.some(
+      (l) =>
+        l.grievance_id === stale.grievance_id &&
+        l.action === "STUCK_ANALYSIS_REAPED"
+    )
+  );
+  assert.equal(
+    db.tables.grievances.find((g) => g.grievance_id === fresh.grievance_id)!
+      .workflow_stage,
+    "ANALYZING"
+  );
+});
+
+test("H3: citizen PATCH resets stale classification and embedding but never un-redacts", async () => {
+  const db = setupMockEnv();
+  const { grievance_id } = await submitHardeningGrievance();
+
+  replaceGrievance(db, grievance_id, {
+    workflow_stage: "AUTO_ASSIGNED",
+    category_id: "C003",
+    category: "Water Supply",
+    subcategory: "Pipeline leakage",
+    department_id: "D002",
+    priority: "HIGH",
+    sla_days: 3,
+    due_at: "2026-12-20T00:00:00.000Z",
+    embedding: makeUnitVec(3),
+    embedding_model: "gemini-embedding-001",
+    trace_id: "stale-trace",
+    summary_en: "Old summary",
+    officer_rationale: "Old rationale",
+    citizen_ack: "Old ack",
+    missing_fields: ["photo"],
+    sensitive: true,
+    identity_hiding: true,
+  });
+
+  const res = await patchGrievance(
+    new Request(`http://localhost/api/v1/grievances/${grievance_id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        additional_details: "Please inspect the valve near the temple today.",
+      }),
+    }),
+    { params: Promise.resolve({ id: grievance_id }) }
+  );
+  assert.equal(res.status, 200);
+
+  const after = db.tables.grievances.find((g) => g.grievance_id === grievance_id)!;
+  assert.equal(after.workflow_stage, "ANALYSIS_PENDING");
+  assert.equal(after.category_id, null);
+  assert.equal(after.department_id, null);
+  assert.equal(after.priority, null);
+  assert.equal(after.sla_days, null);
+  assert.equal(after.embedding, null);
+  assert.equal(after.embedding_model, null);
+  assert.equal(after.trace_id, null);
+  assert.equal(after.summary_en, null);
+  assert.equal(after.officer_rationale, null);
+  // Protected identity flags must survive an edit.
+  assert.equal(after.sensitive, true);
+  assert.equal(after.identity_hiding, true);
+});
+
+test("H4: citizen submit honours Idempotency-Key without creating duplicates", async () => {
+  const db = setupMockEnv();
+  const key = `hardening-idem-${Date.now()}`;
+  const body = JSON.stringify({
+    complaint_text: "Duplicate submit protection check in Biloli",
+  });
+  const headers = {
+    "content-type": "application/json",
+    "idempotency-key": key,
+  };
+
+  const first = await postGrievance(
+    new Request("http://localhost/api/v1/grievances", {
+      method: "POST",
+      headers,
+      body,
+    })
+  );
+  assert.equal(first.status, 201);
+  const firstJson = (await first.json()) as { grievance_id: string };
+  const liveBefore = db.tables.grievances.filter(
+    (g) => g.data_origin === "LIVE"
+  ).length;
+
+  const second = await postGrievance(
+    new Request("http://localhost/api/v1/grievances", {
+      method: "POST",
+      headers,
+      body,
+    })
+  );
+  assert.equal(second.status, 200);
+  const secondJson = (await second.json()) as {
+    grievance_id: string;
+    deduplicated: boolean;
+  };
+  assert.equal(secondJson.grievance_id, firstJson.grievance_id);
+  assert.equal(secondJson.deduplicated, true);
+  assert.equal(
+    db.tables.grievances.filter((g) => g.data_origin === "LIVE").length,
+    liveBefore
+  );
+});
+
+test("H5: outbox sweeper delivers due RETRYING rows", async () => {
+  const db = setupMockEnv();
+  const { grievance_id } = await submitHardeningGrievance();
+
+  db.tables.notification_outbox.push({
+    id: "ob-hardening-1",
+    grievance_id,
+    mock_webhook_id: "MOCK-WEBHOOK-D002",
+    event_type: "GRIEVANCE_ASSIGNED",
+    payload: { grievance_id, note: "retry sweep test" },
+    status: "RETRYING",
+    attempts: 1,
+    next_retry_at: "2020-01-01T00:00:00.000Z",
+    created_at: "2020-01-01T00:00:00.000Z",
+  });
+
+  const result = await sweepOutboxRetries({ limit: 10 });
+  assert.equal(result.attempted, 1);
+  assert.equal(result.delivered, 1);
+  assert.equal(result.failed, 0);
+
+  const row = db.tables.notification_outbox.find((o) => o.id === "ob-hardening-1")!;
+  assert.equal(row.status, "DELIVERED");
+  assert.equal(row.attempts, 2);
+  assert.ok(
+    db.tables.webhook_deliveries.some((d) => d.outbox_id === "ob-hardening-1")
+  );
+});
+
+test("H6: fixed-window limiter and body cap reject abuse", () => {
+  const now = 1_000_000;
+  const key = "unit:rate:hardening";
+  assert.equal(checkRateLimit({ key, limit: 2, windowMs: 1000, now }).allowed, true);
+  assert.equal(checkRateLimit({ key, limit: 2, windowMs: 1000, now }).allowed, true);
+  const third = checkRateLimit({ key, limit: 2, windowMs: 1000, now });
+  assert.equal(third.allowed, false);
+  assert.ok(third.retryAfterSeconds >= 1);
+  resetRateLimitsForTest();
+
+  const oversized = rejectOversizedBody(
+    new Request("http://localhost/api/v1/grievances", {
+      method: "POST",
+      headers: { "content-length": String(70 * 1024) },
+    }),
+    64 * 1024
+  );
+  assert.ok(oversized);
+  assert.equal(oversized!.status, 413);
+
+  const allowed = rejectOversizedBody(
+    new Request("http://localhost/api/v1/grievances", {
+      method: "POST",
+      headers: { "content-length": "128" },
+    }),
+    64 * 1024
+  );
+  assert.equal(allowed, null);
+});
+
+test("H7: health probe and officer-only maintenance endpoint", async () => {
+  setupMockEnv();
+
+  const health = await getHealth();
+  assert.equal(health.status, 200);
+  const healthJson = (await health.json()) as {
+    status: string;
+    checks: { database: string };
+  };
+  assert.equal(healthJson.status, "ok");
+  assert.equal(healthJson.checks.database, "ok");
+
+  const unauth = await postMaintenance(
+    new Request("http://localhost/api/v1/system/maintenance", { method: "POST" })
+  );
+  assert.equal(unauth.status, 401);
+
+  const ok = await postMaintenance(
+    new Request("http://localhost/api/v1/system/maintenance", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-officer-token": "verify-m4-officer-token",
+      },
+      body: JSON.stringify({
+        reap_stuck_analyses: true,
+        sweep_outbox: true,
+        stuck_analysis_minutes: 5,
+      }),
+    })
+  );
+  assert.equal(ok.status, 200);
+  const okJson = (await ok.json()) as {
+    reap_stuck_analyses: { reaped: number };
+    sweep_outbox: { attempted: number };
+  };
+  assert.equal(okJson.reap_stuck_analyses.reaped, 0);
+  assert.equal(okJson.sweep_outbox.attempted, 0);
+
+  // Cron path: GET with a Bearer maintenance secret.
+  const getUnauth = await getMaintenance(
+    new Request("http://localhost/api/v1/system/maintenance", { method: "GET" })
+  );
+  assert.equal(getUnauth.status, 401);
+
+  process.env.MAINTENANCE_CRON_SECRET = "verify-cron-secret";
+  try {
+    const cron = await getMaintenance(
+      new Request("http://localhost/api/v1/system/maintenance", {
+        method: "GET",
+        headers: { authorization: "Bearer verify-cron-secret" },
+      })
+    );
+    assert.equal(cron.status, 200);
+  } finally {
+    delete process.env.MAINTENANCE_CRON_SECRET;
+  }
+});
+
+test("H8: officer queue supports offset pagination", async () => {
+  setupMockEnv();
+  const headers = { "x-officer-token": "verify-m4-officer-token" };
+
+  const first = await getOfficerQueue(
+    new Request("http://localhost/api/v1/officer/queue?filter=all&limit=1&offset=0", {
+      headers,
+    })
+  );
+  assert.equal(first.status, 200);
+  const firstJson = (await first.json()) as {
+    items: Array<{ grievance_id: string }>;
+    offset: number;
+    limit: number;
+    has_more: boolean;
+  };
+  assert.equal(firstJson.items.length, 1);
+  assert.equal(firstJson.offset, 0);
+  assert.equal(firstJson.limit, 1);
+  assert.equal(firstJson.has_more, true);
+
+  const second = await getOfficerQueue(
+    new Request("http://localhost/api/v1/officer/queue?filter=all&limit=1&offset=1", {
+      headers,
+    })
+  );
+  assert.equal(second.status, 200);
+  const secondJson = (await second.json()) as {
+    items: Array<{ grievance_id: string }>;
+    offset: number;
+  };
+  assert.equal(secondJson.items.length, 1);
+  assert.equal(secondJson.offset, 1);
+  assert.notEqual(
+    secondJson.items[0]?.grievance_id,
+    firstJson.items[0]?.grievance_id
+  );
+});
+
+test("H9: Langfuse trace links use the v3 project route", () => {
+  const previous = {
+    base: process.env.LANGFUSE_BASEURL,
+    baseAlt: process.env.LANGFUSE_BASE_URL,
+    project: process.env.LANGFUSE_PROJECT_ID,
+  };
+
+  try {
+    delete process.env.LANGFUSE_BASE_URL;
+    process.env.LANGFUSE_BASEURL = "https://cloud.langfuse.com/";
+    process.env.LANGFUSE_PROJECT_ID = "proj_test";
+
+    assert.equal(
+      buildLangfuseTraceUrl("abc123"),
+      "https://cloud.langfuse.com/project/proj_test/traces/abc123"
+    );
+    assert.equal(buildLangfuseTraceUrl(null), null);
+    assert.equal(buildLangfuseTraceUrl(""), null);
+
+    // Without a project id the legacy `/trace/<id>` route 500s on Cloud, so the
+    // link must be omitted rather than rendered broken.
+    delete process.env.LANGFUSE_PROJECT_ID;
+    assert.equal(buildLangfuseTraceUrl("abc123"), null);
+  } finally {
+    if (previous.base === undefined) delete process.env.LANGFUSE_BASEURL;
+    else process.env.LANGFUSE_BASEURL = previous.base;
+
+    if (previous.baseAlt === undefined) delete process.env.LANGFUSE_BASE_URL;
+    else process.env.LANGFUSE_BASE_URL = previous.baseAlt;
+
+    if (previous.project === undefined) delete process.env.LANGFUSE_PROJECT_ID;
+    else process.env.LANGFUSE_PROJECT_ID = previous.project;
+  }
 });
