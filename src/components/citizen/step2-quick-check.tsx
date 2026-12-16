@@ -74,21 +74,23 @@ export function CitizenStep2QuickCheck({
         </div>
       ) : (
         <>
-          <div>
-            <Label
-              htmlFor="citizen-editable-summary"
-              className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
-            >
-              {t.summaryLabel}
-            </Label>
-            <Textarea
-              id="citizen-editable-summary"
-              value={editableSummary}
-              onChange={(e) => onSummaryChange(e.target.value)}
-              rows={3}
-              className="resize-none rounded-[8px] border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-sm font-normal text-[var(--ink-primary)] civic-focus"
-            />
-          </div>
+          {!record.identity_hiding && (
+            <div>
+              <Label
+                htmlFor="citizen-editable-summary"
+                className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]"
+              >
+                {t.summaryLabel}
+              </Label>
+              <Textarea
+                id="citizen-editable-summary"
+                value={editableSummary}
+                onChange={(e) => onSummaryChange(e.target.value)}
+                rows={3}
+                className="resize-none rounded-[8px] border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-sm font-normal text-[var(--ink-primary)] civic-focus"
+              />
+            </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-[var(--ink-secondary)]">

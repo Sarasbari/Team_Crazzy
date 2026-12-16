@@ -9,6 +9,9 @@ import type { OfficerQueueItem } from "@/lib/types/ui";
 import { cn } from "@/lib/utils";
 
 interface QueueListPaneProps {
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -19,6 +22,9 @@ interface QueueListPaneProps {
 }
 
 export function QueueListPane({
+  hasMore,
+  loadingMore,
+  onLoadMore,
   searchInputRef,
   searchQuery,
   onSearchChange,
@@ -82,7 +88,9 @@ export function QueueListPane({
 
                 <p className="line-clamp-2 text-xs font-medium leading-snug text-[var(--ink-primary)]">
                   {item.identity_hiding
-                    ? "[IDENTITY PROTECTED — Sensitive Review]"
+                    ? item.sensitive
+                      ? "Identity protected · Sensitive review"
+                      : "Private · " + item.workflow_stage
                     : item.summary_en || item.complaint_text}
                 </p>
 
@@ -93,7 +101,7 @@ export function QueueListPane({
                       .join(" · ") || "Location pending"}
                   </span>
 
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     {item.sensitive && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[oklch(0.94_0.05_25)] px-2 py-0.5 text-[10px] font-semibold text-[oklch(0.40_0.17_25)] whitespace-nowrap">
                         <Lock className="h-2.5 w-2.5" />
@@ -105,6 +113,7 @@ export function QueueListPane({
                         {item.incident_links[0]!.incident_id}
                       </span>
                     )}
+                    <span className="civic-mono text-[10px]">{item.data_origin}</span>
                     <StatusBadge status={item.status} />
                   </div>
                 </div>
@@ -113,6 +122,16 @@ export function QueueListPane({
           })
         )}
       </div>
+      {hasMore && (
+        <button
+          type="button"
+          className="min-h-11 rounded-lg border text-sm civic-focus"
+          onClick={onLoadMore}
+          disabled={loadingMore}
+        >
+          {loadingMore ? "Loading…" : "Load more cases"}
+        </button>
+      )}
     </aside>
   );
 }

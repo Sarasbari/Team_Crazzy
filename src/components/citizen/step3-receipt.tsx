@@ -3,10 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Check, CheckCircle2, Copy, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type {
-  CitizenRecordState,
-  CitizenStatusStep,
-} from "@/components/citizen/types";
+import type { CitizenRecordState, CitizenStatusStep } from "@/components/citizen/types";
 import { CIVIC_SPRING } from "@/lib/constants/motion";
 import type { UiLabels } from "@/lib/i18n/ui-labels";
 import { cn } from "@/lib/utils";
@@ -99,6 +96,7 @@ export function CitizenStep3Receipt({
         </div>
       </div>
 
+      {record.data_origin && <span className="civic-mono text-xs">{record.data_origin}</span>}
       {/* 4-Step Status Bar mapped strictly to real DB status & workflow_stage */}
       <div className="grid grid-cols-4 gap-1.5 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2">
         {statusSteps.map((s) => (
@@ -124,17 +122,13 @@ export function CitizenStep3Receipt({
       {/* Meta Rows */}
       <dl className="grid grid-cols-1 gap-2 rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-xs">
         <div className="flex items-center justify-between gap-2">
-          <dt className="font-medium text-[var(--ink-secondary)]">
-            {t.deptLabel}
-          </dt>
+          <dt className="font-medium text-[var(--ink-secondary)]">{t.deptLabel}</dt>
           <dd className="text-right font-medium text-[var(--ink-primary)]">
             {effectiveDeptDisplay}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-2">
-          <dt className="font-medium text-[var(--ink-secondary)]">
-            {t.slaLabel}
-          </dt>
+          <dt className="font-medium text-[var(--ink-secondary)]">{t.slaLabel}</dt>
           <dd className="civic-mono font-medium text-[var(--ink-primary)]">
             {record.sla_days !== null
               ? `${record.sla_days} ${t.daysUnit}`
@@ -143,7 +137,7 @@ export function CitizenStep3Receipt({
         </div>
       </dl>
 
-      {record.identity_hiding && (
+      {record.identity_hiding && !record.public_tracking && (
         <div className="flex items-start gap-2 rounded-[10px] border border-[oklch(0.82_0.09_25)] bg-[oklch(0.96_0.03_25)] p-3 text-xs font-medium text-[oklch(0.40_0.16_25)]">
           <Lock className="mt-0.5 h-4 w-4 shrink-0" />
           <span>{t.protectedBanner}</span>

@@ -48,6 +48,23 @@ export function IncidentRagCard({
               className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[oklch(0.84_0.09_72)] bg-[oklch(0.97_0.03_75)] px-3 py-2"
             >
               <div className="text-xs">
+                {link.peers && link.peers.length > 1 && (
+                  <div className="mb-2 space-y-1">
+                    <p className="font-semibold">Separate receipts in this incident</p>
+                    {link.peers.slice(0, 5).map((peer) => (
+                      <p className="civic-mono break-words" key={peer.grievance_id}>
+                        {peer.grievance_id} · {peer.language ?? "Language pending"} ·{" "}
+                        {peer.normalized_locality ?? "Place pending"} ·{" "}
+                        {peer.category_id ?? "Pending"} · {peer.submission_date} ·{" "}
+                        {peer.data_origin}
+                      </p>
+                    ))}
+                    <p>
+                      Similarity 60% · Place 25% · Time 15%. Missing place uses 80% similarity
+                      and 20% time.
+                    </p>
+                  </div>
+                )}
                 <span className="civic-mono font-semibold text-[var(--ink-primary)]">
                   {link.incident_id}
                 </span>{" "}
@@ -56,12 +73,9 @@ export function IncidentRagCard({
                   <span className="civic-mono font-semibold">
                     {link.score_total.toFixed(2)}
                   </span>{" "}
-                  (S {link.score_s?.toFixed(2) ?? "—"} · G{" "}
-                  {link.score_g?.toFixed(2) ?? "—"} · T{" "}
-                  {link.score_t?.toFixed(2) ?? "—"}) ·{" "}
-                  <span className="civic-mono font-semibold">
-                    {link.link_status}
-                  </span>
+                  (S {link.score_s?.toFixed(2) ?? "—"} · G {link.score_g?.toFixed(2) ?? "—"} ·
+                  T {link.score_t?.toFixed(2) ?? "—"}) ·{" "}
+                  <span className="civic-mono font-semibold">{link.link_status}</span>
                 </span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -69,13 +83,11 @@ export function IncidentRagCard({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={
-                    incidentBusy !== null || link.link_status === "CONFIRMED"
-                  }
+                  disabled={incidentBusy !== null || link.link_status === "CONFIRMED"}
                   onClick={() =>
                     onIncidentDecision(link.incident_id, grievanceId, "CONFIRMED")
                   }
-                  className="min-h-10 rounded-[8px] bg-white px-3 text-xs font-medium whitespace-nowrap civic-focus"
+                  className="min-h-11 rounded-[8px] bg-white px-3 text-xs font-medium whitespace-nowrap civic-focus"
                 >
                   Confirm Link
                 </Button>
@@ -84,10 +96,8 @@ export function IncidentRagCard({
                   size="sm"
                   variant="outline"
                   disabled={incidentBusy !== null}
-                  onClick={() =>
-                    onIncidentDecision(link.incident_id, grievanceId, "REJECTED")
-                  }
-                  className="min-h-10 rounded-[8px] bg-white px-3 text-xs font-medium text-[var(--status-danger)] whitespace-nowrap civic-focus"
+                  onClick={() => onIncidentDecision(link.incident_id, grievanceId, "REJECTED")}
+                  className="min-h-11 rounded-[8px] bg-white px-3 text-xs font-medium text-[var(--status-danger)] whitespace-nowrap civic-focus"
                 >
                   Reject
                 </Button>

@@ -89,7 +89,7 @@ export function KpiFilterBar({
               <button
                 type="button"
                 onClick={() => onTalukaChange("")}
-                className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-voice)] px-2.5 text-xs font-medium text-white whitespace-nowrap civic-focus"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full bg-[var(--accent-voice)] px-2.5 text-xs font-medium text-white whitespace-nowrap civic-focus"
               >
                 <span>{talukaFilter}</span>
                 <X className="h-3 w-3" />
@@ -103,16 +103,14 @@ export function KpiFilterBar({
                   type="button"
                   onClick={() => onTalukaChange(active ? "" : spot.taluka)}
                   className={cn(
-                    "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition-colors civic-focus",
+                    "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition-colors civic-focus",
                     active
                       ? "border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--bg-canvas)]"
                       : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--ink-primary)] hover:bg-[var(--accent)]"
                   )}
                 >
                   <span>{spot.taluka}</span>
-                  <span className="civic-mono text-[11px] opacity-75">
-                    {spot.count}
-                  </span>
+                  <span className="civic-mono text-[11px] opacity-75">{spot.count}</span>
                 </button>
               );
             })}

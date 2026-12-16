@@ -11,11 +11,7 @@ import { KpiFilterBar } from "@/components/officer/kpi-filter-bar";
 import { OfficerAuthGate } from "@/components/officer/officer-auth-gate";
 import { QueueListPane } from "@/components/officer/queue-list-pane";
 import type { OfficerQueueFilter } from "@/lib/constants/enums";
-import type {
-  OfficerQueueItem,
-  OfficerQueueResponse,
-  SimilarRagCase,
-} from "@/lib/types/ui";
+import type { OfficerQueueItem, OfficerQueueResponse, SimilarRagCase } from "@/lib/types/ui";
 
 export interface OfficerConsoleProps {
   authenticated: boolean;
@@ -47,13 +43,42 @@ export function OfficerConsole({
   const [unmaskReason, setUnmaskReason] = useState("");
   const [unmaskSubmitting, setUnmaskSubmitting] = useState(false);
   const [unmaskError, setUnmaskError] = useState<string | null>(null);
-  const [unmaskedMap, setUnmaskedMap] = useState<Record<string, string>>({});
+  const [reveal, setReveal] = useState<{ id: string; text: string; expires: number } | null>(
+    null
+  );
+  const [remaining, setRemaining] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const revealRequest = useRef<AbortController | null>(null);
+  const hideIdentity = useCallback(() => {
+    revealRequest.current?.abort();
+    setReveal(null);
+  }, []);
+  useEffect(() => {
+    const clear = () => hideIdentity();
+    document.addEventListener("visibilitychange", clear);
+    window.addEventListener("blur", clear);
+    return () => {
+      document.removeEventListener("visibilitychange", clear);
+      window.removeEventListener("blur", clear);
+      clear();
+    };
+  }, [selectedId, authenticated, hideIdentity]);
+  useEffect(() => {
+    if (!reveal) return;
+    const timer = window.setInterval(() => {
+      const seconds = Math.ceil((reveal.expires - Date.now()) / 1000);
+      if (seconds <= 0) hideIdentity();
+      else setRemaining(seconds);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [reveal, hideIdentity]);
 
+  const assignmentKey = useRef<{ operation: string; key: string } | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [reviewAction, setReviewAction] =
-    useState<ReviewActionKind>("reassign_department");
+  const [reviewAction, setReviewAction] = useState<ReviewActionKind>("reassign_department");
   const [reviewDeptId, setReviewDeptId] = useState("D002");
   const [reviewNote, setReviewNote] = useState("");
   const [reviewResolution, setReviewResolution] = useState("");
@@ -128,13 +153,14 @@ export function OfficerConsole({
         e.preventDefault();
         searchInputRef.current?.focus();
       } else if (e.key === "Escape") {
+        hideIdentity();
         setReviewOpen(false);
         setUnmaskOpenForId(null);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [authenticated]);
+  }, [authenticated, hideIdentity]);
 
   const selected: OfficerQueueItem | null = useMemo(() => {
     if (!queueData || !selectedId) return null;
@@ -178,12 +204,14 @@ export function OfficerConsole({
 
   async function handleApproveAndAssign() {
     if (!selected) return;
-    const deptId =
-      selected.recommended_department_id || selected.department_id || "D020";
+    const deptId = selected.recommended_department_id || selected.department_id || "D020";
     setAssigning(true);
     setActionFeedback(null);
     try {
-      const idempotencyKey = `ui-assign-${selected.grievance_id}-${deptId}-${Date.now()}`;
+      const operation = selected.grievance_id + ":" + deptId;
+      if (assignmentKey.current?.operation !== operation)
+        assignmentKey.current = { operation, key: crypto.randomUUID() };
+      const idempotencyKey = assignmentKey.current.key;
       const res = await fetch(
         `/api/v1/grievances/${encodeURIComponent(selected.grievance_id)}/assign`,
         {
@@ -204,8 +232,9 @@ export function OfficerConsole({
         error?: string;
       };
       if (!res.ok) throw new Error(data.error || "Assignment failed");
+      assignmentKey.current = null;
       setActionFeedback(
-        `Assigned to ${deptId} · ${data.mock_webhook_id ?? "WEBHOOK"} (${data.webhook_status ?? "DELIVERED"})`
+        `Assigned to ${deptId} · ${data.mock_webhook_id ?? "WEBHOOK"} (${data.webhook_status ?? "Pending confirmation"})`
       );
       await refreshQueue();
     } catch (err) {
@@ -231,9 +260,7 @@ export function OfficerConsole({
           },
           body: JSON.stringify({
             action: reviewAction,
-            ...(reviewAction === "reassign_department"
-              ? { department_id: reviewDeptId }
-              : {}),
+            ...(reviewAction === "reassign_department" ? { department_id: reviewDeptId } : {}),
             note: reviewNote.trim() || `Officer action: ${reviewAction}`,
             ...(reviewAction === "mark_resolved"
               ? { resolution_text: reviewResolution.trim() }
@@ -262,12 +289,15 @@ export function OfficerConsole({
       setUnmaskError("Enter a 1-line audit reason (min 5 characters).");
       return;
     }
+    const control = new AbortController();
+    revealRequest.current = control;
     setUnmaskSubmitting(true);
     setUnmaskError(null);
     try {
       const res = await fetch(
         `/api/v1/grievances/${encodeURIComponent(selected.grievance_id)}/unmask`,
         {
+          signal: control.signal,
           method: "POST",
           headers: {
             "content-type": "application/json",
@@ -284,14 +314,18 @@ export function OfficerConsole({
       if (!res.ok || !data.complaint_text) {
         throw new Error(data.error || "Unmask failed");
       }
-      setUnmaskedMap((prev) => ({
-        ...prev,
-        [selected.grievance_id]: data.complaint_text!,
-      }));
+      if (control.signal.aborted) return;
+      setRemaining(60);
+      setReveal({
+        id: selected.grievance_id,
+        text: data.complaint_text,
+        expires: Date.now() + 60_000,
+      });
       setUnmaskOpenForId(null);
       setUnmaskReason("");
       await refreshQueue();
     } catch (err) {
+      if (control.signal.aborted) return;
       setUnmaskError(err instanceof Error ? err.message : "Unmask error");
     } finally {
       setUnmaskSubmitting(false);
@@ -305,21 +339,18 @@ export function OfficerConsole({
   ) {
     setIncidentBusy(`${incidentId}:${linkStatus}`);
     try {
-      const res = await fetch(
-        `/api/v1/incidents/${encodeURIComponent(incidentId)}/members`,
-        {
-          method: "PATCH",
-          headers: {
-            "content-type": "application/json",
-            "x-idempotency-key": `ui-inc-${incidentId}-${grievanceId}-${linkStatus}-${Date.now()}`,
-          },
-          body: JSON.stringify({
-            grievance_id: grievanceId,
-            link_status: linkStatus,
-            note: `Officer ${linkStatus.toLowerCase()} incident link`,
-          }),
-        }
-      );
+      const res = await fetch(`/api/v1/incidents/${encodeURIComponent(incidentId)}/members`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "x-idempotency-key": `ui-inc-${incidentId}-${grievanceId}-${linkStatus}-${Date.now()}`,
+        },
+        body: JSON.stringify({
+          grievance_id: grievanceId,
+          link_status: linkStatus,
+          note: `Officer ${linkStatus.toLowerCase()} incident link`,
+        }),
+      });
       if (res.ok) {
         await refreshQueue();
       }
@@ -328,6 +359,51 @@ export function OfficerConsole({
     }
   }
 
+  async function loadMore() {
+    if (!queueData || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await fetch(buildQueueUrl() + "&offset=" + queueData.items.length);
+      if (!res.ok) throw new Error();
+      const next: OfficerQueueResponse = await res.json();
+      setQueueData((prev) =>
+        prev === queueData
+          ? {
+              ...next,
+              items: [
+                ...prev.items,
+                ...next.items.filter(
+                  (item) => !prev.items.some((old) => old.grievance_id === item.grievance_id)
+                ),
+              ],
+            }
+          : prev
+      );
+    } catch {
+      setQueueError("Could not load more cases. Try again.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function recover() {
+    if (!selected || retrying) return;
+    const id = selected.grievance_id;
+    setRetrying(true);
+    try {
+      const response = await fetch("/api/v1/grievances/" + id + "/analyze?retry=1", {
+        method: "POST",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error();
+      setActionFeedback(id + " · " + data.workflow_stage);
+      await refreshQueue();
+    } catch {
+      setActionFeedback("Could not confirm analysis. Refresh before retrying.");
+    } finally {
+      setRetrying(false);
+    }
+  }
   if (!authenticated) {
     return <OfficerAuthGate onAuthenticated={onAuthenticated} />;
   }
@@ -347,19 +423,15 @@ export function OfficerConsole({
     ? selected.identity_hiding
       ? `PII Redaction: Active · Unmask Events: ${selected.unmask_events_count}`
       : isAlreadyAssigned
-        ? `✓ DB Tx: Committed · ${selected.mock_webhook_id ?? "MOCK-WEBHOOK"} · ${selected.latest_outbox?.status ?? "DELIVERED"}`
+        ? `✓ DB Tx: Committed · ${selected.mock_webhook_id ?? "MOCK-WEBHOOK"} · ${selected.latest_outbox?.status ?? "No delivery recorded"}`
         : "Pending Assignment"
     : "Pending Assignment";
 
   const loadingSimilar = Boolean(
-    selected &&
-      !selected.sensitive &&
-      similarState.forId !== selected.grievance_id
+    selected && !selected.sensitive && similarState.forId !== selected.grievance_id
   );
   const similarCases =
-    selected && similarState.forId === selected.grievance_id
-      ? similarState.cases
-      : [];
+    selected && similarState.forId === selected.grievance_id ? similarState.cases : [];
 
   return (
     <section
@@ -380,6 +452,9 @@ export function OfficerConsole({
       {/* Master-Detail Split */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <QueueListPane
+          hasMore={!!queueData?.has_more}
+          loadingMore={loadingMore}
+          onLoadMore={loadMore}
           searchInputRef={searchInputRef}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
@@ -392,15 +467,43 @@ export function OfficerConsole({
         <div className="min-w-0 flex-1">
           {!selected ? (
             <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--ink-secondary)] civic-card-shadow">
-              Select a grievance from the queue to inspect policy, RAG evidence, and execute dispatch.
+              Select a grievance from the queue to inspect policy, RAG evidence, and execute
+              dispatch.
             </div>
           ) : (
             <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="civic-mono font-semibold">
+                  {selected.data_origin} · {selected.workflow_stage}
+                </span>
+                {selected.data_origin === "LIVE" &&
+                  selected.status === "Submitted" &&
+                  ["FAILED_ANALYSIS", "ANALYSIS_PENDING"].includes(
+                    selected.workflow_stage
+                  ) && (
+                    <button
+                      className="civic-focus min-h-11 rounded-lg border bg-white px-3 font-medium"
+                      disabled={retrying}
+                      onClick={recover}
+                    >
+                      {retrying ? "Analyzing…" : "Run analysis again"}
+                    </button>
+                  )}
+                {reveal?.id === selected.grievance_id && (
+                  <button
+                    type="button"
+                    className="civic-focus min-h-11 rounded-lg border px-3 font-medium"
+                    onClick={hideIdentity}
+                  >
+                    Hide identity now · {remaining}s
+                  </button>
+                )}
+              </div>
               <GrievanceDetailCard
                 selected={selected}
                 targetDeptId={targetDeptId}
                 targetDeptName={targetDeptName}
-                unmaskedText={unmaskedMap[selected.grievance_id]}
+                unmaskedText={reveal?.id === selected.grievance_id ? reveal.text : undefined}
                 unmaskOpen={unmaskOpenForId === selected.grievance_id}
                 unmaskReason={unmaskReason}
                 unmaskSubmitting={unmaskSubmitting}
@@ -411,6 +514,47 @@ export function OfficerConsole({
                 onConfirmUnmask={handleConfirmUnmask}
               />
 
+              <details className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 text-sm">
+                <summary className="civic-focus flex min-h-12 cursor-pointer items-center justify-between gap-2 font-semibold">
+                  Why this decision? <span aria-hidden>⌄</span>
+                </summary>
+                <div className="space-y-2 pb-4 leading-relaxed">
+                  <p>
+                    {selected.subcategory ?? "Classification pending"} ·{" "}
+                    {selected.language ?? "Language pending"}
+                  </p>
+                  <p>
+                    {selected.decision_evidence?.department_id
+                      ? "Policy recommendation · " + selected.decision_evidence.department_id
+                      : "No recorded policy recommendation"}
+                  </p>
+                  {selected.decision_evidence?.reasons?.map((reason) => (
+                    <p key={reason}>{reason}</p>
+                  ))}
+                  {selected.decision_evidence?.failure && (
+                    <p>
+                      Analysis stopped · {selected.decision_evidence.failure}. The original
+                      receipt remains valid.
+                    </p>
+                  )}
+                  {selected.decision_evidence?.recurrence != null && (
+                    <p>
+                      Prior reports in the same area over 90 days ·{" "}
+                      {selected.decision_evidence.recurrence}
+                    </p>
+                  )}
+                  {selected.sla_assessment?.grounded_reasons.map((reason) => (
+                    <p key={reason}>{reason}</p>
+                  ))}
+                  {selected.identity_hiding && (
+                    <p>
+                      Audited reveals · {selected.unmask_events_count}
+                      {selected.last_reveal &&
+                        " · Last revealed " + new Date(selected.last_reveal).toLocaleString()}
+                    </p>
+                  )}
+                </div>
+              </details>
               {!selected.identity_hiding && (
                 <IncidentRagCard
                   grievanceId={selected.grievance_id}

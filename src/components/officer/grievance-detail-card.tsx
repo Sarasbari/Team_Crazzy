@@ -1,14 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import {
-  AlertTriangle,
-  Eye,
-  Loader2,
-  Lock,
-  ShieldAlert,
-  Sparkles,
-} from "lucide-react";
+import { AlertTriangle, Eye, Loader2, Lock, ShieldAlert, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/officer/status-badge";
@@ -44,10 +37,7 @@ export function GrievanceDetailCard({
   onUnmaskReasonChange,
   onConfirmUnmask,
 }: GrievanceDetailCardProps) {
-  const locationLabel = [
-    selected.normalized_taluka,
-    selected.normalized_locality,
-  ]
+  const locationLabel = [selected.normalized_taluka, selected.normalized_locality]
     .filter(Boolean)
     .join(", ");
 
@@ -59,7 +49,9 @@ export function GrievanceDetailCard({
           <div className="flex items-center gap-2 text-xs font-semibold tracking-wide">
             <ShieldAlert className="h-4 w-4 shrink-0" />
             <span>
-              [IDENTITY PROTECTED — HUMAN REVIEW REQUIRED · AUTO-CLOSE BLOCKED]
+              {selected.sensitive
+                ? "Identity protected · Human review required"
+                : "Private complaint · " + selected.workflow_stage}
             </span>
           </div>
           <span className="inline-flex items-center gap-1 rounded-full border border-[oklch(0.75_0.12_25)] bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-[oklch(0.40_0.17_25)] whitespace-nowrap">
@@ -75,10 +67,7 @@ export function GrievanceDetailCard({
               <h2 className="civic-mono text-base font-bold text-[var(--ink-primary)]">
                 {selected.grievance_id}
                 {selected.normalized_taluka && (
-                  <span className="font-sans font-semibold">
-                    {" "}
-                    · {locationLabel}
-                  </span>
+                  <span className="font-sans font-semibold"> · {locationLabel}</span>
                 )}
               </h2>
             </div>
@@ -92,7 +81,7 @@ export function GrievanceDetailCard({
             {unmaskedText ? (
               <div className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[oklch(0.40_0.17_25)]">
-                  Audited Unmasked Statement (In-Session Only)
+                  Revealed for up to one minute
                 </span>
                 <p className="text-sm leading-relaxed text-[var(--ink-primary)]">
                   {unmaskedText}
@@ -173,7 +162,7 @@ export function GrievanceDetailCard({
                 {selected.category_id ?? "SAFETY_GATE"}
               </div>
               <div className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
-                {selected.subcategory ?? "Sensitive Protection"}
+                {selected.subcategory ?? "Classification pending"}
               </div>
             </div>
             <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
@@ -192,7 +181,8 @@ export function GrievanceDetailCard({
                 SLA Target
               </div>
               <div className="civic-mono mt-0.5 text-xs font-semibold text-[oklch(0.40_0.17_25)]">
-                {selected.sla_days ?? 1} Day ({selected.priority ?? "CRITICAL"})
+                {selected.sla_days == null ? "SLA pending" : selected.sla_days + " d"} (
+                {selected.priority ?? "Pending"})
               </div>
             </div>
             <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
@@ -218,15 +208,14 @@ export function GrievanceDetailCard({
                 Pre-screen Safety Gate:
               </span>{" "}
               <span className="text-[var(--ink-secondary)]">
-                Enforced (fail-closed)
+                {selected.decision_evidence?.safety?.join(", ") || "Protected pending review"}
               </span>
             </li>
             <li className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2">
-              <span className="font-semibold text-[var(--ink-primary)]">
-                Category Policy:
-              </span>{" "}
+              <span className="font-semibold text-[var(--ink-primary)]">Category Policy:</span>{" "}
               <span className="civic-mono text-[var(--ink-secondary)]">
-                {selected.category_id ?? "PRE_SCREEN"} (sensitive=true, identity_hiding=true)
+                {selected.category_id ?? "PRE_SCREEN"} (sensitive={String(selected.sensitive)},
+                identity_hiding={String(selected.identity_hiding)})
               </span>
             </li>
             <li className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2">
@@ -236,10 +225,10 @@ export function GrievanceDetailCard({
               <span className="text-[var(--ink-secondary)]">Excluded</span>
             </li>
             <li className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2">
-              <span className="font-semibold text-[var(--ink-primary)]">
-                Webhook Payload:
-              </span>{" "}
-              <span className="text-[var(--ink-secondary)]">PII-Redacted</span>
+              <span className="font-semibold text-[var(--ink-primary)]">Webhook Payload:</span>{" "}
+              <span className="text-[var(--ink-secondary)]">
+                {selected.latest_outbox ? "Complaint hidden" : "No delivery recorded"}
+              </span>
             </li>
           </ul>
           {selected.officer_rationale && (
@@ -314,19 +303,15 @@ export function GrievanceDetailCard({
           </div>
         </div>
         <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
-          <div className="text-[11px] font-medium text-[var(--ink-secondary)]">
-            SLA Target
-          </div>
+          <div className="text-[11px] font-medium text-[var(--ink-secondary)]">SLA Target</div>
           <div className="civic-mono mt-0.5 text-xs font-semibold text-[var(--ink-primary)]">
             {selected.sla_days !== null ? `${selected.sla_days} days` : "Pending"}
           </div>
         </div>
         <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">
-          <div className="text-[11px] font-medium text-[var(--ink-secondary)]">
-            Priority
-          </div>
+          <div className="text-[11px] font-medium text-[var(--ink-secondary)]">Priority</div>
           <div className="civic-mono mt-0.5 text-xs font-semibold text-[var(--ink-primary)]">
-            {selected.priority ?? "MEDIUM"}
+            {selected.priority ?? "Pending"}
           </div>
         </div>
       </div>

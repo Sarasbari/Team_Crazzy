@@ -29,13 +29,14 @@ export function NivaranApp() {
   const [officerRefreshSignal, setOfficerRefreshSignal] = useState(0);
 
   const t = UI_LABELS[lang];
+  useEffect(() => {
+    document.documentElement.lang = mode === "officer" ? "en" : lang;
+  }, [lang, mode]);
 
   useEffect(() => {
     let cancelled = false;
     fetch("/api/v1/officer/session")
-      .then((res) =>
-        res.ok ? (res.json() as Promise<{ authenticated?: boolean }>) : null
-      )
+      .then((res) => (res.ok ? (res.json() as Promise<{ authenticated?: boolean }>) : null))
       .then((data) => {
         if (!cancelled && data) {
           setOfficerAuthenticated(Boolean(data.authenticated));
@@ -208,6 +209,7 @@ export function NivaranApp() {
               transition={{ duration: 0.18 }}
             >
               <OfficerConsole
+                key={String(officerAuthenticated)}
                 authenticated={officerAuthenticated}
                 onAuthenticated={() => setOfficerAuthenticated(true)}
                 refreshSignal={officerRefreshSignal}
