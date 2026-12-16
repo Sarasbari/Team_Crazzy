@@ -3,8 +3,8 @@ type: object
 cluster: api
 universe: live
 status: verified
-verified_at: 2026-12-15
-git_ref: f483d31+working-tree
+verified_at: 2026-12-16
+git_ref: e7248ab+audit-hardening
 entity: src/app/api/v1/grievances/route.ts
 description: Public citizen grievance intake, tracking, patching, and AI analysis triggers.
 ---
@@ -19,12 +19,12 @@ Public Next.js Route Handlers under `/api/v1/grievances*` enforcing persist-firs
 
 ## Shape
 
-- `POST /api/v1/grievances`: Zod validation + Nanded normalization + Postgres insert + `GRIEVANCE_SUBMITTED` audit row.
-- `GET /api/v1/grievances/[id]`: Normalizes `"801"` -> `"GRV-00801"`; replaces `complaint_text` with `REDACTED_COMPLAINT_PLACEHOLDER` when `identity_hiding=true`.
-- `PATCH /api/v1/grievances/[id]`: Updates citizen summary/location/missing fields.
-- `POST /api/v1/grievances/[id]/analyze`: Sets `maxDuration = 60`, schedules `after()` Langfuse flush, runs `analyzeGrievancePipeline`.
+- `POST /api/v1/grievances`: Rate-limited Zod validation + `create_intake` RPC + `x-receipt-token` SHA-256 `receipt_hash` (`receipt.ts`) + optional `Idempotency-Key`.
+- `GET /api/v1/grievances/[id]`: Normalizes `"801"` -> `"GRV-00801"`; private fields (`complaint_text`, `summary_en`, `citizen_ack`, `missing_fields`) require matching `x-receipt-token` (`ownsReceipt`) and non-`identity_hiding`.
+- `PATCH /api/v1/grievances/[id]`: Requires `ownsReceipt`; editing content/location resets triage fields to `ANALYSIS_PENDING` while preserving `sensitive`/`identity_hiding`.
+- `POST /api/v1/grievances/[id]/analyze`: `maxDuration = 60`, rate-limited, requires receipt or officer auth, claims `analysis_claim` lock (`?retry=1` officer-only), schedules `after()` Langfuse flush.
 
-Citations: `src/app/api/v1/grievances/route.ts:14`, `src/app/api/v1/grievances/[id]/route.ts:16`, `src/app/api/v1/grievances/[id]/route.ts:111`, `src/app/api/v1/grievances/[id]/analyze/route.ts:6`.
+Citations: `src/app/api/v1/grievances/route.ts:20`, `src/app/api/v1/grievances/[id]/route.ts:16`, `src/app/api/v1/grievances/[id]/route.ts:135`, `src/app/api/v1/grievances/[id]/analyze/route.ts:15`, `src/lib/auth/receipt.ts:5`, `src/lib/http/guards.ts:85`.
 
 ## Connected to
 
@@ -33,7 +33,7 @@ Citations: `src/app/api/v1/grievances/route.ts:14`, `src/app/api/v1/grievances/[
 
 ## If you change this
 
-- **Hits:** [citizen-flow](../ui/citizen-flow.md), `src/lib/schemas/grievance.ts`, `tests/smoke-m2.test.ts`, `tests/verify-m4.test.ts`
+- **Hits:** [citizen-flow](../ui/citizen-flow.md), `src/lib/auth/receipt.ts`, `src/lib/http/guards.ts`, `src/lib/schemas/grievance.ts`, `tests/smoke-m2.test.ts`, `tests/verify-m4.test.ts`, `tests/hardening.test.ts`
 - **Does not hit:** Officer session cookies
 
 ## Surfaces
@@ -48,3 +48,4 @@ Citations: `src/app/api/v1/grievances/route.ts:14`, `src/app/api/v1/grievances/[
 - Create: [route.ts](../../../src/app/api/v1/grievances/route.ts)
 - Read/Patch: [route.ts](../../../src/app/api/v1/grievances/%5Bid%5D/route.ts)
 - Analyze: [route.ts](../../../src/app/api/v1/grievances/%5Bid%5D/analyze/route.ts)
+- Receipt Auth: [receipt.ts](../../../src/lib/auth/receipt.ts) · Guards: [guards.ts](../../../src/lib/http/guards.ts)

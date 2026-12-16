@@ -3,8 +3,8 @@ type: object
 cluster: api
 universe: live
 status: verified
-verified_at: 2026-12-15
-git_ref: f483d31+working-tree
+verified_at: 2026-12-16
+git_ref: e7248ab+audit-hardening
 entity: src/lib/auth/officer.ts
 description: Officer-authenticated session, queue, assign, review, unmask, similar, and incident endpoints.
 ---
@@ -19,14 +19,14 @@ Server-token guarded routes (`x-officer-token` header or HttpOnly `nivaran_offic
 
 ## Shape
 
-- `GET/POST/DELETE /api/v1/officer/session`: Timing-safe `OFFICER_DEMO_TOKEN` check issuing HttpOnly cookie.
-- `GET /api/v1/officer/queue`: Thin handler delegating to `getOfficerQueue` (`src/lib/services/officer-queue.ts`).
+- `GET/POST/DELETE /api/v1/officer/session`: Timing-safe `OFFICER_DEMO_TOKEN` check issuing HttpOnly cookie (rate-limited).
+- `GET /api/v1/officer/queue`: Thin handler delegating to `getOfficerQueue` with offset pagination (`offset`, `limit`, `has_more`).
 - `POST /api/v1/grievances/[id]/assign`: Idempotent `assign_grievance_tx` RPC + outbox dispatch.
-- `POST /api/v1/grievances/[id]/review`: Reassign, escalate, request info, in-progress, or human resolve/close.
-- `POST /api/v1/grievances/[id]/unmask`: Audited sensitive reveal (`reason` required, never logs complaint text to Langfuse).
+- `POST /api/v1/grievances/[id]/review`: Reassign via `assign_grievance_tx` or `review_case` RPC for escalate, request info, in-progress, or human resolve/close.
+- `POST /api/v1/grievances/[id]/unmask`: Audited `reveal_identity` RPC (`reason` required, `Cache-Control: no-store`, never logs complaint text to Langfuse).
 - `GET /api/v1/grievances/[id]/similar`, `GET /api/v1/incidents`, `PATCH /api/v1/incidents/[id]/members`.
 
-Citations: `src/lib/auth/officer.ts:36`, `src/app/api/v1/officer/queue/route.ts:7`, `src/app/api/v1/grievances/[id]/assign/route.ts:14`, `src/app/api/v1/grievances/[id]/unmask/route.ts:11`.
+Citations: `src/lib/auth/officer.ts:40`, `src/app/api/v1/officer/queue/route.ts:7`, `src/app/api/v1/grievances/[id]/assign/route.ts:14`, `src/app/api/v1/grievances/[id]/review/route.ts:10`, `src/app/api/v1/grievances/[id]/unmask/route.ts:8`.
 
 ## Connected to
 
@@ -36,7 +36,7 @@ Citations: `src/lib/auth/officer.ts:36`, `src/app/api/v1/officer/queue/route.ts:
 
 ## If you change this
 
-- **Hits:** [officer-console](../ui/officer-console.md), `src/lib/schemas/officer.ts`, `tests/smoke-m2.test.ts`, `tests/verify-m4.test.ts`
+- **Hits:** [officer-console](../ui/officer-console.md), `src/lib/schemas/officer.ts`, `tests/smoke-m2.test.ts`, `tests/verify-m4.test.ts`, `tests/hardening.test.ts`
 - **Does not hit:** Citizen Step 1–3 intake
 
 ## Surfaces

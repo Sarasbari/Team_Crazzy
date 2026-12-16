@@ -1,8 +1,8 @@
 ---
 type: process
 status: verified
-verified_at: 2026-12-15
-git_ref: f483d31+working-tree
+verified_at: 2026-12-16
+git_ref: e7248ab+audit-hardening
 consumes: [../objects/api/officer-routes.md, ../objects/domain/grievance.md, ../objects/domain/department.md]
 produces: [../objects/domain/audit-outbox.md]
 description: Idempotent officer assignment transaction, outbox creation, and mock webhook delivery.
@@ -22,11 +22,11 @@ An authenticated officer request (`grievance_id`, `department_id`, `x-idempotenc
 
 ## Steps
 
-1. Verify `requireOfficerAuth` + `x-idempotency-key` (`src/app/api/v1/grievances/%5Bid%5D/assign/route.ts:19`).
-2. Execute `supabase.rpc("assign_grievance_tx", ...)` (`supabase/migrations/202612150002_rpc_and_functions.sql:171`).
-3. If `outbox_id` is new (`!deduplicated`), call `dispatchOutboxItem` (`src/lib/webhooks/outbox.ts:90`).
-4. Receiver `POST /api/v1/mock-webhook/[id]` sanitizes payload and inserts `webhook_deliveries` (`src/lib/webhooks/outbox.ts:29`).
-5. Update `notification_outbox.status` to `DELIVERED`, `RETRYING`, or `FAILED` (`src/lib/webhooks/outbox.ts:153`).
+1. Verify `requireOfficerAuth` + `x-idempotency-key` (`src/app/api/v1/grievances/%5Bid%5D/assign/route.ts:17`).
+2. Execute `supabase.rpc("assign_grievance_tx", ...)` (`supabase/migrations/202612160002_reliability.sql:5`).
+3. If `outbox_id` is new (`!deduplicated`), call `dispatchOutboxItem` with `lease_id` lock (`src/lib/webhooks/outbox.ts:107`).
+4. Receiver `POST /api/v1/mock-webhook/[id]` validates `x-outbox-lease`, sanitizes payload, and inserts `webhook_deliveries` deduplicated by `delivery_key` (`src/lib/webhooks/outbox.ts:37`).
+5. Update `notification_outbox.status` to `DELIVERED`, `RETRYING`, or `FAILED` (`src/lib/webhooks/outbox.ts:204`).
 
 ## If you change this
 

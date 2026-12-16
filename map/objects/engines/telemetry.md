@@ -3,15 +3,15 @@ type: object
 cluster: engines
 universe: live
 status: verified
-verified_at: 2026-12-15
-git_ref: f483d31+working-tree
+verified_at: 2026-12-16
+git_ref: e7248ab+audit-hardening
 entity: src/lib/telemetry/langfuse.ts
 description: OpenTelemetry LangfuseSpanProcessor with PII redaction and Next.js after() serverless flush.
 ---
 
 # Telemetry (Langfuse OTEL)
 
-Server-side OpenTelemetry instrumentation (`src/instrumentation.ts` + `src/lib/telemetry/langfuse.ts`) flushing spans asynchronously via `next/server` `after()` (`ADR-08`).
+Server-side OpenTelemetry instrumentation (`src/instrumentation.ts`, `src/lib/telemetry/langfuse.ts`) and structured JSON event logging (`src/lib/observability/logger.ts`), flushing spans asynchronously via `next/server` `after()` (`ADR-08`).
 
 ## Why this shape
 
@@ -21,10 +21,11 @@ Server-side OpenTelemetry instrumentation (`src/instrumentation.ts` + `src/lib/t
 ## Shape
 
 - `ensureLangfuseTelemetry()`: initializes `NodeSDK` + `LangfuseSpanProcessor` once per runtime.
-- `scheduleLangfuseFlush()`: registers `after()` flush hook (safely ignored outside Next.js request contexts during unit tests).
-- `withTracedSpan()`: wraps spans and attributes with PII masking.
+- `buildLangfuseTraceUrl()`: builds Langfuse v3 `/project/<LANGFUSE_PROJECT_ID>/traces/<traceId>` URLs when `LANGFUSE_PROJECT_ID` is configured.
+- `scheduleLangfuseFlush()` & `withTracedSpan()`: registers `after()` flush hook and masks span PII.
+- `logEvent()` / `logRequest()`: emits structured JSON logs without leaking PII.
 
-Citations: `src/instrumentation.ts:1`, `src/lib/telemetry/langfuse.ts:17`, `src/lib/telemetry/langfuse.ts:64`, `src/lib/telemetry/langfuse.ts:113`, `src/lib/telemetry/langfuse.ts:135`.
+Citations: `src/instrumentation.ts:1`, `src/lib/telemetry/langfuse.ts:17`, `src/lib/telemetry/langfuse.ts:61`, `src/lib/telemetry/langfuse.ts:120`, `src/lib/telemetry/langfuse.ts:142`, `src/lib/observability/logger.ts:44`.
 
 ## Connected to
 
@@ -46,4 +47,5 @@ Citations: `src/instrumentation.ts:1`, `src/lib/telemetry/langfuse.ts:17`, `src/
 ## See
 
 - Source: [langfuse.ts](../../../src/lib/telemetry/langfuse.ts)
+- Logger: [logger.ts](../../../src/lib/observability/logger.ts)
 - Boot: [instrumentation.ts](../../../src/instrumentation.ts)
