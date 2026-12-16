@@ -26,7 +26,11 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await getOfficerQueue(parsedQuery.data);
+    const result = await getOfficerQueue(
+      parsedQuery.data,
+      url.searchParams.get("overview") === "1",
+      url.searchParams.get("exact") === "1"
+    );
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
     return jsonError(

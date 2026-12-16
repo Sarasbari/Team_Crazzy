@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { DepartmentArt } from "./command-centre";
 import { AnimatePresence, motion } from "motion/react";
 import { CheckCircle2, ChevronDown, ChevronUp, ExternalLink, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -72,11 +74,20 @@ export function OfficerActionBar({
   setAuditDrawerOpen,
   drawerSummaryText,
 }: OfficerActionBarProps) {
+  const [confirm, setConfirm] = useState(false);
+  const success =
+    actionFeedback?.startsWith("Assigned to ") || actionFeedback?.startsWith("Updated ");
   return (
-    <div className="rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 civic-card-shadow sm:p-5">
-      <p className="mb-2 break-words text-xs">
-        {targetDeptName} · {targetDeptId}
-      </p>
+    <div className="pc-audit rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 civic-card-shadow sm:p-5">
+      <div className="pc-routing">
+        <div>
+          <small>Assignment destination</small>
+          <h3>{targetDeptName}</h3>
+          <small>{targetDeptId}</small>
+        </div>
+        <DepartmentArt item={selected} />
+        {actionFeedback?.startsWith("Assigned to ") && <i aria-hidden />}
+      </div>
       {/* Strictly 2 primary action controls */}
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <motion.div whileTap={{ scale: 0.98 }} className="flex-1">
@@ -84,10 +95,14 @@ export function OfficerActionBar({
             type="button"
             disabled={
               assigning ||
+              reviewSubmitting ||
               ["Resolved", "Closed"].includes(selected.status) ||
               selected.workflow_stage === "ANALYZING"
             }
-            onClick={onApproveAssign}
+            onClick={() => {
+              onCloseReview();
+              setConfirm(true);
+            }}
             className="min-h-12 w-full rounded-[8px] bg-[var(--ink-primary)] px-4 text-xs font-semibold text-[var(--bg-canvas)] whitespace-nowrap hover:bg-[oklch(0.26_0.04_258)] civic-navy-shadow civic-focus sm:text-sm"
           >
             {assigning ? (
@@ -106,16 +121,41 @@ export function OfficerActionBar({
         <Button
           type="button"
           variant="outline"
-          onClick={onToggleReview}
+          onClick={() => {
+            setConfirm(false);
+            onToggleReview();
+          }}
           className="min-h-12 rounded-[8px] border-[var(--border-subtle)] px-4 text-xs font-semibold text-[var(--ink-primary)] whitespace-nowrap hover:bg-[var(--bg-subtle)] civic-focus sm:text-sm"
         >
           {selected.identity_hiding ? "Escalate / Reassign ▾" : "Change Dept / Escalate ▾"}
         </Button>
       </div>
 
+      {confirm && (
+        <div className="pc-confirm">
+          <b>
+            Assign {selected.grievance_id} to {targetDeptName}?
+          </b>
+          <div>
+            <Button variant="outline" onClick={() => setConfirm(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={assigning || reviewSubmitting}
+              onClick={() => {
+                setConfirm(false);
+                onCloseReview();
+                onApproveAssign();
+              }}
+            >
+              Confirm assignment
+            </Button>
+          </div>
+        </div>
+      )}
       {actionFeedback && (
-        <div className="mt-3 flex items-center gap-2 rounded-[8px] bg-[oklch(0.94_0.045_152)] px-3 py-2 text-xs font-medium text-[oklch(0.32_0.13_152)]">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
+        <div role="status" className={success ? "pc-good" : "pc-failure"}>
+          {success && <CheckCircle2 className="h-4 w-4 shrink-0" />}
           <span className="civic-mono">{actionFeedback}</span>
         </div>
       )}
@@ -164,6 +204,10 @@ export function OfficerActionBar({
             </div>
 
             <Input
+              required
+              minLength={3}
+              maxLength={1500}
+              aria-label="Officer audit note"
               value={reviewNote}
               onChange={(e) => setReviewNote(e.target.value)}
               placeholder="Officer audit note (min 3 chars)…"
@@ -172,6 +216,10 @@ export function OfficerActionBar({
 
             {reviewAction === "mark_resolved" && (
               <Input
+                required
+                minLength={5}
+                maxLength={2000}
+                aria-label="Resolution summary"
                 value={reviewResolution}
                 onChange={(e) => setReviewResolution(e.target.value)}
                 placeholder="Resolution summary (required, min 5 chars)…"
