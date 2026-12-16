@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { audioDuration } from "../src/lib/ai/audio";
+import { audioDuration, speechUpload } from "../src/lib/ai/audio";
+import { isDispatchDue } from "../src/lib/webhooks/outbox";
 import { runPreLlmSafetyScreen } from "../src/lib/ai/safety";
 import { readCsvRecords } from "../scripts/lib/csv";
 import { computeLocalityScoreG } from "../src/lib/engines/duplicates";
@@ -51,6 +52,26 @@ test("media duration comes from audio, not request fields", async () => {
     assert.equal(await audioDuration(new Blob([bytes])), seconds);
   }
   await assert.rejects(audioDuration(new Blob(["invalid"])));
+});
+
+test("speech uploads strip recorder codec parameters without changing bytes", async () => {
+  for (const type of ["audio/webm;codecs=opus", "audio/ogg; codecs=opus", "audio/mp4"]) {
+    const input = new Blob([Uint8Array.of(0, 255, 7)], { type });
+    const upload = speechUpload(input);
+    assert.equal(upload.type, type.split(";")[0]);
+    assert.deepEqual(await upload.arrayBuffer(), await input.arrayBuffer());
+  }
+});
+
+test("initial outbox delivery tolerates DB clock skew without bypassing leases or retries", () => {
+  const now = Date.parse("2026-12-16T19:45:15Z");
+  const created = new Date(now + 4000).toISOString();
+  const fresh = { status: "PENDING", attempts: 0, created_at: created, next_retry_at: created } as const;
+  assert.equal(isDispatchDue(fresh, now), true);
+  assert.equal(isDispatchDue({ ...fresh, next_retry_at: new Date(now + 60000).toISOString() }, now), false);
+  assert.equal(isDispatchDue({ ...fresh, status: "RETRYING", attempts: 1 }, now), false);
+  assert.equal(isDispatchDue({ ...fresh, status: "RETRYING", attempts: 1 }, now + 4000), true);
+  assert.equal(isDispatchDue({ ...fresh, status: "DELIVERED" }, now + 5000), false);
 });
 
 import { suggestPlace } from "../src/lib/constants/nanded";

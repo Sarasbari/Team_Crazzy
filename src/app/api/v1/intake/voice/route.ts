@@ -1,4 +1,4 @@
-import { audioDuration } from "@/lib/ai/audio";
+import { audioDuration, speechUpload } from "@/lib/ai/audio";
 import { NextResponse } from "next/server";
 import { AI_MODELS } from "@/lib/constants/enums";
 import { SARVAM_NANDED_KEYTERMS } from "@/lib/constants/nanded";
@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     audioEntry instanceof File && audioEntry.name ? audioEntry.name : "grievance.webm";
 
   const sarvamForm = new FormData();
-  sarvamForm.append("file", audioEntry, filename);
+  sarvamForm.append("file", speechUpload(audioEntry), filename);
   sarvamForm.append("model", AI_MODELS.STT);
   sarvamForm.append("mode", "transcribe");
   if (languageCode) {

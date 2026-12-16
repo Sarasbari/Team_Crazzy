@@ -18,6 +18,7 @@ An authenticated officer request (`grievance_id`, `department_id`, `x-idempotenc
 
 ## Why this shape
 
+- First delivery is due immediately when a pending row has zero attempts and identical creation and retry timestamps. Later attempts respect the scheduled retry or lease time.
 - Transactional outbox ensures an offline or failing webhook never rolls back the official department assignment (`RETRYING` backoff instead).
 
 ## Steps
