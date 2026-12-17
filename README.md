@@ -41,6 +41,20 @@ npm run seed:csv
 npm run seed:embeddings
 ```
 
+## Docker
+Docker Compose builds and runs the production Next.js app. Supabase, Gemini, Sarvam, and Langfuse remain external services.
+
+1. Copy `.env.example` to `.env.local` and set the required service credentials and Supabase URL.
+2. Build and start the app:
+
+   ```bash
+   docker compose --env-file .env.local up --build -d
+   ```
+
+3. Open [http://localhost:3000](http://localhost:3000). View logs with `docker compose logs -f app` and stop it with `docker compose down`.
+
+The public Supabase settings and `NEXT_PUBLIC_BASE_URL` are embedded in the browser bundle at build time, so rebuild after changing them. For a Supabase instance running on the Docker host, use `http://host.docker.internal:54321` as its URL.
+
 ## Commands
 ```bash
 npm run dev          # Local dev server (Next.js Turbopack)
