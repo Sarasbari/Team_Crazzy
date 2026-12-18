@@ -11,6 +11,8 @@ description: Officer-authenticated session, queue, assign, review, unmask, simil
 
 # Officer Routes
 
+The [cleanup handlers](../../../src/app/api/v1/officer/cleanup/%5B...path%5D/route.ts) use the same officer gate and an explicit synthetic demo scope. Read [the command contracts](../../../docs/api_contract.md) before changing review actions or delivery.
+
 Server-token guarded routes (`x-officer-token` header or HttpOnly `nivaran_officer_token` cookie verified via `requireOfficerAuth`).
 
 ## Why this shape

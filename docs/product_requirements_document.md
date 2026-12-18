@@ -7,7 +7,7 @@ description: Product problem statement, Citizen/Officer SPA views, and P0/P1/Dro
 # Product Requirements Document (PRD)
 
 ## 1. Problem
-Passive grievance portals suffer from unstructured multilingual complaints, manual misrouting across 30 categories, ignored history (800+ cases), fragmented duplicate reports, 65.3% historical SLA breach rate, and zero audit trail.
+The prototype tests multilingual intake, routing across 30 categories, repeated reports and auditable assignment. All 800 historical seed cases are synthetic. Local SLA performance is unmeasured.
 
 ## 2. Users & Modes (Single SPA)
 - **Citizen (Mobile-first):** Submits Marathi/Hindi/English voice or text complaint in 3 in-place steps; tracks ID without login.
