@@ -1,0 +1,184 @@
+import type { UiLang } from "@/lib/i18n/ui-labels";
+export type Role = "officer" | "department" | "worker" | "admin";
+export type Membership = {
+  id: string;
+  person: string;
+  role: Role;
+  department: string | null;
+  active: boolean;
+  clearance: boolean;
+  district: string;
+};
+export type Catalog = {
+  categories: { id: string; name: string; department: string; days: string }[];
+  departments: { id: string; name: string }[];
+};
+export type Row = {
+  hasSite?:boolean;
+  reminder: string | null;
+  checks?:
+    | { hours: number; due: string; ready: boolean; mine: boolean; outcome: string | null }[]
+    | null;
+  report: string;
+  stage: string;
+  revision: number;
+  department: string;
+  status: string;
+  job: string | null;
+  title: string;
+  description: string;
+  category: string;
+  site: string;
+  location: string;
+  protected: boolean;
+  due: string;
+  days: number;
+  observed: string;
+  note: string;
+  proof: string;
+  disputed: boolean;
+  outcome: string;
+  worker: string;
+  previous: string;
+  escalated: boolean;
+  deadline: string;
+  delivered: string;
+  publicNote: string;
+  photos: { id: string; kind: string }[] | null;
+  timeline: { action?: string; stage: string; at: string }[];
+};
+export type Desk = {
+  member: string;
+  role: Role;
+  person: string;
+  department: string;
+  district: string;
+  cases: Row[];
+  total: number;
+  counts: Record<string, number> | null;
+  memberships: Membership[];
+  roster: Membership[];
+  policy: { hours: number; version: number; proposed: number | null };
+  audit: {
+    id: number;
+    report: string;
+    created: string;
+    stage: string;
+    action: string;
+    department: string;
+  }[];
+};
+export type Copy = (en: string, hi: string, mr: string) => string;
+export const localize =
+  (lang: UiLang): Copy =>
+  (en, hi, mr) =>
+    lang === "mr" ? mr : lang === "hi" ? hi : en;
+export function word(t: Copy, key: string) {
+  const labels: Record<string, string> = {
+    CHECK: t("Record inspection", "निरीक्षण दर्ज करें", "तपासणी नोंदवा"),
+    CLEAN: t("Clean", "साफ़", "स्वच्छ"),
+    DIRTY: t("Dirty", "गंदा", "अस्वच्छ"),
+    UNKNOWN: t("Unable to verify", "जाँच संभव नहीं", "तपासणी शक्य नाही"),
+    MISSED: t("Missed", "छूट गया", "राहून गेले"),
+    citizen: t("Citizen", "नागरिक", "नागरिक"),
+    officer: t("Grievance officer", "शिकायत अधिकारी", "तक्रार अधिकारी"),
+    department: t("Department", "विभाग", "विभाग"),
+    worker: t("Field worker", "क्षेत्र कर्मचारी", "क्षेत्र कर्मचारी"),
+    admin: t("Administrator", "प्रशासक", "प्रशासक"),
+    ROUTING: t("Needs review", "समीक्षा बाकी", "तपासणी बाकी"),
+    NEEDS_INFO: t("Details requested", "जानकारी चाहिए", "तपशील आवश्यक"),
+    MISROUTED: t("Routing returned", "वापस भेजी गई", "परत पाठवले"),
+    ASSIGNED: t("Awaiting department", "विभाग को भेजा", "विभागाकडे पाठवले"),
+    ACKNOWLEDGED: t("Accepted", "स्वीकृत", "स्वीकारले"),
+    ALLOCATED: t("Task assigned", "काम सौंपा", "काम दिले"),
+    STARTED: t("In progress", "कार्य जारी", "काम सुरू"),
+    BLOCKED: t("Blocked", "अवरुद्ध", "अडथळा"),
+    QUALITY: t("Quality review", "गुणवत्ता जाँच", "गुणवत्ता तपासणी"),
+    RETURNED: t("Returned", "वापस", "परत आले"),
+    VERIFY: t("Verification", "सत्यापन", "पडताळणी"),
+    RESPONSE: t("Awaiting citizen", "नागरिक का जवाब बाकी", "नागरिकाचा प्रतिसाद बाकी"),
+    DISPUTED: t("Disputed", "विवादित", "आक्षेप"),
+    CLOSED: t("Closed", "बंद", "बंद"),
+    APPEAL: t("Appeal", "अपील", "अपील"),
+    INSPECTION: t("Reinspection", "पुनः जाँच", "पुनर्तपासणी"),
+    ASSIGN: t("Approve & assign", "विभाग को भेजें", "विभागाला द्या"),
+    ASK: t("Ask for details", "विवरण माँगें", "तपशील मागवा"),
+    ACCEPT: t("Accept case", "स्वीकार करें", "स्वीकारा"),
+    RETURN: t("Return for routing", "वापस भेजें", "परत पाठवा"),
+    ALLOCATE: t("Allocate task", "काम सौंपें", "काम द्या"),
+    START: t("Start work", "काम शुरू करें", "काम सुरू करा"),
+    BLOCK: t("Report blocker", "बाधा बताएँ", "अडथळा नोंदवा"),
+    SUBMIT: t("Submit proof", "प्रमाण भेजें", "पुरावा पाठवा"),
+    QUALITY_OK: t("Send for verification", "सत्यापन को भेजें", "पडताळणीस पाठवा"),
+    SEND_BACK: t("Return to worker", "कर्मचारी को लौटाएँ", "कर्मचाऱ्याला परत द्या"),
+    VERIFY_ACTION: t("Verify resolution", "समाधान की पुष्टि करें", "निराकरण तपासा"),
+    REWORK: t("Request rework", "फिर से काम दें", "पुन्हा काम द्या"),
+    REINSPECT: t("Order reinspection", "दोबारा जाँचें", "पुन्हा तपासा"),
+    ADMIN_CLOSE: t("Administrative closure", "प्रशासनिक समापन", "प्रशासकीय समापन"),
+    ESCALATE: t("Escalate", "आगे बढ़ाएँ", "वरिष्ठांकडे पाठवा"),
+    READ: t("Acknowledge update", "सूचना मिली", "सूचना मिळाली"),
+    CONFIRM: t("Yes, it's fixed", "हाँ, हल हो गया", "होय, निराकरण झाले"),
+    DISPUTE: t("Still unresolved", "अभी हल नहीं हुआ", "अजून सुटले नाही"),
+    APPEAL_ACTION: t("Request review", "समीक्षा माँगें", "पुनरावलोकन मागा"),
+    CLARIFY: t("Send details", "विवरण भेजें", "तपशील पाठवा"),
+    PHOTO: t("Attach photo", "तस्वीर जोड़ें", "फोटो जोडा"),
+  };
+  return labels[key] ?? key;
+}
+export const actionLabel = (t: Copy, key: string) =>
+  word(t, ["APPEAL", "VERIFY"].includes(key) ? key + "_ACTION" : key);
+export const date = (s: string) =>
+  s
+    ? new Date(s).toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "—";
+export async function api<T = unknown>(
+  body: Record<string, unknown>,
+  token?: string,
+  signal?: AbortSignal,
+  prior?: string,
+): Promise<T> {
+  const response = await fetch("/api/v1/resolution", {
+    method: "POST",
+    signal,
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { "x-receipt-token": token } : {}),
+      ...(prior ? { "x-prior-receipt": prior } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw Error(String(response.status));
+  return response.json();
+}
+export function explain(e: unknown, t: Copy) {
+  const code = (e as Error).message;
+  if (code === "409")
+    return t(
+      "The record changed. Refresh and review again.",
+      "रिकॉर्ड बदला। फिर से देखें।",
+      "नोंद बदलली. पुन्हा पहा.",
+    );
+  if (code === "422")
+    return t(
+      "Check the action, site, evidence and time. No changes saved.",
+      "विवरण और प्रमाण जाँचें।",
+      "तपशील व पुरावा तपासा.",
+    );
+  if (["403", "401", "404"].includes(code))
+    return t(
+      "Access unavailable. Check your account or receipt.",
+      "खाता या रसीद जाँचें।",
+      "खाते किंवा पावती तपासा.",
+    );
+  return t(
+    "Connection interrupted. Refresh to verify before retrying.",
+    "फिर से प्रयास करने से पहले जाँचें।",
+    "पुन्हा प्रयत्न करण्यापूर्वी तपासा.",
+  );
+}

@@ -10,6 +10,9 @@ import { CitizenStep3Receipt } from "@/components/citizen/step3-receipt";
 import { CitizenTrackBar } from "@/components/citizen/track-bar";
 import type { CitizenRecordState, CitizenStep } from "@/components/citizen/types";
 import { useVoiceRecorder } from "@/components/citizen/use-voice-recorder";
+import { PrivateReceipt } from "@/components/resolution/citizen";
+import { SiteInput, type Proof } from "@/components/resolution/site";
+import { api, localize, type Catalog, type Row } from "@/components/resolution/model";
 import { demoFailures, type DemoPreset } from "@/lib/constants/demo-presets";
 import type { OfficialStatus, WorkflowStage } from "@/lib/constants/enums";
 import { suggestPlace, TALUKA_LOCALITIES, type NandedTaluka } from "@/lib/constants/nanded";
@@ -17,25 +20,57 @@ import { UI_LABELS, type UiLang } from "@/lib/i18n/ui-labels";
 import { cn } from "@/lib/utils";
 
 export interface CitizenFlowProps {
+  categories?: Catalog["categories"];
+  resolution?: boolean;
   lang: UiLang;
   initialPreset?: DemoPreset | null;
 }
 
-export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
+export function CitizenFlow({
+  lang,
+  initialPreset = null,
+  resolution = false,
+  categories,
+}: CitizenFlowProps) {
+  const copy = localize(lang);
+  const [category, setCategory] = useState("");
+  const [siteSaved, setSiteSaved] = useState<boolean>();
   const t = UI_LABELS[lang];
   const [welcome, setWelcome] = useState(!initialPreset);
   const [lookup, setLookup] = useState(false);
+  const [receiptSecret, setReceiptSecret] = useState("");
+  const [site, setSite] = useState<{ proof?: Proof; pending: boolean }>({ pending: false });
   const submission = useRef<{ body: string; key: string; token: string } | null>(null);
 
   const [simulation, setSimulation] = useState(initialPreset?.simulation);
   const [saveWarning, setSaveWarning] = useState("");
-  const pendingMessage = {
-    en: "Saved for officer review. Keep this ID. You do not need to submit again.",
-    hi: "शिकायत सुरक्षित है। अधिकारी समीक्षा करेंगे। आईडी संभाल कर रखें।",
-    mr: "तक्रार सुरक्षित आहे. अधिकारी तपासणी करतील. हा क्रमांक जपून ठेवा.",
-  }[lang];
+  const pendingMessage = resolution
+    ? copy(
+        "Draft saved. Check the category and confirm to send it.",
+        "मसौदा सहेजा गया। श्रेणी जाँचकर पुष्टि करें।",
+        "मसुदा जतन झाला. वर्ग तपासून पुष्टी करा.",
+      )
+    : {
+        en: "Saved for officer review. Keep this ID. You do not need to submit again.",
+        hi: "शिकायत सुरक्षित है। अधिकारी समीक्षा करेंगे। आईडी संभाल कर रखें।",
+        mr: "तक्रार सुरक्षित आहे. अधिकारी तपासणी करतील. हा क्रमांक जपून ठेवा.",
+      }[lang];
   const [step, setStep] = useState<CitizenStep>(1);
   const [complaintText, setComplaintText] = useState(() => initialPreset?.complaintText ?? "");
+  const [speech, setSpeech] = useState<{
+    original: string;
+    draft: string;
+    clarify: boolean;
+  } | null>(null);
+  const [voiceUndo, setVoiceUndo] = useState<{ before: string; after: string } | null>(null);
+  const protectVoice = useRef(false);
+  const appendSpeech = (text: string) => {
+    const next = [complaintText.trimEnd(), text].filter(Boolean).join(" ");
+    setVoiceUndo({ before: complaintText, after: next });
+    setComplaintText(next);
+    setPlace(suggestPlace(text));
+    setSpeech(null);
+  };
   const [selectedTaluka, setSelectedTaluka] = useState(() => initialPreset?.taluka ?? "");
   const [selectedLocality, setSelectedLocality] = useState(() => initialPreset?.locality ?? "");
 
@@ -59,11 +94,10 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
   const voice = useVoiceRecorder({
     lang,
     errMicDenied: t.errMicDenied,
-    onTranscript: (transcript) => {
-      setPlace(suggestPlace(transcript));
-      setComplaintText((prev) =>
-        prev.trim().length > 0 ? `${prev.trim()} ${transcript}` : transcript
-      );
+    onTranscript: (transcript, draft, clarify, protect) => {
+      if (protect) protectVoice.current = true;
+      if (draft !== undefined) setSpeech({ original: transcript, draft, clarify: !!clarify });
+      else appendSpeech(transcript);
       setStep1Error(null);
     },
   });
@@ -88,6 +122,11 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
 
   async function handleSaveAndAnalyze(e: React.FormEvent) {
     e.preventDefault();
+    if (speech || voice.transcribing || voice.recording) return;
+    if (site.pending) {
+      setStep1Error("Check your site details and consent, or remove the attachment.");
+      return;
+    }
     if (submitting || tracking) return;
     setSaveWarning("");
     const trimmed = complaintText.trim();
@@ -111,7 +150,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
       const editing = record && submission.current;
       if (!editing && submission.current?.body !== body) {
         const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) =>
-          x.toString(16).padStart(2, "0")
+          x.toString(16).padStart(2, "0"),
         ).join("");
         submission.current = { body, key: crypto.randomUUID(), token };
       }
@@ -124,9 +163,10 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
             "content-type": "application/json",
             "Idempotency-Key": key,
             "x-receipt-token": token,
+            ...(protectVoice.current ? { "x-protected-dictation": "1" } : {}),
           },
           body,
-        }
+        },
       );
       const created = (await createRes.json()) as {
         grievance_id?: string;
@@ -142,6 +182,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
       }
 
       const persistedId = created.grievance_id;
+      setReceiptSecret(token);
       setRecord({
         data_origin: "LIVE",
         grievance_id: persistedId,
@@ -167,6 +208,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
       setQuickAnswer("");
       setStep(2);
       setSubmitting(false);
+      if (resolution && category) return;
       setAnalyzing(true);
 
       try {
@@ -178,7 +220,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
               "x-receipt-token": token,
               ...(simulation ? { "x-demo-failure": simulation } : {}),
             },
-          }
+          },
         );
         const analyzed = (await analyzeRes.json()) as CitizenRecordState & {
           error?: string;
@@ -205,6 +247,25 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
 
   async function handleConfirmFinalize() {
     if (!record) return;
+    if (resolution && !record.category_id && !category) {
+      setSaveWarning(pendingMessage);
+      return;
+    }
+    if (
+      resolution &&
+      (category || record.category_id) === "C007" &&
+      !record.normalized_locality &&
+      !selectedLocality
+    ) {
+      setSaveWarning(
+        copy(
+          "Go back and select the locality for this sanitation site.",
+          "वापस जाकर इलाका चुनें।",
+          "मागे जाऊन परिसर निवडा.",
+        ),
+      );
+      return;
+    }
     if (
       !record.identity_hiding &&
       editableSummary.trim() !== initialSummary.trim() &&
@@ -240,7 +301,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
         setSaveWarning("");
         if (hasExtra) {
           setComplaintText(
-            complaintText.trim() + "\n[Citizen clarification] " + quickAnswer.trim()
+            complaintText.trim() + "\n[Citizen clarification] " + quickAnswer.trim(),
           );
           setQuickAnswer("");
           const headers = { "x-receipt-token": submission.current?.token ?? "" };
@@ -257,7 +318,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
                   summary_en: null,
                   identity_hiding: true,
                 }
-              : prev
+              : prev,
           );
           try {
             const response = await fetch(url + "/analyze", { method: "POST", headers });
@@ -277,7 +338,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
             en: "Your changes could not be confirmed. Check the details and retry.",
             hi: "बदलाव की पुष्टि नहीं हुई। फिर प्रयास करें।",
             mr: "बदलांची पुष्टी झाली नाही. पुन्हा प्रयत्न करा.",
-          }[lang]
+          }[lang],
         );
         return;
       } finally {
@@ -285,6 +346,49 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
       }
     }
 
+    if (resolution) {
+      setSavingPatch(true);
+      try {
+        const result = await api<{ report: string; siteSaved?: boolean; protected?: boolean }>(
+          {
+            op: "enroll",
+            report: record.grievance_id,
+            category: category || undefined,
+            siteProof: site.proof,
+          },
+          receiptSecret,
+        );
+        if (result.report !== record.grievance_id) throw Error();
+        setSiteSaved(result.siteSaved);
+        setSaveWarning("");
+        if (category) {
+          const chosen = categories?.find((c) => c.id === category);
+          setRecord((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  identity_hiding: result.protected ?? true,
+                  category_id: category,
+                  subcategory: chosen?.name ?? null,
+                  sla_days: Number(chosen?.days),
+                  workflow_stage: "REVIEW_PENDING",
+                }
+              : prev,
+          );
+        }
+      } catch {
+        setSaveWarning(
+          copy(
+            "Draft saved. Officer delivery is unconfirmed. Check the category and retry here.",
+            "मसौदा सहेजा गया। श्रेणी जाँचकर फिर भेजें।",
+            "मसुदा जतन झाला. वर्ग तपासून पुन्हा पाठवा.",
+          ),
+        );
+        return;
+      } finally {
+        setSavingPatch(false);
+      }
+    }
     setStep(3);
   }
 
@@ -302,6 +406,11 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
         throw new Error(data.error || t.errTrackNotFound);
       }
       setRecord(data);
+      setReceiptSecret("");
+      submission.current = null;
+      setCategory("");
+      setSite({ pending: false });
+      setSiteSaved(undefined);
       setLookup(true);
       setStep(3);
     } catch (err) {
@@ -324,11 +433,18 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
   }
 
   function resetToNewGrievance() {
+    setSpeech(null);
+    setVoiceUndo(null);
+    protectVoice.current = false;
     setLookup(false);
     setTrackInput("");
     setWelcome(true);
     setStep(1);
     submission.current = null;
+    setReceiptSecret("");
+    setCategory("");
+    setSiteSaved(undefined);
+    setSite({ pending: false });
     setPlace(null);
     setSimulation(undefined);
     setSaveWarning("");
@@ -368,11 +484,13 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
 
   const effectiveDeptDisplay = record?.public_tracking
     ? "—"
-    : record?.department_name && record?.department_id
-      ? `${record.department_name} (${record.department_id})`
-      : record?.recommended_department_name && record?.recommended_department_id
-        ? `${record.recommended_department_name} (${record.recommended_department_id}) · Pending Review`
-        : "District Coordination Triage";
+    : resolution && record?.department_id && !record.identity_hiding
+      ? record.department_name || record.department_id
+      : record?.department_name && record?.department_id
+        ? `${record.department_name} (${record.department_id})`
+        : record?.recommended_department_name && record?.recommended_department_id
+          ? `${record.recommended_department_name} (${record.recommended_department_id}) · Pending Review`
+          : "District Coordination Triage";
 
   if (welcome)
     return (
@@ -380,7 +498,11 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
         lang={lang}
         labels={stepperItems.map((item) => item.label)}
         intro={t.describeSubtitle}
-        district={t.districtDemo}
+        district={
+          resolution
+            ? copy("Nanded district · Pilot", "नांदेड़ जिला · पायलट", "नांदेड जिल्हा · पायलट")
+            : t.districtDemo
+        }
         start={(choice) => {
           setWelcome(false);
           setLookup(choice === "track");
@@ -389,7 +511,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
             requestAnimationFrame(() =>
               document
                 .getElementById(choice === "edit" ? "citizen-complaint-text" : "citizen-track-id")
-                ?.focus({ preventScroll: true })
+                ?.focus({ preventScroll: true }),
             );
         }}
       />
@@ -450,6 +572,65 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
       <div className="pc-form-stack">
         {(!lookup || step === 3) && (
           <>
+            {step === 1 && speech && (
+              <section className="rv-preview" aria-label="Voice review">
+                <strong>
+                  {{ en: "Review dictation", hi: "आवाज़ की समीक्षा करें", mr: "मजकूर तपासा" }[lang]}
+                </strong>
+                {speech.clarify && (
+                  <p role="status">
+                    {
+                      {
+                        en: "Which details should we keep? Confirm or edit below.",
+                        hi: "कौन सी जानकारी रखें? नीचे जाँचें।",
+                        mr: "कोणते तपशील ठेवायचे? खाली तपासा.",
+                      }[lang]
+                    }
+                  </p>
+                )}
+                <textarea
+                  aria-label="Edit dictation"
+                  value={speech.draft}
+                  onChange={(e) => setSpeech({ ...speech, draft: e.target.value })}
+                />
+                <details>
+                  <summary>
+                    {{ en: "Original transcript", hi: "मूल पाठ", mr: "मूळ मजकूर" }[lang]}
+                  </summary>
+                  {speech.original}
+                </details>
+                <button
+                  type="button"
+                  disabled={!speech.draft.trim()}
+                  onClick={() => appendSpeech(speech.draft.trim())}
+                >
+                  {
+                    { en: "Use reviewed text", hi: "संपादित पाठ लें", mr: "तपासलेला मजकूर वापरा" }[
+                      lang
+                    ]
+                  }
+                </button>
+                <button type="button" onClick={() => appendSpeech(speech.original)}>
+                  {{ en: "Use original", hi: "मूल पाठ लें", mr: "मूळ वापरा" }[lang]}
+                </button>
+                <button type="button" onClick={() => setSpeech(null)}>
+                  {{ en: "Discard", hi: "हटाएँ", mr: "रद्द करा" }[lang]}
+                </button>
+              </section>
+            )}
+            {step === 1 && !speech && voiceUndo?.after === complaintText && (
+              <button
+                type="button"
+                className="pc-more"
+                onClick={() => {
+                  setComplaintText(voiceUndo.before);
+                  setVoiceUndo(null);
+                  setPlace(null);
+                }}
+              >
+                {{ en: "Undo voice input", hi: "आवाज़ वापस लें", mr: "आवाज इनपुट मागे घ्या" }[lang]}
+              </button>
+            )}
             {place && step === 1 && (
               <div
                 className="rounded-xl border bg-[var(--bg-surface)] px-3 py-2 text-sm"
@@ -518,7 +699,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
                         "flex min-h-10 min-w-0 items-center justify-center rounded-[10px] px-1.5 text-center text-[11px] font-medium leading-tight transition-colors min-[380px]:text-xs",
                         active && "bg-[var(--ink-primary)] text-[var(--bg-canvas)]",
                         completed && "bg-[oklch(0.94_0.04_152)] text-[oklch(0.32_0.12_152)]",
-                        !active && !completed && "text-[var(--ink-secondary)]"
+                        !active && !completed && "text-[var(--ink-secondary)]",
                       )}
                     >
                       <span className="truncate">{item.label}</span>
@@ -529,6 +710,56 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
             )}
 
             {/* Main Step Card */}
+            {resolution && !lookup && (
+              <>
+                {(step === 1 || (step === 2 && !analyzing && !record?.category_id)) && (
+                  <div className="rv-card">
+                    <label>
+                      {copy("Report category", "श्रेणी", "तक्रार वर्ग")}
+                      <select
+                        className="w-full min-h-11 rounded-lg border px-3"
+                        name="report-category"
+                        value={category}
+                        disabled={savingPatch || submitting}
+                        onChange={(e) => setCategory(e.target.value)}
+                      >
+                        <option value="">
+                          {step === 1
+                            ? copy("Suggest automatically", "स्वचालित सुझाव", "आपोआप सुचवा")
+                            : copy("Select a category", "श्रेणी चुनें", "वर्ग निवडा")}
+                        </option>
+                        {categories?.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.id} · {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {step === 2 && (
+                      <p>
+                        {copy(
+                          "Check the category before sending to the officer.",
+                          "भेजने से पहले श्रेणी जाँचें।",
+                          "पाठवण्यापूर्वी वर्ग तपासा.",
+                        )}
+                      </p>
+                    )}
+                  </div>
+                )}
+                <div hidden={step !== 1}>
+                  <div className="rv-card">
+                    <SiteInput onChange={setSite} t={copy} />
+                    <p>
+                      {copy(
+                        "Confirmation shares consented site details with assigned staff. Protected reports exclude site details.",
+                        "सुरक्षित शिकायतों में स्थल विवरण नहीं भेजा जाएगा।",
+                        "संरक्षित तक्रारींसाठी स्थळाचा तपशील पाठवला जाणार नाही.",
+                      )}
+                    </p>
+                  </div>
+                </div>
+              </>
+            )}
             <div
               className={
                 "pc-sheet pc-sheet-" +
@@ -560,7 +791,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
                     step1Error={step1Error}
                     shakeTrigger={shakeTrigger}
                     submitting={submitting}
-                    onToggleVoice={voice.toggleVoiceRecording}
+                    onToggleVoice={speech ? () => {} : voice.toggleVoiceRecording}
                     onApplyPreset={applySamplePreset}
                     onSubmit={handleSaveAndAnalyze}
                   />
@@ -568,6 +799,7 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
 
                 {step === 2 && record && (
                   <CitizenStep2QuickCheck
+                    manualCategory={category}
                     t={t}
                     record={record}
                     analyzing={analyzing}
@@ -594,6 +826,69 @@ export function CitizenFlow({ lang, initialPreset = null }: CitizenFlowProps) {
                   />
                 )}
               </AnimatePresence>
+              {resolution && step === 3 && record && lookup && !receiptSecret && (
+                <form
+                  className="rv-card"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const secret = String(new FormData(e.currentTarget).get("private"));
+                    setTracking(true);
+                    try {
+                      const row = await api<Row>(
+                        { op: "track", report: record.grievance_id },
+                        secret,
+                      );
+                      if (row.report === record.grievance_id) {
+                        setReceiptSecret(secret);
+                        setTrackError(null);
+                      }
+                    } catch {
+                      setTrackError(
+                        copy(
+                          "Check your private code and managed receipt ID.",
+                          "निजी कोड और रसीद जाँचें।",
+                          "खाजगी कोड आणि पावती तपासा.",
+                        ),
+                      );
+                    } finally {
+                      setTracking(false);
+                    }
+                  }}
+                >
+                  <label>
+                    {copy("Private access code", "निजी कोड", "खाजगी कोड")}
+                    <input required type="password" name="private" pattern="[a-f0-9]{64}" />
+                  </label>
+                  <button type="submit" disabled={tracking} className="rv-primary">
+                    {copy(
+                      "Unlock repair updates",
+                      "मरम्मत की जानकारी खोलें",
+                      "दुरुस्तीची माहिती उघडा",
+                    )}
+                  </button>
+                </form>
+              )}
+              {resolution && step === 3 && record && receiptSecret && (
+                <PrivateReceipt
+                  managed
+                  siteSaved={lookup ? undefined : siteSaved}
+                  report={record.grievance_id}
+                  secret={receiptSecret}
+                  t={copy}
+                  onProgress={(row) =>
+                    setRecord((prev) =>
+                      prev?.grievance_id === row.report
+                        ? {
+                            ...prev,
+                            status: row.status as OfficialStatus,
+                            department_id: row.department ?? null,
+                            department_name: null,
+                          }
+                        : prev,
+                    )
+                  }
+                />
+              )}
             </div>
           </>
         )}

@@ -11,6 +11,7 @@ import { CIVIC_SPRING } from "@/lib/constants/motion";
 import type { UiLabels } from "@/lib/i18n/ui-labels";
 
 interface CitizenStep2QuickCheckProps {
+  manualCategory?: string;
   t: UiLabels;
   record: CitizenRecordState;
   analyzing: boolean;
@@ -25,6 +26,7 @@ interface CitizenStep2QuickCheckProps {
 }
 
 export function CitizenStep2QuickCheck({
+  manualCategory,
   t,
   record,
   analyzing,
@@ -52,7 +54,7 @@ export function CitizenStep2QuickCheck({
           <CheckCircle2 className="h-3.5 w-3.5" />
           {t.savedPillPrefix} {record.grievance_id}
         </span>
-        {record.identity_hiding && (
+        {record.identity_hiding && !manualCategory && (
           <span className="inline-flex items-center gap-1 rounded-full bg-[oklch(0.94_0.05_25)] px-2.5 py-1 text-xs font-medium text-[oklch(0.42_0.16_25)] whitespace-nowrap">
             <Lock className="h-3 w-3" />
             Protected
@@ -98,9 +100,10 @@ export function CitizenStep2QuickCheck({
             </span>
             <div className="flex min-w-0 flex-wrap gap-2">
               <span className="civic-mono inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)]">
-                {record.category_id
-                  ? `${record.category_id} · ${record.subcategory ?? record.category}`
-                  : record.workflow_stage}
+                {manualCategory ||
+                  (record.category_id
+                    ? `${record.category_id} · ${record.subcategory ?? record.category}`
+                    : record.workflow_stage)}
               </span>
               <span className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)]">
                 {effectiveDeptDisplay}
@@ -156,6 +159,7 @@ export function CitizenStep2QuickCheck({
             <button
               type="button"
               onClick={onBackToStep1}
+              disabled={savingPatch}
               className="min-h-11 self-start px-2 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] civic-focus"
             >
               {t.backEditBtn}

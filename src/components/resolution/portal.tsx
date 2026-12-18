@@ -1,0 +1,723 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
+import { ReportPager } from "@/components/ui/report-pager";
+import type { UiLang } from "@/lib/i18n/ui-labels";
+import {
+  api,
+  word,
+  localize,
+  explain,
+  date,
+  type Catalog,
+  type Desk,
+  type Membership,
+  type Copy,
+} from "./model";
+import { CitizenDesk } from "./citizen";
+import { CaseActions } from "./actions";
+import { Outcomes, TaskList } from "./operations";
+
+import { AccessTools } from "./access";
+function Admin({
+  desk,
+  t,
+  reload,
+  catalog,
+}: {
+  desk: Desk;
+  t: Copy;
+  reload: () => void;
+  catalog: Catalog;
+}) {
+  const [error, setError] = useState("");
+  const [hours, setHours] = useState(desk.policy.hours);
+  const [tab, setTab] = useState(0);
+  const [page, setPage] = useState(1),
+    [size, setSize] = useState(10);
+  const rows = tab === 0 ? desk.roster : desk.audit;
+  async function change(data: Record<string, unknown>, name: string) {
+    if (!confirm(t("Confirm change", "बदलाव की पुष्टि", "बदलाची पुष्टी") + " · " + name + "?"))
+      return;
+    try {
+      await api(data);
+      setError("");
+      reload();
+    } catch (e) {
+      setError(explain(e, t));
+    }
+  }
+  return (
+    <section className="rv-card">
+      <div className="rv-flex">
+        {[
+          t("Staff access", "अनुमतियाँ", "सदस्य"),
+          t("Policy", "नीति", "धोरण"),
+          t("Audit", "लेखा", "लेखापरीक्षण"),
+        ].map((name, i) => (
+          <button
+            key={i}
+            aria-pressed={i === tab}
+            onClick={() => {
+              setPage(1);
+              setTab(i);
+            }}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      {tab === 1 ? (
+        <>
+          <p>
+            {t("Response window in hours", "उत्तर अवधि", "प्रतिसाद तास")} · {desk.policy.hours} · v
+            {desk.policy.version}
+          </p>
+          <div className="rv-flex">
+            <input
+              aria-label="Hours"
+              type="number"
+              min={24}
+              max={720}
+              value={hours}
+              onChange={(e) => setHours(Number(e.target.value))}
+            />
+            <button
+              onClick={() => change({ op: "policy", action: "PROPOSE", hours }, String(hours))}
+            >
+              {t("Propose", "प्रस्ताव", "प्रस्ताव")}
+            </button>
+            {desk.policy.proposed && (
+              <button
+                onClick={() =>
+                  change(
+                    { op: "policy", action: "PUBLISH", hours: desk.policy.proposed },
+                    String(desk.policy.proposed),
+                  )
+                }
+              >
+                {t("Second approval", "दूसरी मंजूरी", "दुसरी मान्यता")} · {desk.policy.proposed}
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          <AccessTools
+            key={tab}
+            audit={tab === 2}
+            desk={desk}
+            t={t}
+            catalog={catalog}
+            reload={reload}
+          />
+          {tab === 0
+            ? desk.roster.slice((page - 1) * size, page * size).map((m) => (
+                <div className="rv-flex rv-rule" key={m.id}>
+                  <strong>{m.person}</strong>
+                  <span>
+                    {word(t, m.role)} · {m.department ?? desk.district}
+                  </span>
+                  <button
+                    disabled={desk.person === m.person}
+                    onClick={() =>
+                      change(
+                        { op: "admin", action: m.active ? "REVOKE" : "ENABLE", member: m.id },
+                        m.person,
+                      )
+                    }
+                  >
+                    {m.active ? t("Revoke", "हटाएँ", "रद्द करा") : t("Enable", "सक्रिय", "सक्रिय")}
+                  </button>
+                </div>
+              ))
+            : desk.audit.slice((page - 1) * size, page * size).map((a) => (
+                <div className="rv-flex rv-rule" key={a.id}>
+                  <code>{a.report ?? "—"}</code>
+                  {a.action} · {a.department}
+                  <time>{date(a.created)}</time>
+                </div>
+              ))}
+          <ReportPager
+            total={rows.length}
+            page={page}
+            size={size}
+            onPage={setPage}
+            onSize={(n) => {
+              setPage(1);
+              setSize(n);
+            }}
+          />
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </section>
+  );
+}
+
+export function ResolutionPortal({
+  enabled,
+  members,
+  ...catalog
+}: Catalog & { enabled: boolean; members: Membership[] }) {
+  const demo = members.length > 0;
+  const [lang, setLang] = useState<UiLang>("en");
+  const t = localize(lang);
+  const [staff, setStaff] = useState(true);
+  const [login, setLogin] = useState(false);
+  const [desk, setDesk] = useState<Desk>();
+  const [tab, setTab] = useState("all");
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState("");
+  const [page, setPage] = useState(1),
+    [size, setSize] = useState(25);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [success, setSuccess] = useState(false);
+  const dirty = useRef(false);
+  const [admin, setAdmin] = useState(false);
+  const [operations, setOperations] = useState(false);
+  const [candidate, setCandidate] = useState("");
+  const last = useRef(false);
+  const epoch = useRef(0);
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    const language = query.get("lang");
+    if (language === "hi" || language === "mr") queueMicrotask(() => setLang(language));
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+  const refresh = () => setVersion((n) => n + 1);
+  useEffect(() => {
+    if (!desk?.member || !staff || login) return;
+    const sync = () => {
+      if (
+        document.visibilityState === "visible" &&
+        !dirty.current &&
+        !busy &&
+        !operations &&
+        !admin
+      )
+        setVersion((v) => v + 1);
+    };
+    window.addEventListener("focus", sync);
+    const timer = setInterval(sync, 30000);
+    return () => {
+      window.removeEventListener("focus", sync);
+      clearInterval(timer);
+    };
+  }, [desk?.member, staff, login, busy, operations, admin]);
+  function safe() {
+    if (
+      dirty.current &&
+      !confirm(t("Discard the unsaved change?", "बदलाव हटाएँ?", "बदल रद्द करायचा?"))
+    )
+      return false;
+    dirty.current = false;
+    return true;
+  }
+  function reset() {
+    epoch.current++;
+    setDesk(undefined);
+    setError("");
+    setSelected("");
+    setTab("all");
+    setSearch("");
+    setPage(1);
+    setAdmin(false);
+    setOperations(false);
+    setSuccess(false);
+  }
+  useEffect(() => {
+    if (!enabled || !staff || login) return;
+    const ctrl = new AbortController();
+    const serial = ++epoch.current;
+    const timeout = setTimeout(
+      async () => {
+        setBusy(true);
+        try {
+          const data = await api<Desk>(
+            { op: "list", filter: tab, offset: (page - 1) * size, limit: size, search },
+            undefined,
+            ctrl.signal,
+          );
+          if (ctrl.signal.aborted || serial !== epoch.current) return;
+          if (page > 1 && (page - 1) * size >= data.total) {
+            setPage(Math.max(1, Math.ceil(data.total / size)));
+            return;
+          }
+          setDesk(data);
+          setLogin(false);
+          setError("");
+          if (last.current) {
+            setSelected(data.cases.at(-1)?.report ?? "");
+            last.current = false;
+          }
+        } catch (e) {
+          if (ctrl.signal.aborted || serial !== epoch.current) return;
+          if (e instanceof Error && ["401", "403", "404"].includes(e.message)) {
+            setDesk(undefined);
+            setLogin(true);
+          } else setError(explain(e, localize(lang)));
+        } finally {
+          if (serial === epoch.current) setBusy(false);
+        }
+      },
+      search ? 250 : 0,
+    );
+    return () => {
+      ctrl.abort();
+      clearTimeout(timeout);
+    };
+    // The query depends on language only for error text.
+  }, [enabled, staff, version, page, size, tab, search, lang, login]);
+  async function account(payload: Record<string, unknown>) {
+    if (!safe()) return;
+    reset();
+    setBusy(true);
+    try {
+      await api(payload);
+      setLogin(payload.op === "logout");
+      if (payload.op !== "logout") refresh();
+    } catch (e) {
+      setError(explain(e, t));
+      setLogin(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const row = desk?.cases.find((r) => r.report === selected) ?? desk?.cases[0];
+  const idx = desk?.cases.findIndex((r) => r.report === row?.report) ?? -1;
+  function navigate(n: number) {
+    if (!safe()) return;
+    setSuccess(false);
+    if (desk?.cases[n]) setSelected(desk.cases[n]!.report);
+    else {
+      last.current = n < 0;
+      setSelected("");
+      setPage(page + (n < 0 ? -1 : 1));
+    }
+  }
+  function filter(value: string) {
+    if (!safe()) return;
+    setPage(1);
+    setSelected("");
+    setTab(value);
+    setAdmin(false);
+    setOperations(false);
+    setSuccess(false);
+  }
+  const counts = desk?.counts ?? {};
+  const all = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  const person = desk?.role;
+  const shortcuts =
+    person === "worker"
+      ? ["ALLOCATED", "STARTED", "RETURNED"]
+      : person === "department"
+        ? ["ASSIGNED", "ACKNOWLEDGED", "QUALITY"]
+        : ["ROUTING", "VERIFY", "DISPUTED"];
+  const tabs = [...new Set([...shortcuts, ...Object.keys(counts)])];
+  const done = () => {
+    setBusy(true);
+    setSuccess(true);
+    dirty.current = false;
+    refresh();
+  };
+  return (
+    <div className="rv-shell">
+      <header className="rv-top">
+        <Link href={demo ? "/resolution" : "/"} className="rv-brand">
+          Nivaran<span>OS</span>
+        </Link>
+        <nav>
+          <button
+            disabled={busy}
+            aria-pressed={!staff}
+            onClick={async () => {
+              if (!staff || !safe()) return;
+              try {
+                if (desk) await api({ op: "logout" });
+                reset();
+                setLogin(true);
+                setStaff(false);
+              } catch (e) {
+                setError(explain(e, t));
+              }
+            }}
+          >
+            {word(t, "citizen")}
+          </button>
+          <button
+            aria-pressed={staff}
+            onClick={() => {
+              if (!staff) {
+                setStaff(true);
+                refresh();
+              }
+            }}
+          >
+            {t("Staff", "कर्मचारी", "कर्मचारी")}
+          </button>
+        </nav>
+        <select
+          value={lang}
+          onChange={(e) => setLang(e.target.value as UiLang)}
+          aria-label="Language"
+        >
+          <option value="en">English</option>
+          <option value="mr">मराठी</option>
+          <option value="hi">हिन्दी</option>
+        </select>
+        {staff && desk && (
+          <button onClick={() => account({ op: "logout" })}>
+            {t("Sign out", "बाहर निकलें", "बाहेर पडा")}
+          </button>
+        )}
+      </header>
+      <main className={staff && desk ? "" : "rv-narrow"}>
+        <div className="rv-mast">
+          <div>
+            <p className="rv-eyebrow">
+              {demo
+                ? t(
+                    "Nanded · Isolated training · Synthetic data",
+                    "नांदेड · प्रशिक्षण · काल्पनिक डेटा",
+                    "नांदेड · प्रशिक्षण · काल्पनिक माहिती",
+                  )
+                : "NivaranOS · Nanded"}
+            </p>
+            <h1>
+              {staff
+                ? person
+                  ? word(t, person)
+                  : t("Staff sign-in", "कर्मचारी प्रवेश", "कर्मचारी प्रवेश")
+                : t("Your reports", "आपकी शिकायतें", "तुमच्या तक्रारी")}
+            </h1>
+            {demo && (
+              <p className="rv-scope">
+                {staff
+                  ? "This inbox only receives reports made on this training server."
+                  : "Training only · use fictional information."}{" "}
+                {staff && (
+                  <a href="/" target="_blank" rel="noopener noreferrer">
+                    New citizen report ↗
+                  </a>
+                )}
+              </p>
+            )}
+          </div>
+          <div
+            className="rv-scene"
+            aria-hidden="true"
+            style={
+              desk?.department && ["D001", "D002", "D003", "D005"].includes(desk.department)
+                ? { backgroundImage: "url(/paper/" + desk.department + ".webp)" }
+                : undefined
+            }
+          />
+        </div>
+        {!enabled ? (
+          <section className="rv-card">
+            <p>
+              Managed resolution is disabled. The Citizen and Officer workspaces remain available.
+            </p>
+            <Link href="/">Return to NivaranOS</Link>
+          </section>
+        ) : !staff ? (
+          <CitizenDesk catalog={catalog} t={t} demo={demo} />
+        ) : (
+          <>
+            {error && (
+              <p role="alert">
+                {error} <button onClick={refresh}>{t("Retry", "फिर से", "पुन्हा")}</button>
+              </p>
+            )}
+            {login && !desk && (
+              <form
+                className="rv-card"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  void account({
+                    op: "login",
+                    member: data.get("member"),
+                    credential: data.get("credential") || undefined,
+                  });
+                  e.currentTarget.reset();
+                }}
+              >
+                {demo ? (
+                  <>
+                    <p>
+                      {t(
+                        "Choose a training account. All actions stay on this computer.",
+                        "प्रशिक्षण खाता चुनें।",
+                        "प्रशिक्षण खाते निवडा.",
+                      )}
+                    </p>
+                    <label>
+                      {t("Workspace", "कार्यस्थान", "कार्यक्षेत्र")}
+                      <select
+                        name="member"
+                        value={candidate}
+                        onChange={(e) => setCandidate(e.target.value)}
+                        required
+                      >
+                        <option value="">—</option>
+                        {members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {word(t, m.role)} · {m.person}{" "}
+                            {catalog.departments.find((d) => d.id === m.department)?.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                ) : (
+                  <>
+                    <label>
+                      {t("Membership ID", "सदस्यता कोड", "सदस्यत्व क्रमांक")}
+                      <input name="member" required />
+                    </label>
+                    <label>
+                      {t("Private access key", "निजी कुंजी", "खाजगी संकेत")}
+                      <input name="credential" type="password" minLength={32} required />
+                    </label>
+                  </>
+                )}
+                <button disabled={busy} className="rv-primary">
+                  {t("Sign in", "प्रवेश करें", "प्रवेश करा")}
+                </button>
+              </form>
+            )}
+            {busy && <p role="status">{t("Updating…", "लोड हो रहा है…", "अद्ययावत करत आहे…")}</p>}
+            {desk && (
+              <>
+                <div className="rv-flex">
+                  <strong>
+                    {desk.person} ·{" "}
+                    {catalog.departments.find((d) => d.id === desk.department)?.name ??
+                      desk.district}
+                  </strong>
+                  {desk.memberships.length > 1 && (
+                    <select
+                      aria-label="Workspace"
+                      value={desk.member}
+                      onChange={(e) => account({ op: "switch", member: e.target.value })}
+                    >
+                      {desk.memberships.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {word(t, m.role)} · {m.department ?? m.district}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    onClick={() => {
+                      if (safe()) {
+                        setSuccess(false);
+                        refresh();
+                      }
+                    }}
+                  >
+                    {t("Refresh", "फिर देखें", "पुन्हा पहा")}
+                  </button>
+                </div>
+                <div className="rv-stats">
+                  {["all", ...shortcuts].map((k) => (
+                    <button key={k} aria-pressed={!admin && tab === k} onClick={() => filter(k)}>
+                      <b>{k === "all" ? all : (counts[k] ?? 0)}</b>
+                      {k === "all" ? t("All reports", "सभी शिकायतें", "सर्व तक्रारी") : word(t, k)}
+                    </button>
+                  ))}
+                </div>
+                <nav className="rv-flex">
+                  <button aria-pressed={!admin && !operations} onClick={() => filter("all")}>
+                    {person === "worker"
+                      ? t("My tasks", "मेरे कार्य", "माझी कामे")
+                      : t("Inbox", "इनबॉक्स", "इनबॉक्स")}
+                  </button>
+                  <button aria-pressed={tab === "due"} onClick={() => filter("due")}>
+                    {t("Overdue", "विलंबित", "विलंबित")}
+                  </button>
+                  <button aria-pressed={tab === "exceptions"} onClick={() => filter("exceptions")}>
+                    {t("Exceptions", "अपवाद", "अपवाद")}
+                  </button>
+                  <button
+                    aria-pressed={operations}
+                    onClick={() => {
+                      if (safe()) {
+                        setAdmin(false);
+                        setOperations(true);
+                        setSuccess(false);
+                      }
+                    }}
+                  >
+                    {person === "admin"
+                      ? t("Outcomes", "परिणाम", "निकाल")
+                      : t("Parallel tasks", "समानांतर कार्य", "समांतर कामे")}
+                  </button>
+                  {person === "admin" && (
+                    <button
+                      aria-pressed={admin}
+                      onClick={() => {
+                        if (safe()) {
+                          setOperations(false);
+                          setAdmin(true);
+                        }
+                      }}
+                    >
+                      {t("Administration", "प्रशासन", "प्रशासन")}
+                    </button>
+                  )}
+                </nav>
+                {success && (
+                  <p role="status">
+                    {t("Saved. The queue has been updated.", "सहेजा गया।", "जतन केले.")}
+                  </p>
+                )}
+                {operations ? (
+                  person === "admin" ? (
+                    <Outcomes catalog={catalog} demo={demo} t={t} version={version} />
+                  ) : (
+                    <TaskList
+                      desk={desk}
+                      t={t}
+                      reload={done}
+                      version={version}
+                      dirty={(v) => {
+                        dirty.current = v;
+                      }}
+                    />
+                  )
+                ) : admin && person === "admin" ? (
+                  <Admin desk={desk} t={t} reload={done} catalog={catalog} />
+                ) : (
+                  <div className="rv-layout">
+                    <section className="rv-card">
+                      <div className="rv-flex">
+                        <input
+                          placeholder="GRV-00801 · C007 · D003"
+                          aria-label="Search"
+                          maxLength={60}
+                          value={search}
+                          onChange={(e) => {
+                            if (safe()) {
+                              setPage(1);
+                              setSearch(e.target.value);
+                              setSelected("");
+                            }
+                          }}
+                        />
+                        <select
+                          aria-label="Stage"
+                          value={tab}
+                          onChange={(e) => filter(e.target.value)}
+                        >
+                          <option value="all">{t("All stages", "सभी चरण", "सर्व टप्पे")}</option>
+                          {person === "officer" && (
+                            <option value="checks">
+                              {t("My inspections", "मेरे निरीक्षण", "माझ्या तपासण्या")}
+                            </option>
+                          )}
+                          <option value="due">{t("Overdue", "विलंबित", "विलंबित")}</option>
+                          <option value="exceptions">{t("Exceptions", "अपवाद", "अपवाद")}</option>
+                          {tabs.map((k) => (
+                            <option key={k} value={k}>
+                              {word(t, k)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {desk.cases.map((r) => (
+                        <button
+                          key={r.report}
+                          className="rv-result"
+                          aria-pressed={r.report === row?.report}
+                          onClick={() => {
+                            if (safe()) {
+                              setSelected(r.report);
+                              setSuccess(false);
+                              if (innerWidth < 800)
+                                document.getElementById("rv-case")?.scrollIntoView();
+                            }
+                          }}
+                        >
+                          <span>
+                            <code>{r.report}</code> · {r.category} {r.department}
+                          </span>
+                          <strong>{r.title}</strong>
+                          {r.hasSite && (
+                            <small className="rv-evidence-tag">
+                              {t("Site evidence", "स्थल प्रमाण", "स्थळाचा पुरावा")}
+                            </small>
+                          )}
+                          <span>
+                            {word(t, r.stage)} · {date(r.due)}
+                          </span>
+                        </button>
+                      ))}
+                      {!row && <p>{t("No matching work.", "कोई कार्य नहीं।", "काम नाही.")}</p>}
+                      <ReportPager
+                        lang={lang}
+                        total={desk.total}
+                        page={page}
+                        size={size}
+                        onPage={(n) => {
+                          if (safe()) {
+                            setPage(n);
+                            setSelected("");
+                          }
+                        }}
+                        onSize={(n) => {
+                          if (safe()) {
+                            setPage(Math.floor(((page - 1) * size) / n) + 1);
+                            setSize(n);
+                          }
+                        }}
+                      />
+                    </section>
+                    {row && !busy && !error && (
+                      <div id="rv-case">
+                        <div className="rv-flex">
+                          <button
+                            disabled={busy || (page === 1 && idx <= 0)}
+                            onClick={() => navigate(idx - 1)}
+                          >
+                            ‹ {t("Previous", "पिछला", "मागील")}
+                          </button>
+                          <span>
+                            {(page - 1) * size + idx + 1} / {desk.total}
+                          </span>
+                          <button
+                            disabled={busy || (page - 1) * size + idx + 1 >= desk.total}
+                            onClick={() => navigate(idx + 1)}
+                          >
+                            {t("Next", "अगला", "पुढील")} ›
+                          </button>
+                        </div>
+                        <CaseActions
+                          key={row.report + "-" + row.revision + "-" + version}
+                          desk={desk}
+                          row={row}
+                          t={t}
+                          catalog={catalog}
+                          reload={done}
+                          dirty={(v) => {
+                            dirty.current = v;
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
