@@ -11,6 +11,8 @@ description: OpenTelemetry LangfuseSpanProcessor with PII redaction and Next.js 
 
 # Telemetry (Langfuse OTEL)
 
+Optional [usage counters](../../../src/lib/observability/provider-usage.ts) record numeric provider attempts independently of trace export. Leave `NIVARAN_USAGE_METRICS` unset to disable.
+
 Server-side OpenTelemetry instrumentation (`src/instrumentation.ts`, `src/lib/telemetry/langfuse.ts`) and structured JSON event logging (`src/lib/observability/logger.ts`), flushing spans asynchronously via `next/server` `after()` (`ADR-08`).
 
 ## Why this shape
