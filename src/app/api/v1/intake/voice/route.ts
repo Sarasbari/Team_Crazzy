@@ -1,4 +1,6 @@
 import { audioDuration, speechUpload } from "@/lib/ai/audio";
+import { reviewDictation } from "@/lib/ai/dictation";
+import { metered } from "@/lib/observability/provider-usage";
 import { NextResponse } from "next/server";
 import { AI_MODELS } from "@/lib/constants/enums";
 import { SARVAM_NANDED_KEYTERMS } from "@/lib/constants/nanded";
@@ -98,14 +100,14 @@ export async function POST(request: Request) {
         },
       },
       async (span) => {
-        const res = await fetch("https://api.sarvam.ai/speech-to-text", {
+        const res = await metered("speech", 1, () => fetch("https://api.sarvam.ai/speech-to-text", {
           method: "POST",
           headers: {
             "api-subscription-key": apiKey,
           },
           body: sarvamForm,
           signal: AbortSignal.timeout(25_000),
-        });
+        }), seconds);
 
         if (!res.ok) {
           throw new Error("Speech provider unavailable");
@@ -136,7 +138,8 @@ export async function POST(request: Request) {
       }
     );
 
-    return NextResponse.json(result, { status: 200 });
+    const refine=incomingForm.get("refine")==="1" && process.env.DICTATION_REVIEW!=="false";
+    return NextResponse.json(refine?{...result,...reviewDictation(result.transcript)}:result, { status: 200,headers:{"Cache-Control":"no-store"} });
   } catch {
     return jsonError(
       "Voice transcription unavailable. Please try again or type.",

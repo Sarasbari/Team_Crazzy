@@ -28,3 +28,19 @@ Thumbs.db
 /playwright-report
 /test-results
 *-test-outcome-*.md
+
+# GitNexus local knowledge graph index
+/.gitnexus/
+.claude/
+
+# Local logs and Python caches
+debug.log
+*.log
+__pycache__/
+*.py[cod]
+
+# Local Playwright QA scripts and local implementation plan drafts
+/scripts/check_*.py
+/docs/*_implementation_plan.md
+!/docs/36_hour_implementation_plan.md
+!/docs/nivaranos_ui_ux_implementation_plan.md

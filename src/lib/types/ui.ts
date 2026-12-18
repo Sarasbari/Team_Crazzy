@@ -111,6 +111,7 @@ export interface OfficerQueueResponse {
   offset: number;
   limit: number;
   has_more: boolean;
+  total?: number;
   kpis: {
     needs_review: number;
     sla_risk: number;

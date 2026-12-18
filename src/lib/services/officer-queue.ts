@@ -97,7 +97,7 @@ const NEEDS_REVIEW_STAGES = [
 ] as const;
 
 export async function getOfficerQueue(
-  params: OfficerQueueQuery, overview = false, exact = false
+    params: OfficerQueueQuery, overview = false, exact = false, includeTotal = false
 ): Promise<OfficerQueueResponse> {
   const { filter, taluka, search, limit, offset } = params;
   const supabase = getSupabaseAdmin();
@@ -232,9 +232,10 @@ export async function getOfficerQueue(
 
   let query = supabase
     .from("grievances")
-    .select(QUEUE_SELECT)
+    .select(QUEUE_SELECT,includeTotal?{count:"exact"}:undefined)
     .order("created_at", { ascending: false })
     .order("submission_date", { ascending: false })
+    .order("grievance_id",{ascending:false})
     .range(offset, offset + limit);
 
   const top = overview ? priorityIds(allMeta, new Set(riskIds), NEEDS_REVIEW_STAGES) : null;
@@ -270,7 +271,7 @@ export async function getOfficerQueue(
     }
   }
 
-  const { data: rowsData, error: rowsErr } = await query;
+  const { data: rowsData, error: rowsErr, count } = await query;
   if (rowsErr) {
     throw new Error(`Queue query failed: ${rowsErr.message}`);
   }
@@ -420,6 +421,7 @@ export async function getOfficerQueue(
     offset,
     limit,
     has_more: (rowsData ?? []).length > limit,
+    ...(includeTotal && count!=null ? {total:count}:{}),
     kpis: {
       needs_review: needsReviewCount,
       sla_risk: riskIds.length,

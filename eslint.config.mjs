@@ -11,6 +11,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "map/_tools/**",
+    ".gitnexus/**",
+    ".claude/**",
   ]),
 ]);
 

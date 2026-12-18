@@ -15,7 +15,10 @@ import { GrievanceDetailCard } from "@/components/officer/grievance-detail-card"
 import { IncidentRagCard } from "@/components/officer/incident-rag-card";
 import { KpiFilterBar } from "@/components/officer/kpi-filter-bar";
 import { OfficerAuthGate } from "@/components/officer/officer-auth-gate";
+import { eligibleForCleanup } from "@/lib/engines/cleanup-decision";
+import { CleanupReviewPanel } from "./cleanup-review-panel";
 import { QueueListPane } from "@/components/officer/queue-list-pane";
+import { ReportPager } from "@/components/ui/report-pager";
 import type { OfficerQueueFilter } from "@/lib/constants/enums";
 import type { OfficerQueueItem, OfficerQueueResponse, SimilarRagCase } from "@/lib/types/ui";
 
@@ -64,7 +67,11 @@ export function OfficerConsole({
   const [reveal, setReveal] = useState<{ id: string; text: string; expires: number } | null>(null);
   const [remaining, setRemaining] = useState(0);
   const [retrying, setRetrying] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [size,setSize]=useState(25);
+  const scopeKey=JSON.stringify([filter,searchQuery,talukaFilter,view,requested]);
+  const [position,setPosition]=useState({key:"",page:1});
+  const page=position.key===scopeKey?position.page:1;
+  const goLast=useRef(false);
   const revealRequest = useRef<AbortController | null>(null);
   const hideIdentity = useCallback(() => {
     revealRequest.current?.abort();
@@ -111,12 +118,12 @@ export function OfficerConsole({
   const [loadedUrl, setLoadedUrl] = useState("");
   const buildQueueUrl = useCallback(() => {
     if (view === "Overview") return "/api/v1/officer/queue?overview=1&filter=all&limit=5";
-    const qs = new URLSearchParams({ filter, limit: "60" });
+    const qs = new URLSearchParams({ filter, limit:String(size),offset:String((page-1)*size),total:"1" });
     if (talukaFilter) qs.set("taluka", talukaFilter);
     if (requested) qs.set("exact", "1");
     if (searchQuery.trim()) qs.set("search", searchQuery.trim());
     return `/api/v1/officer/queue?${qs.toString()}`;
-  }, [filter, talukaFilter, searchQuery, view, requested]);
+  }, [filter, talukaFilter, searchQuery, view, requested,size,page]);
   const queueUrl = buildQueueUrl();
   const queueData = loadedUrl === queueUrl ? response : null;
 
@@ -132,6 +139,9 @@ export function OfficerConsole({
         const data = (await res.json()) as OfficerQueueResponse & { error?: string };
         if (!res.ok) throw new Error(data.error || "Could not load the queue.");
         if (controller.signal.aborted) return;
+        if(data.total!=null&&page>1&&data.total<=(page-1)*size){
+          setPosition({key:scopeKey,page:Math.max(1,Math.ceil(data.total/size))});return;
+        }
         setQueueData(data);
         setLoadedUrl(queueUrl);
         setQueueError(null);
@@ -146,7 +156,8 @@ export function OfficerConsole({
           setUnmaskOpenForId(null);
           setAuditDrawerOpen(false);
           setActionFeedback(null);
-          setSelectedId(data.items[0]?.grievance_id ?? null);
+          setSelectedId(data.items.at(goLast.current?-1:0)?.grievance_id ?? null);
+          goLast.current=false;
         }
       })
       .catch((err) => {
@@ -154,7 +165,7 @@ export function OfficerConsole({
           setQueueError(err instanceof Error ? err.message : "Could not load the queue.");
       });
     return () => controller.abort();
-  }, [authenticated, view, queueUrl, refreshSignal, revision]);
+  }, [authenticated, view, queueUrl, refreshSignal, revision,page,size,scopeKey]);
 
   // Cmd/Ctrl+K focuses search, Esc clears/closes secondary panels
   useEffect(() => {
@@ -424,31 +435,17 @@ export function OfficerConsole({
     }
   }
 
-  async function loadMore() {
-    if (!queueData || loadingMore) return;
-    setLoadingMore(true);
-    try {
-      const res = await fetch(buildQueueUrl() + "&offset=" + queueData.items.length);
-      if (!res.ok) throw new Error();
-      const next: OfficerQueueResponse = await res.json();
-      setQueueData((prev) =>
-        prev === queueData
-          ? {
-              ...next,
-              items: [
-                ...prev.items,
-                ...next.items.filter(
-                  (item) => !prev.items.some((old) => old.grievance_id === item.grievance_id)
-                ),
-              ],
-            }
-          : prev
-      );
-    } catch {
-      setQueueError("Could not load more cases. Try again.");
-    } finally {
-      setLoadingMore(false);
-    }
+  const currentIndex=queueData?.items.findIndex(r=>r.grievance_id===selectedId)??-1;
+  function changePage(next:number,newSize=size,detail=false){
+    if(busy||((reviewNote||reviewResolution)&&!window.confirm("Discard your unsaved review?")))return;
+    clearDetail();setDetailOpen(detail);goLast.current=detail&&next<page;
+    setSize(newSize);setPosition({key:scopeKey,page:next});
+  }
+  function preview(direction:number){
+    const row=queueData?.items[currentIndex+direction];
+    if(!row)return changePage(page+direction,size,true);
+    if((reviewNote||reviewResolution)&&!window.confirm("Discard your unsaved review?"))return;
+    handleSelectItem(row);
   }
 
   async function recover() {
@@ -590,9 +587,7 @@ export function OfficerConsole({
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
             <div className="contents" inert={busy}>
               <QueueListPane
-                hasMore={!!queueData?.has_more}
-                loadingMore={loadingMore}
-                onLoadMore={loadMore}
+                pager={!requested&&queueData&&<ReportPager total={queueData.total??(queueData.offset+queueData.items.length+Number(queueData.has_more))} page={page} size={size} onPage={n=>changePage(n)} onSize={n=>changePage(Math.floor((page-1)*size/n)+1,n)}/>}
                 searchInputRef={searchInputRef}
                 searchQuery={searchQuery}
                 onSearchChange={(q) => {
@@ -607,6 +602,10 @@ export function OfficerConsole({
             </div>
 
             <div className="pc-detail min-w-0 flex-1">
+              {!requested&&selected&&queueData&&<div className="rv-preview">
+                <button disabled={busy||(page===1&&currentIndex<=0)} onClick={()=>preview(-1)}>‹ Previous report</button>
+                <button disabled={busy||(!queueData.has_more&&currentIndex===queueData.items.length-1)} onClick={()=>preview(1)}>Next report ›</button>
+              </div>}
               {!requested && (
                 <button disabled={busy} className="pc-more lg:hidden" onClick={clearDetail}>
                   ← Back to queue
@@ -745,6 +744,9 @@ export function OfficerConsole({
                       loadingSimilar={loadingSimilar}
                       similarCases={similarCases}
                     />
+                  )}
+                  {eligibleForCleanup(selected) && (
+                    <CleanupReviewPanel key={selected.grievance_id} report={selected.grievance_id} />
                   )}
                 </div>
               )}

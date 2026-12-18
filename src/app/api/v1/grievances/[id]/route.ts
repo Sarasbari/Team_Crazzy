@@ -240,7 +240,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (text.length > 5000)
       return jsonError("Complaint exceeds 5000 characters.", 400, "TOO_LONG");
     Object.assign(updates, {
-      sensitive: current.sensitive || runPreLlmSafetyScreen(text).pre_screen_sensitive,
+      sensitive: current.sensitive || request.headers.get("x-protected-dictation")==="1" || runPreLlmSafetyScreen(text).pre_screen_sensitive,
       identity_hiding: true,
       workflow_stage: "ANALYSIS_PENDING",
       category_id: null,

@@ -80,7 +80,7 @@ export async function POST(request: Request) {
       normalized_taluka: normalizedTaluka,
       normalized_locality: normalizedLocality,
       receipt_hash: digest(receipt),
-      sensitive: screen.pre_screen_sensitive,
+      sensitive: screen.pre_screen_sensitive || request.headers.get("x-protected-dictation")==="1",
       identity_hiding: true,
       data_origin: "LIVE",
       status: "Submitted",

@@ -1,0 +1,186 @@
+import { z } from "zod";
+import { getSupabaseAdmin } from "@/lib/db/supabase";
+
+function runtimeValue(key: string) {
+  return process.env[key];
+}
+export function training() {
+  return (
+    process.env.RESOLUTION_TRAINING === "local" &&
+    /^http:\/\/127\.0\.0\.1:\d+$/.test(runtimeValue("NEXT_PUBLIC_SUPABASE_URL") ?? "")
+  );
+}
+export function resolutionEnabled() {
+  return process.env.RESOLUTION_ENABLED === "true";
+}
+export async function resolutionRpc(auth: string, op: string, input: Record<string, unknown>) {
+  const { data, error } = await getSupabaseAdmin().rpc("resolution_api", {
+    p_auth: auth,
+    p_op: op,
+    p_input: input,
+  });
+  if (error) throw error;
+  return data;
+}
+const report = z.string().regex(/^GRV-\d{5,}$/);
+const key = z.uuid();
+const note = z.string().trim().max(800).optional();
+const membership = z.uuid();
+const common = { report, key, revision: z.int().nonnegative(), note };
+const siteProof = z
+  .strictObject({
+    consent: z.literal(true),
+    photo: z
+      .string()
+      .max(2300000)
+      .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/)
+      .optional(),
+    landmark: z.string().trim().min(1).max(160).optional(),
+    latitude: z.number().min(-90).max(90).optional(),
+    longitude: z.number().min(-180).max(180).optional(),
+    source: z.enum(["photo", "device", "manual"]).optional(),
+    accuracy: z.number().nonnegative().optional(),
+  })
+  .refine(
+    (v) =>
+      !!(v.photo || v.landmark || v.source) &&
+      (v.latitude !== undefined) === !!v.source &&
+      (v.longitude !== undefined) === !!v.source &&
+      (v.source !== "photo" || !!v.photo),
+  );
+const enroll = {
+  observed: z.iso.datetime({ offset: true }).optional(),
+  origin: report.optional(),
+  siteProof: siteProof.optional(),
+};
+export const resolutionRequest = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.literal("site_view"), report }),
+  z.strictObject({
+    op: z.literal("export"),
+    from: z.iso.date(),
+    to: z.iso.date(),
+    note: z.string().trim().min(4).max(200),
+  }),
+  z.strictObject({
+    op: z.literal("provision"),
+    action: z.enum(["ISSUE", "ROTATE"]),
+    person: z.string().trim().min(3).max(80).optional(),
+    role: z.enum(["department", "worker", "officer"]).optional(),
+    department: z
+      .string()
+      .regex(/^D\d{3}$/)
+      .optional(),
+    member: membership.optional(),
+    days: z.int().min(1).max(365),
+    note: z.string().trim().min(4).max(200),
+  }),
+  z.strictObject({
+    op: z.literal("outcomes"),
+    from: z.iso.date(),
+    to: z.iso.date(),
+    source: z.enum(["LIVE", "SYNTHETIC_DEMO"]),
+    department: z
+      .string()
+      .regex(/^D\d{3}$/)
+      .optional(),
+    category: z
+      .string()
+      .regex(/^C\d{3}$/)
+      .optional(),
+  }),
+  z.strictObject({ op: z.literal("tasks"), report: report.optional() }),
+  z.strictObject({
+    op: z.literal("task"),
+    ...common,
+    action: z.enum(["ADD", "START", "BLOCK", "SUBMIT", "RETURN", "APPROVE", "REASSIGN"]),
+    task: z.uuid().optional(),
+    worker: membership.optional(),
+    title: z.string().trim().min(2).max(150).optional(),
+    minutes: z.int().min(1).max(1440).optional(),
+  }),
+  z.strictObject({
+    op: z.literal("login"),
+    member: membership,
+    credential: z.string().max(128).optional(),
+  }),
+  z.strictObject({ op: z.literal("logout") }),
+  z.strictObject({ op: z.literal("switch"), member: membership }),
+  z.strictObject({
+    op: z.literal("admin"),
+    action: z.enum(["ENABLE", "REVOKE"]),
+    member: membership,
+  }),
+  z.strictObject({
+    op: z.literal("policy"),
+    action: z.enum(["PROPOSE", "PUBLISH"]),
+    hours: z.int().min(24).max(720),
+  }),
+  z.strictObject({
+    op: z.literal("list"),
+    offset: z.int().nonnegative().max(100000),
+    limit: z.union([z.literal(10), z.literal(25), z.literal(50), z.literal(100)]),
+    filter: z.string().max(30),
+    search: z.string().max(60),
+  }),
+  z.strictObject({
+    op: z.literal("demo_intake"),
+    description: z.string().trim().min(5).max(2000),
+    category: z.string().regex(/^C\d{3}$/),
+    protect: z.boolean().optional(),
+    key,
+    ...enroll,
+  }),
+  z.strictObject({
+    op: z.literal("enroll"),
+    report,
+    category: z
+      .string()
+      .regex(/^C(00[1-9]|0[12]\d|030)$/)
+      .optional(),
+    ...enroll,
+  }),
+  z.strictObject({ op: z.literal("track"), report }),
+  z.strictObject({
+    op: z.literal("respond"),
+    ...common,
+    action: z.enum(["READ", "CONFIRM", "DISPUTE", "APPEAL", "CLARIFY"]),
+  }),
+  z.strictObject({ op: z.literal("image"), report, image: z.uuid() }),
+  z.strictObject({
+    op: z.literal("command"),
+    ...common,
+    action: z.enum([
+      "CHECK",
+      "ASK",
+      "ASSIGN",
+      "VERIFY",
+      "REWORK",
+      "REINSPECT",
+      "ADMIN_CLOSE",
+      "ACCEPT",
+      "RETURN",
+      "ALLOCATE",
+      "QUALITY_OK",
+      "SEND_BACK",
+      "START",
+      "BLOCK",
+      "SUBMIT",
+      "ESCALATE",
+      "PHOTO",
+    ]),
+    hours: z.union([z.literal(48), z.literal(168)]).optional(),
+    outcome: z.enum(["CLEAN", "DIRTY", "UNKNOWN", "MISSED"]).optional(),
+    department: z
+      .string()
+      .regex(/^D\d{3}$/)
+      .optional(),
+    worker: membership.optional(),
+    site: z.string().trim().min(2).max(100).optional(),
+    relation: z.enum(["NEW", "SHARE", "RECUR", "REINSPECT"]).optional(),
+    kind: z.enum(["before", "after"]).optional(),
+    image: z
+      .string()
+      .regex(/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/)
+      .optional(),
+  }),
+]);

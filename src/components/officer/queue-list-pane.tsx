@@ -9,9 +9,7 @@ import type { OfficerQueueItem } from "@/lib/types/ui";
 import { cn } from "@/lib/utils";
 
 interface QueueListPaneProps {
-  hasMore: boolean;
-  loadingMore: boolean;
-  onLoadMore: () => void;
+  pager: React.ReactNode;
   searchInputRef: RefObject<HTMLInputElement | null>;
   searchQuery: string;
   onSearchChange: (q: string) => void;
@@ -22,9 +20,7 @@ interface QueueListPaneProps {
 }
 
 export function QueueListPane({
-  hasMore,
-  loadingMore,
-  onLoadMore,
+  pager,
   searchInputRef,
   searchQuery,
   onSearchChange,
@@ -122,16 +118,7 @@ export function QueueListPane({
           })
         )}
       </div>
-      {hasMore && (
-        <button
-          type="button"
-          className="min-h-11 rounded-lg border text-sm civic-focus"
-          onClick={onLoadMore}
-          disabled={loadingMore}
-        >
-          {loadingMore ? "Loading…" : "Load more cases"}
-        </button>
-      )}
+      {pager}
     </aside>
   );
 }

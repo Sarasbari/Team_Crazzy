@@ -1,0 +1,76 @@
+---
+type: guide
+status: live
+description: How to run the isolated five-role pilot, verify individual outcomes and prepare a controlled rollout.
+---
+
+# Run a grievance from intake to closure
+
+## Main application on Supabase
+
+Run `npm run dev` from the repository root when port 3000 is stopped. Keep all five roles on [localhost:3000](http://localhost:3000/). Use separate browser profiles or sign out before changing staff accounts. Training credentials from port 3477 do not work here.
+
+1. **Citizen** — Choose **Type report**, select **C003 · Pipeline leakage** or leave the automatic suggestion on, describe the leak and check the location. Attach a photo and consent to sharing. Review the draft and press **Confirm & Finalize**. Wait for the delivery message. Keep the GRV number and private code. A saved draft alone is insufficient. Select the locality for C007.
+2. **Officer** — Open [Officer or Staff](http://localhost:3000/resolution). Run `./scripts/resolution-staff.ps1 Mira` in Windows PowerShell 5.1 or PowerShell 7 under the Windows account used for setup. Paste the clipboard key into **Private access key** before copying the displayed membership ID. Clear clipboard history. Search **All** by GRV number and refresh. Check citizen evidence. Assign C003 to D002 if it needs review. Existing automatic assignments appear under their assigned stage.
+3. **Department** — Run `./scripts/resolution-staff.ps1 "Lead D002"`, sign in and accept the case. Check the location and allocate the job to Crew D002. Use the department code shown on the report for other categories.
+4. **Worker** — Run `./scripts/resolution-staff.ps1 "Crew D002"`. Start the task, inspect the pin and photo, perform the repair and submit evidence. Return to the lead for quality approval, then Mira for verification. The citizen opens **View progress**, acknowledges the response and confirms or disputes it. Returning citizens can look up the GRV number, enter their private code and open progress.
+5. **Administrator** — Run `./scripts/resolution-staff.ps1 Dev`, sign in and open **Outcomes**. Review verified work, outstanding reports, disputes and overdue follow-ups. Staff accounts expire after 30 days. The local account store `.env.resolution.local` is encrypted for the Windows user. Keep it private and out of source control. Use `./scripts/resolution-staff.ps1 -Verify` to check four representative staff logins and session cleanup.
+
+The main application writes to the configured Supabase database. Use only authorized reports. The 30-category regression runs against a transaction-scoped schema on the same PostgreSQL server. Set `NIVARAN_QA_BUILD=main`, build with Webpack and run `python scripts/check_resolution_supabase.py` for the browser journey plus database matrix. Set `NIVARAN_HTTP_MATRIX=1` for the 30-category Next HTTP run. Both use a temporary loopback RPC adapter on a disposable server and roll back their test data.
+
+## Isolated training
+
+**Use one server for the whole demonstration.** Start `npm run demo:resolution` and open [Citizen](http://127.0.0.1:3477/) for submission. Follow **Open staff desk** from the receipt to reach Mira on that server. Use Refresh in the inbox after each handoff. The desk also reloads on focus and at 30-second intervals when idle. The original portal on port 3000 uses its configured database. Its real receipts never appear in the disposable training database, even if the two issue similar GRV numbers.
+
+For a leaking pipe select **C003 · Pipeline leakage**. Take or choose a synthetic JPEG, PNG or WebP image up to 12 MB. Check the photo GPS suggestion or request current location only when standing at the incident site. Remove an incorrect pin and enter directions if necessary. Check the consent box and save. Mira → Approve & assign → D002 → Lead D002 → Accept case → Allocate task → Crew D002. Use **View citizen evidence** to inspect the site and optionally open the coordinates in Google Maps. The supplied context helps locate the problem and still needs field verification. Return to the lead for quality review, Mira for verification, then the original receipt for confirmation or dispute.
+
+Apply [citizen site evidence](../supabase/migrations/202612180005_citizen_site.sql) and [category confirmation](../supabase/migrations/202612180006_resolution_finalize.sql) after the evidence controls. New reports enroll on confirmation. The dedicated intake photo record is separate from work completion photos. It requires its own approved retention period before production use. No public receipt, admin report or training account can retrieve a live site attachment. Protected cases omit site attachments.
+
+From the repository root, run `npm run build` once and `npm run demo:resolution` each time you want a fresh database. Use [the training desk](http://127.0.0.1:3477/resolution). The launcher binds to loopback, generates temporary identities and routes requests to disposable PGlite. It reads the existing category and department directories. Stopping it discards reports and evidence. The launcher also understands an isolated Webpack build made with NIVARAN_QA_BUILD=true.
+
+Use separate browser profiles for simultaneous sessions. Tabs in a single profile share a staff cookie. For one browser, sign out between staff roles. Save the GRV number **and** private credential before leaving the citizen view. Never include credentials in a recording.
+
+| Role | How to run C007 | Check before handing off |
+| --- | --- | --- |
+| Citizen | Citizen → enter a fictional problem such as “Um, garbage behind the hall near Vazirabad.” → Review dictation → Save report → View progress. | The training form uses a selected category and synthetic locality. Real voice capture stays on the original Citizen screen. |
+| Grievance officer | Staff → Mira → Sign in → Needs review → select report → assign to D003 → Confirm. After quality review, Refresh → Verification → Verify resolution and write a safe public summary. | Ask for details when necessary. Request rework if the proof is inadequate. An officer cannot verify their own field or supervisory work. |
+| Department officer | Staff → Lead D003 → Accept case → Allocate task → Crew D003 → Rear plot → Separate job. Later use Quality review → Send for verification or Return to worker with a reason. | D001–D020 use the same layout with separate server scopes. A department may return a misrouted assignment. |
+| Field worker | Staff → Crew D003 → My tasks → Start work → optionally attach a private before or after photograph → Submit proof with a reference. | A blocker requires a reason. Work remains open until supervisor and officer review. Use imaginary data and images without identifiers. |
+| Administrator | Staff → Dev → Exceptions → select case → Escalate. Administration contains staff access, response policy and audit. Asha can approve a proposed policy change. | Administrators cannot verify work. Revocation ends existing sessions. The audit screen displays the latest 100 events. |
+
+Return to Citizen → View progress → Acknowledge update. Choose **Yes, it's fixed** to close, **Still unresolved** to dispute, or **Request review** after closure. In the officer inbox a dispute can lead to reinspection and rework. An explicit acknowledgment starts the response clock. The default is 72 hours. A human reviewer must record a reason for administrative closure. Protected, disputed and escalated cases are excluded. No timer counts silence as confirmation.
+
+## Four reports and three work orders
+
+Create separate receipts for A and B before verifying either. Allocate A to Rear plot and attach B using the same site, worker and **Same site and active crew**. Give C a different entrance. Finish the shared work once and verify A and B separately. Create D after verification and select **Returned after verified cleanup** at Rear plot. A late observation cannot establish recurrence. A dispute flags affected proof, including dependent orders, for review. Signed outcomes remain separate.
+
+For the timed inspection queue, sign in as Inspector → Stage → My inspections. The first independent officer available at verification receives the 48-hour and seven-day tasks. Record a reference and result when due. The database test moves deadlines in isolation. For a shorter, simulated presentation use `npm run demo:cleanup` and the [four-report rehearsal](cleanup_rehearsal.md) on port 3467. The two launchers never exchange reports.
+
+## Before a real pilot
+
+1. Back up staging. Apply earlier migrations in order, then [enrollment](../supabase/migrations/202612180002_resolution.sql), [operations](../supabase/migrations/202612180003_operations.sql) and [evidence controls](../supabase/migrations/202612180004_evidence.sql). The operations migration makes the original function private and adds the checked entry point. Never replay enrollment alone over operations. Check grants, receipt access and old-route rejection on a test report. Leave RESOLUTION_ENABLED off during preparation.
+2. Provision resolution_members using a trusted database administrator. Use a unique immutable staff identifier for person across memberships, never a shared display name. Set district to Nanded. Set department only for worker and department roles. Grant clearance only after approval. Store a SHA-256 hex digest of a randomly generated 32-byte secret as credential and provide the membership UUID and original secret privately. Assign separate people to each review step and a second officer for inspections. Do not deploy training settings.
+3. Enable RESOLUTION_ENABLED=true on an HTTPS staging instance. Confirm the ordinary Citizen draft and verify delivery in /resolution. Previously filed cases remain separate until the owner enrolls an eligible receipt. Membership sessions last eight hours. Protect the database service key.
+4. Schedule `select resolution_tick('Nanded')` under a trusted service account for timely reminders and escalation. Inbox and receipt reads also run this check. The 24-hour reminder is in-app only. Unaccepted work escalates after 24 hours and blocked work at the next check. Agree on contact handling, escalation ownership, redaction, evidence retention and assisted access before accepting real data.
+5. To pause, stop new enrollment and preserve open work, proof and audit records. Disabling the feature hides the desk and stops API writes. The guard still blocks legacy edits to enrolled records. Restore the compatible application to finish them or reconcile them in an approved migration. Never drop the guard to clear a backlog.
+
+## Verification and boundaries
+
+Run `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:db` and `python -I map/_tools/links.py .`. With Python Playwright and Chromium installed, run `python scripts/check_resolution_browser.py` and `python scripts/check_cleanup_browser.py` against the standalone build. Screenshots are local under test-results. Use synthetic inputs only.
+
+For Supabase PostgreSQL, set DATABASE_URL in the local environment file and install Python asyncpg, aiohttp, Playwright and Chromium. Build the standalone app, then run `python scripts/check_resolution_supabase.py`. If using the isolated build set NIVARAN_QA_BUILD=true for both commands. The test requires the postgres role, vector in public and pgcrypto in extensions. It uses a random schema inside a rollback-only transaction. A loopback adapter forwards the Next server's requests to the SQL function as service_role. It does not test deployed PostgREST, real credentials, multiple concurrent database connections or provider delivery. The training clock stays at transaction start. The script checks that the schema is absent after rollback.
+
+## Parallel work and outcomes
+
+1. On Lead D003's allocated case, choose **Add subtask**, enter a short non-identifying instruction, assign Relief D003 and confirm. Each task has an independent revision. The main work order can continue while the relief worker is busy.
+2. Sign in as Relief D003 → **Parallel tasks**. Start, block or submit a reference and optionally record minutes. The department can reassign unfinished work or return a submission for correction. A reassigned worker loses access. Approve every subtask before sending the main proof for verification.
+3. Sign in as Dev → **Outcomes**. Choose dates in IST, department and category. The cohort uses original submission time. Each selected job counts once. The report-level SLA uses first verification and the response rate uses elapsed acknowledgment windows. Pending checks stay in the due denominator. Staff minutes reflect the latest recorded entries, without inferring missing values. Live and isolated training use different source filters.
+4. In **Administration → Staff access** issue a time-limited standard account or rotate a key. Save the new UUID and key privately before the preview disappears. Rotation ends existing sessions. Privileged identities and multi-role grants require separate administrator provisioning. **Audit → Export masked audit** requires a reason and date range. The export omits actors, reports, notes, evidence and credentials.
+
+## Evidence and site policy
+
+Private photos expire from the viewer after one minute. The database retains them by default. A database administrator can configure resolution_evidence_policy only after obtaining the district's approved reference and retention period. The owner-only function `resolution_expire_evidence()` previews the number eligible. Applying deletion requires the explicit true argument and a separate authorized maintenance action. No deletion is scheduled. Holds, disputed orders, incomplete inspections, active successor reviews and open linked reports preserve proof. The erasure log retains proof and order IDs, checksums, authorization reference and time.
+
+For approved sites, load resolution_sites with district, department, lowercase locality and entrance separated by “ / ”, reference and approving administrator. Then enable require_registered_site for that district. Unknown locations will be rejected on new orders. No municipal locations are inferred from the synthetic fixture.
+
+Partner dispatch, external messaging, identity-provider integration and assisted recovery remain outside the tested path. Human privacy review is required. Provider spend, time saved, exact duplicates and confirmed incorrect links require validated source data. Complete the release matrix before rollout, including independent PostgreSQL connections, recovery, physical devices, accessibility, spoken-language accuracy and partner sign-off.

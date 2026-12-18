@@ -1,5 +1,17 @@
 import { NivaranApp } from "@/components/nivaran-app";
+import { connection } from "next/server";
+import { resolutionEnabled, training } from "@/lib/services/resolution";
+import { resolutionCatalog } from "@/lib/services/resolution-catalog";
 
-export default function HomePage() {
-  return <NivaranApp />;
+export default async function HomePage() {
+  await connection();
+  return (
+    <NivaranApp
+      resolution={resolutionEnabled()}
+      categories={
+        resolutionEnabled() && !training() ? (await resolutionCatalog()).categories : undefined
+      }
+      demoCatalog={training() ? await resolutionCatalog() : undefined}
+    />
+  );
 }

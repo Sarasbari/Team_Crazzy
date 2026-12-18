@@ -6,7 +6,7 @@ import type { UiLang } from "@/lib/i18n/ui-labels";
 interface UseVoiceRecorderOptions {
   lang: UiLang;
   errMicDenied: string;
-  onTranscript: (transcript: string) => void;
+  onTranscript: (transcript: string, draft?:string, clarify?:boolean, protect?:boolean) => void;
 }
 
 export function useVoiceRecorder({
@@ -85,6 +85,7 @@ export function useVoiceRecorder({
           const mime = recorder.mimeType || chunks[0]?.type || "audio/webm";
           const file = new Blob(chunks, { type: mime });
           const form = new FormData();
+          form.append("refine","1");
           form.append(
             "file",
             file,
@@ -99,7 +100,7 @@ export function useVoiceRecorder({
           });
           const data = await response.json();
           if (!response.ok || !data.transcript) throw new Error();
-          if (!signal.aborted) onTranscriptRef.current(data.transcript);
+          if (!signal.aborted) onTranscriptRef.current(data.transcript,data.draft,data.needs_confirmation,data.protected);
         } catch {
           if (!signal.aborted)
             setVoiceError(

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Lock, Settings, ShieldCheck } from "lucide-react";
 import { CitizenFlow } from "@/components/citizen/citizen-flow";
+import { CitizenDesk } from "@/components/resolution/citizen";
+import { localize, type Catalog } from "@/components/resolution/model";
 import dynamic from "next/dynamic";
 import { PaperSkeleton } from "@/components/paper/skeleton";
 import { SettingsModal } from "@/components/settings/settings-modal";
@@ -16,7 +18,7 @@ const OfficerConsole = dynamic(
   () => import("./officer/officer-console").then((m) => m.OfficerConsole),
   {
     loading: () => <PaperSkeleton />,
-  }
+  },
 );
 
 type AppMode = "citizen" | "officer";
@@ -27,7 +29,15 @@ const LANG_OPTIONS: ReadonlyArray<{ id: UiLang; label: string }> = [
   { id: "en", label: "EN" },
 ];
 
-export function NivaranApp() {
+export function NivaranApp({
+  resolution = false,
+  demoCatalog,
+  categories,
+}: {
+  resolution?: boolean;
+  demoCatalog?: Catalog;
+  categories?: Catalog["categories"];
+}) {
   const [mode, setMode] = useState<AppMode>("citizen");
   const [lang, setLang] = useState<UiLang>("en");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -93,7 +103,9 @@ export function NivaranApp() {
                 NivaranOS
               </div>
               <div className="truncate text-[11px] font-medium text-[var(--ink-secondary)]">
-                {t.districtDemo}
+                {resolution && !demoCatalog
+                  ? localize(lang)("Nanded · Supabase pilot", "नांदेड़ · पायलट", "नांदेड · पायलट")
+                  : t.districtDemo}
               </div>
             </div>
           </div>
@@ -113,12 +125,22 @@ export function NivaranApp() {
                     key={item}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => handleModeChange(item)}
+                    onClick={() => {
+                      if (
+                        resolution &&
+                        item === "officer" &&
+                        (!demoCatalog || !officerAuthenticated)
+                      ) {
+                        window.open("/resolution?lang=" + lang, "_blank", "noopener");
+                        return;
+                      }
+                      handleModeChange(item);
+                    }}
                     className={cn(
                       "relative min-h-11 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors civic-focus",
                       active
                         ? "text-[var(--bg-canvas)]"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
                     )}
                   >
                     {active && (
@@ -132,6 +154,16 @@ export function NivaranApp() {
                   </button>
                 );
               })}
+              {resolution && (
+                <a
+                  className="rv-entry"
+                  href={"/resolution?lang=" + lang}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {{ en: "Staff", hi: "कर्मचारी", mr: "कर्मचारी" }[lang]} ↗
+                </a>
+              )}
             </div>
           </div>
 
@@ -154,7 +186,7 @@ export function NivaranApp() {
                       "relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors min-[380px]:text-xs civic-focus",
                       active
                         ? "text-[var(--bg-canvas)]"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
                     )}
                   >
                     {active && (
@@ -198,6 +230,42 @@ export function NivaranApp() {
 
       {/* Main Content */}
       <main className="mx-auto w-full max-w-7xl px-3 pt-5 sm:px-5 sm:pt-7">
+        {resolution && !demoCatalog && mode === "citizen" && (
+          <aside className="rv-handoff">
+            <strong>
+              {localize(lang)(
+                "Main portal · Nanded",
+                "मुख्य पोर्टल · नांदेड़",
+                "मुख्य पोर्टल · नांदेड",
+              )}
+            </strong>
+            <p>
+              {localize(lang)(
+                "Confirm your report to send it to the district officer. Save the private code to review the repair.",
+                "पुष्टि करने पर रिपोर्ट जिला अधिकारी को जाएगी। निजी कोड रखें।",
+                "पुष्टीनंतर अहवाल जिल्हा अधिकाऱ्यांकडे जाईल. खाजगी कोड जतन करा.",
+              )}
+            </p>
+            <button type="button" onClick={() => handleModeChange("officer")}>
+              {localize(lang)("Legacy reports", "पुरानी शिकायतें", "जुन्या तक्रारी")}
+            </button>
+          </aside>
+        )}
+        {!resolution &&
+          !demoCatalog &&
+          mode === "citizen" &&
+          process.env.NODE_ENV === "development" && (
+            <aside className="rv-handoff">
+              <strong>Main portal · {resolution ? "Managed resolution" : "Officer queue"}</strong>
+              <p>
+                Reports here stay in this database. To practise with Mira, start{" "}
+                <code>npm run demo:resolution</code> and use the training portal for both roles.
+              </p>
+              <a href="http://127.0.0.1:3477/" target="_blank" rel="noopener noreferrer">
+                Open training with Mira ↗
+              </a>
+            </aside>
+          )}
         <AnimatePresence mode="wait">
           {mode === "citizen" ? (
             <motion.div
@@ -207,11 +275,26 @@ export function NivaranApp() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.18 }}
             >
-              <CitizenFlow
-                key={`citizen-${citizenRunKey}`}
-                lang={lang}
-                initialPreset={activePreset}
-              />
+              {demoCatalog ? (
+                <div className="rv-shell rv-intake">
+                  <div className="rv-mast">
+                    <div>
+                      <p className="rv-eyebrow">Nanded · Isolated training</p>
+                      <h1>{t.modeCitizen}</h1>
+                    </div>
+                    <div className="rv-scene" />
+                  </div>
+                  <CitizenDesk catalog={demoCatalog} t={localize(lang)} demo />
+                </div>
+              ) : (
+                <CitizenFlow
+                  resolution={resolution}
+                  categories={categories}
+                  key={`citizen-${citizenRunKey}`}
+                  lang={lang}
+                  initialPreset={activePreset}
+                />
+              )}
             </motion.div>
           ) : (
             <motion.div

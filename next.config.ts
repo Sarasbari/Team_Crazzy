@@ -7,7 +7,7 @@ const securityHeaders = [
   { key: "X-DNS-Prefetch-Control", value: "off" },
   {
     key: "Permissions-Policy",
-    value: "camera=(), microphone=(self), geolocation=(), payment=()",
+    value: "camera=(self), microphone=(self), geolocation=(self), payment=()",
   },
   {
     key: "Strict-Transport-Security",
@@ -16,6 +16,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  ...(process.env.NIVARAN_QA_BUILD === "main" ? { distDir: ".next/main-qa" } : {}),
+  ...(process.env.NIVARAN_QA_BUILD === "true" ? { distDir: ".next/site" } : {}),
   output: "standalone",
   images: {
     unoptimized: true,

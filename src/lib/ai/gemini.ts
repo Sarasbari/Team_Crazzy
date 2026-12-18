@@ -1,4 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, type ThinkingConfig } from "@google/genai";
+import { metered } from "@/lib/observability/provider-usage";
 import {
   AI_MODELS,
   DETECTED_LANGUAGES,
@@ -166,7 +167,7 @@ export async function runGeminiCall1(
   for (let i = 0; i < models.length; i++) {
     const model = models[i]!;
     try {
-      const response = await withTimeout(
+      const response = await metered("classify", i + 1, () => withTimeout(
         (abortSignal) =>
           ai.models.generateContent({
             model,
@@ -182,7 +183,7 @@ export async function runGeminiCall1(
           }),
         12_000,
         `Gemini Call 1 (${model})`
-      );
+      ));
 
       const parsedJson = parseJsonSafe(response.text);
       const validated = geminiCall1OutputSchema.safeParse(parsedJson);
@@ -211,7 +212,7 @@ export async function runGeminiCall1(
 
 export async function embedText768(text: string): Promise<number[]> {
   const ai = getGenAiClient();
-  const response = await withTimeout(
+  const response = await metered("embed", 1, () => withTimeout(
     (abortSignal) =>
       ai.models.embedContent({
         model: AI_MODELS.EMBEDDING,
@@ -223,7 +224,7 @@ export async function embedText768(text: string): Promise<number[]> {
       }),
     15_000,
     "Gemini Embedding"
-  );
+  ));
 
   const values = response.embeddings?.[0]?.values;
   if (!values || values.length !== AI_MODELS.EMBEDDING_DIMS) {
@@ -364,7 +365,7 @@ export async function runGeminiCall2(
   const models = getGenerativeModels();
   for (const model of models.slice(0, 1)) {
     try {
-      const response = await withTimeout(
+      const response = await metered("narrate", 1, () => withTimeout(
         (abortSignal) =>
           ai.models.generateContent({
             model,
@@ -380,7 +381,7 @@ export async function runGeminiCall2(
           }),
         CALL_2_TIMEOUT_MS,
         `Gemini Call 2 (${model})`
-      );
+      ));
 
       const parsedJson = parseJsonSafe(response.text);
       const validated = geminiCall2OutputSchema.safeParse(parsedJson);
