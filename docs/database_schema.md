@@ -6,7 +6,13 @@ description: Seed CSV ground truth, PostgreSQL + pgvector DDL, and required inde
 
 # Database Schema — Supabase PostgreSQL + pgvector
 
+The [managed resolution extension](../supabase/migrations/202612180002_resolution.sql) adds opt-in case, membership, session, policy, work order, inspection, proof, audit, message and replay records. Existing categories and department IDs remain authoritative. The enrollment trigger blocks legacy writes only for participating reports. See the [rollout and rollback instructions](resolution_runbook.md).
+
 Preserve exact CSV column names and IDs. Zero `latitude`/`longitude` columns.
+
+[Operations](../supabase/migrations/202612180003_operations.sql) adds parallel task history, expiry and account authorization, scoped outcomes and a service-only dispatcher. [Evidence controls](../supabase/migrations/202612180004_evidence.sql) adds optional registered sites, holds, retention and erasure receipts. These migrations do not rewrite the department or category masters.
+
+The [cleanup migration](../supabase/migrations/202612180001_cleanup.sql) adds scoped runs, sites, assessments, jobs, report memberships, checks, immutable-by-API events, dispatches and test receipts. The service-only `cleanup_api` serializes commands per run. No existing category, grievance or assignment schema is modified. See [demo boundaries](cleanup_rehearsal.md).
 
 ## 1. Seed Ground Truth
 - `grievance_category_master.csv`: 30 rows (`C001`–`C030`), 5 sensitive (`C010`, `C017`, `C018`, `C026`, `C030`).

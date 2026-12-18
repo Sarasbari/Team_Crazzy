@@ -8,6 +8,10 @@ description: Benchmark fixtures, mandatory failure/security scenarios, and UI pr
 
 Report only measured numbers with denominators. Never fabricate results.
 
+Use [the operations tests](../tests/integration/operations.test.ts) for parallel ownership, approval, mature response windows, unmatched locations, retention holds and administrative permissions. The local Supabase rehearsal (`scripts/check_resolution_supabase.py`) runs the five-role browser flow plus the 30-category SQL regression in a single temporary transaction. It verifies rollback. See the [runbook](resolution_runbook.md) for the isolation boundary.
+
+Run the [isolated C007 rehearsal](cleanup_rehearsal.md) for the verified and disputed paths. Decision tests use confirmed site IDs. Their results cannot be used as classification, speech or field accuracy.
+
 ## 1. Benchmark Fixtures (Separate from 800 Seed Rows)
 - **Classification:** 30+ multilingual complaints (min 1 per `C001`–`C030`) → Macro-F1.
 - **Duplicates:** 60 pairs (30 positive cross-language, 30 hard negatives) → Precision (prioritize `>=0.90`), Recall.

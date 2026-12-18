@@ -8,6 +8,12 @@ description: HTTP route contracts, auth requirements, and key request/response p
 
 All inputs validated with `zod`. Officer routes verify `x-officer-token` or an HttpOnly officer session server-side.
 
+### Isolated cleanup demo
+
+Under `/api/v1/officer/cleanup`, GET `reports/[id]` and `runs/[scope]` return the scoped rehearsal projection. POST `reports/[id]/decision`, `jobs/[id]/checks` and `jobs/[id]/corrections` require a UUID `x-idempotency-key`, reason code and current run version. The [command schemas](../src/lib/services/cleanup-jobs.ts) define allowed actions. Disabled, stale enrollment and out-of-scope reads return 404. Authentication failure returns 401, revision conflict 409 and invalid transitions 422. See [rehearsal instructions](cleanup_rehearsal.md).
+
+### Core routes
+
 | Method | Endpoint | Auth | Purpose |
 |---|---|---|---|
 | `POST` | `/api/v1/intake/voice` | Public | Sarvam `saaras:v4` REST multipart STT + 50 keyterms |
@@ -63,3 +69,11 @@ Res (`200`): `{ grievance_id: "GRV-00801", department_id: "D002", workflow_stage
 ### `POST /api/v1/grievances/[id]/unmask`
 Req: `{ reason: string (min 5 chars) }`
 Res (`200`): `{ grievance_id: "GRV-00805", complaint_text: "...", audit_id: "uuid" }`
+
+### Managed resolution
+
+Training intake and managed enrollment accept optional consented `siteProof`. The browser reads photo GPS locally, resizes the image and sends a clean JPEG. The API validates and re-encodes it again. The authenticated `site_view` command checks the current role, district, assignment, stage and protected status on every read. The list only returns a presence flag. Coordinates are citizen-supplied and must never authorize automatic closure.
+
+Authenticated `tasks` returns scoped assignments. A `task` ADD uses the case revision. START, BLOCK, REASSIGN, SUBMIT, RETURN and APPROVE use the task ID and task revision. Each carries its own UUID request key. The primary proof cannot pass supervision while any related subtask lacks approval. Admin-only `outcomes` accepts inclusive IST submission dates, source, department and category. The `export` operation records the reason and returns dates, actions, stages, departments and event IDs. The `provision` operation issues or rotates a standard, expiring account secret. Never log the response.
+
+`POST /api/v1/resolution` accepts strict JSON commands defined in [resolution.ts](../src/lib/services/resolution.ts). The feature defaults off. Send the private receipt through `x-receipt-token` for enroll, track and respond. Named staff use login and an HttpOnly session for list, command, image, switch, policy, admin and logout. Training intake requires the isolated launcher. Case changes include a report ID, expected revision and UUID retry key. Refresh on 409 before retrying an edited command. Responses are private and uncached. See the [runbook](resolution_runbook.md).
