@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ReportPager } from "@/components/ui/report-pager";
 import { stats, groupReports, quarter, type HistoricalReport } from "@/lib/officer-history";
 import { tiles, type InsightSelection } from "./command-centre";
 
@@ -19,7 +20,9 @@ export function DistrictInsights({
   const [sort, setSort] = useState(false),
     [expanded, setExpanded] = useState(!!initial.compare);
   const [bucket, setBucket] = useState(0),
-    [limit, setLimit] = useState(8);
+    [limit, setLimit] = useState(25);
+  const [page,setPage]=useState(1);
+  const [preview,setPreview]=useState<number|null>(null);
   useEffect(() => {
     if (initial.compare) document.getElementById("compare-departments")?.scrollIntoView();
   }, [initial.compare]);
@@ -49,7 +52,8 @@ export function DistrictInsights({
           (bucket === 2 || (bucket === 3 ? r.days <= r.target : r.days > r.target)))
   );
   function change() {
-    setLimit(8);
+    setPage(1);
+    setPreview(null);
     setBucket(0);
   }
   function clear() {
@@ -61,7 +65,8 @@ export function DistrictInsights({
   }
   function choose(i: number) {
     setBucket(i);
-    setLimit(8);
+    setPage(1);
+    setPreview(null);
     document.getElementById("archive")?.scrollIntoView({ block: "start" });
   }
   const counts = [
@@ -273,8 +278,15 @@ export function DistrictInsights({
             </button>
           ))}
         </div>
-        {list.slice(0, limit).map((r) => (
-          <div className="pc-record" key={r.id}>
+        {preview!==null && list[preview] && <section className="rv-preview" aria-label="Report preview">
+          <strong aria-live="polite">{list[preview].id} · {list[preview].area} · {list[preview].department}</strong>
+          <p>{list[preview].submitted} · {list[preview].status} · {list[preview].days??"—"} / {list[preview].target} days</p>
+          <button disabled={!preview} onClick={()=>{setPage(Math.floor((preview-1)/limit)+1);setPreview(preview-1)}}>‹ Previous report</button>
+          <button disabled={preview===list.length-1} onClick={()=>{setPage(Math.floor((preview+1)/limit)+1);setPreview(preview+1)}}>Next report ›</button>
+          <button onClick={()=>{document.getElementById("row-"+list[preview]?.id)?.focus();setPreview(null)}}>Close</button>
+        </section>}
+        {list.slice((page-1)*limit, page*limit).map((r,i) => (
+          <button type="button" style={{width:"100%",textAlign:"left"}} className="pc-record" key={r.id} id={"row-"+r.id} onClick={()=>{setPreview((page-1)*limit+i);document.getElementById("archive")?.scrollIntoView({block:"start"})}}>
             <b>
               {r.id}
               <small>{r.submitted}</small>
@@ -285,14 +297,10 @@ export function DistrictInsights({
             <span>
               {r.days ?? "—"} / {r.target} days
             </span>
-          </div>
+          </button>
         ))}
         {!list.length && <p>No reports match these filters.</p>}
-        {list.length > limit && (
-          <button className="pc-more" onClick={() => setLimit(limit + 16)}>
-            Show more ↓
-          </button>
-        )}
+        <ReportPager total={list.length} page={page} size={limit} onPage={n=>{setPage(n);setPreview(null)}} onSize={n=>{setPage(Math.floor((page-1)*limit/n)+1);setLimit(n);setPreview(null)}}/>
       </section>
     </div>
   );
