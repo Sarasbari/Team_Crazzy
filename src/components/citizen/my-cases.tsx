@@ -6,6 +6,7 @@ import { googleLogin, newCitizenClient, type Account } from "./account-session";
 import { AccountControls } from "./account-controls";
 import { CaseHistory } from "./case-history";
 import { Residence } from "./residence";
+import { PublicationPreview } from "./publication-preview";
 import type { Copy } from "@/components/resolution/model";
 import styles from "./my-cases.module.css";
 
@@ -163,6 +164,8 @@ function CaseSession({ t, id, secret, account, track, draft, close }: Props & { 
         </form>}
       <CaseHistory key={revision} token={account.session!.token} t={t} onExpired={expire}
         track={track && (report => { close(); track(report); })} />
+      {process.env.NEXT_PUBLIC_M2_PREVIEW === "true" &&
+        <PublicationPreview token={account.session!.token} t={t} />}
       <AccountControls session={account.session!} t={t} linked={result => accept(account.session!.db, result)} />
     </>}
     <div role="status">{busy ? t("Please wait…", "कृपया प्रतीक्षा करें…", "कृपया थांबा…") : message}</div>

@@ -9,6 +9,7 @@ import { CitizenStep2QuickCheck } from "@/components/citizen/step2-quick-check";
 import { CitizenStep3Receipt } from "@/components/citizen/step3-receipt";
 import { CitizenTrackBar } from "@/components/citizen/track-bar";
 import { MyCases } from "@/components/citizen/my-cases";
+import { Discovery } from "./discovery";
 import { useCitizenSession } from "./account-session";
 import type { CitizenRecordState, CitizenStep } from "@/components/citizen/types";
 import { useVoiceRecorder } from "@/components/citizen/use-voice-recorder";
@@ -619,6 +620,9 @@ export function CitizenFlow({
           });
         } : undefined}
       />
+      {process.env.NEXT_PUBLIC_M2_PREVIEW==="true" &&
+        <Discovery key={account.session?.id ?? "guest"} token={account.session?.token} t={copy}
+          report={()=>{setWelcome(false);setLookup(false);setStep(1);}} />}
       <Welcome
         lang={lang}
         labels={stepperItems.map((item) => item.label)}
