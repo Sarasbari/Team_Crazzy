@@ -44,3 +44,13 @@ __pycache__/
 /docs/*_implementation_plan.md
 !/docs/36_hour_implementation_plan.md
 !/docs/nivaranos_ui_ux_implementation_plan.md
+
+# Local Windows demo launchers
+/Start Nivaran Demo.cmd
+/Start Paper City Staff.cmd
+
+# IDE and temporary files
+.vscode/
+.idea/
+*.tmp
+*.swp
