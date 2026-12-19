@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "auth:check": "node scripts/m1-auth.mjs",
+    "auth:apply": "node scripts/m1-auth.mjs --apply",
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",

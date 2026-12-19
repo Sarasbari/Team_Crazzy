@@ -1,0 +1,54 @@
+.entry { text-align: right; margin: 0.5rem 0; }
+.trigger, .panel button {
+  color: #154b43;
+  background: #fffaf0;
+  padding: 0.65rem 1rem;
+  min-height: 44px;
+  border: 1px solid #7d968a;
+  border-radius: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.panel {
+  margin: auto;
+  width: min(92vw, 28rem);
+  max-height: 88dvh;
+  overflow: auto;
+  text-align: left;
+  background: #fffaf0;
+  color: #173f38;
+  border: 1px solid #dbd2be;
+  border-radius: 20px;
+  padding: clamp(1rem, 4vw, 1.6rem);
+  box-shadow: 0 12px 40px #16373433;
+}
+.panel::backdrop { background: #122e2c99; }
+.panel header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel h2 { font-size: 1.4rem; font-weight: 700; }
+.panel p, .panel form, .panel ul { margin: 1rem 0; }
+.panel form { display: grid; gap: 0.8rem; }
+.panel input:not([type="checkbox"]), .panel select {
+  display: block;
+  width: 100%;
+  background: white;
+  font-size: 1rem;
+  color: #163734;
+  padding: 0.8rem;
+  margin-top: 0.35rem;
+  border-radius: 8px;
+  border: 1px solid #7d968a;
+}
+.panel form button:first-of-type { background: #185647; color: white; }
+.panel button:disabled { opacity: 0.65; cursor: wait; }
+.panel li { border-top: 1px solid #dbd2be; padding: 0.7rem 0; }
+.panel strong { display: inline-block; margin-right: 0.6rem; }
+.panel [role="status"] { color: #8d341b; margin-top: 0.8rem; }
+.panel { overflow-wrap: anywhere; }
+.panel h3 { margin-top: 1.25rem; font-size: 1.1rem; font-weight: bold; }
+.panel section { border-block: 1px solid #dbd2be; margin-block: 1rem; padding-bottom: 1rem; }
+.panel summary { cursor: pointer; padding: 0.8rem 0; }
+.panel input[type="checkbox"] { width: 1.2rem; height: 1.2rem; accent-color: #185647; }
+.panel form { grid-template-columns: minmax(0, 1fr); }
+.panel li a { display: inline-flex; align-items: center; min-height: 44px; margin-inline: .4rem; text-decoration: underline; }
+.panel summary { font-weight: 600; }
+.panel :is(button, a, input, select, summary):focus-visible { outline: 3px solid #087561; outline-offset: 2px; }

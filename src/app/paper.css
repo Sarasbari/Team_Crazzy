@@ -263,6 +263,21 @@ html:not(:lang(en)) .pc-app h1 em {
   color: var(--ink-secondary);
   margin-top: 5px;
 }
+.pc-account-choice {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px 16px;
+  margin-bottom: 12px;
+  background: #fffaf0;
+  color: #174c43;
+  border-radius: 12px;
+}
+.pc-account-choice input { margin-right: 8px; accent-color: #185647; }
+.pc-account-choice button { min-height: 44px; text-decoration: underline; }
 .pc-flow {
   display: grid;
   grid-template-columns: 41% 54%;
