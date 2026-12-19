@@ -46,6 +46,18 @@ Citations: `src/components/citizen/citizen-flow.tsx:22`, `src/components/citizen
 
 The [citizen cases route](../../../src/app/api/v1/citizen/cases/route.ts) verifies the [citizen identity](../../../src/lib/auth/citizen.ts). The [account route](../../../src/app/api/v1/citizen/account/route.ts) validates Nanded locality pairs and the [profile migration](../../../supabase/migrations/202612190002_citizen_profiles.sql) scopes residence decisions. See the [pilot guide](../../../docs/m1-pilot.md). The [account index](../../../supabase/migrations/202612190001_citizen_cases.sql) filters protected and pending cases at save and read time. Links grant status history only. [Case history](../../../src/components/citizen/case-history.tsx) uses the owner-scoped filtered view. [Account controls](../../../src/components/citizen/account-controls.tsx) handle provider linking and other-device sign-out. The existing encrypted Vault uses separate account and guest draft slots. See the [2.0 requirements](../../../docs/nivaranos_2_prd.md) for planned work.
 
+## Community participation
+
+[Discovery](../../../src/components/citizen/discovery.tsx) hosts the optional [M3 panel](../../../src/components/citizen/collective.tsx) on a released issue and in Inbox. The [collective endpoint](../../../src/app/api/v1/collective/route.ts) derives the signed-in actor and sanitises uploads. The [database migration](../../../supabase/migrations/202612190005_collective.sql) checks issue visibility, scoped assignments and decision versions. Follow the [local rehearsal](../../../docs/m3-collective.md) before enabling this pilot.
+
+## My Village
+
+[Village](../../../src/components/citizen/village.tsx) opens the saved home or a manually selected locality. The [village endpoint](../../../src/app/api/v1/village/route.ts) validates the [input contract](../../../src/lib/village.ts). The [database rules](../../../supabase/migrations/202612190006_village.sql) enforce role scope, independent moderation, timed publication and verified voting. Project reports start an editable intake. Saved updates appear in the private discovery inbox. See the [M4 rehearsal](../../../docs/m4-village.md).
+
+## M5
+
+[Ask Nivaran](../../../src/components/citizen/intelligence.tsx) and Inbox call the [intelligence endpoint](../../../src/app/api/v1/intelligence/route.ts). The [database](../../../supabase/migrations/202612190007_intelligence.sql) checks current source permissions, receipt ownership, project imports and alert eligibility. The [answer formatter](../../../src/lib/intelligence.ts) runs on local records. See the [M5 rehearsal](../../../docs/m5-intelligence.md).
+
 ## See
 
 - Orchestrator: [citizen-flow.tsx](../../../src/components/citizen/citizen-flow.tsx)
