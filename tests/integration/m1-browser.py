@@ -34,7 +34,8 @@ try:
         page.set_default_timeout(15000)
         page.on("pageerror", lambda error: print(str(error)[:120]))
         page.on("response", lambda r: print(r.status,r.url.split("?")[0]) if r.status>=400 else None)
-        page.goto(base, wait_until="domcontentloaded", timeout=45000)
+        # Wait for the initial client-side requests before interacting with the server-rendered button.
+        page.goto(base, wait_until="networkidle", timeout=45000)
         d = page.get_by_role("dialog")
         def click(text):
             page.get_by_text(text,exact=True).first.click()
@@ -70,6 +71,9 @@ try:
         d.locator("[name=decision] option[value=revoked]").wait_for(state="attached")
         logout()
         print("OTP reviewer approval passed")
+        if env.get("NEXT_PUBLIC_M4_VILLAGE") == "true":
+            from m4_steps import village_journey
+            village_journey(page,login,logout,click,ctx,base)
         login(True)
         d.get_by_text(re.compile("Verified resident")).wait_for()
         click("Continue signed in")
@@ -110,6 +114,16 @@ try:
         if env.get("NEXT_PUBLIC_M2_PREVIEW") == "true":
             login(True)
             receipt = re.search(r"GRV-\d+", d.locator("li").first.inner_text()).group()
+            if env.get("NEXT_PUBLIC_M5_INTELLIGENCE")=="true":
+                endpoint=base+"/api/v1/intelligence"
+                query=dict(op="ask",lang="en",taluka="Nanded",locality="CIDCO",question="my case "+receipt)
+                assert ctx.request.post(endpoint,data=query).status==401
+                def ask_as(identity):
+                    return ctx.request.post(endpoint,data=query,headers={"Authorization":"Bearer "+identity})
+                assert ask_as("22222222-2222-4222-8222-222222222222").status==404
+                case=ask_as("11111111-1111-4111-8111-111111111111")
+                assert case.ok and case.json()["refs"][0]["type"]=="receipt" and receipt not in case.text()
+                print("M5 private status, guest denial and account isolation passed")
             click("Community sharing")
             d.get_by_label("Saved receipt ID").fill(receipt)
             click("Preview sharing")
@@ -135,6 +149,12 @@ try:
             url = base + "/api/v1/issues?id=" + key
             public = ctx.request.get(url)
             assert public.status == 200 and public.json()["id"] == key and receipt not in public.text()
+            if env.get("NEXT_PUBLIC_M5_INTELLIGENCE")=="true":
+                query.update(question="पानी कब आएगा?",lang="hi")
+                sources=ctx.request.post(endpoint,data=query).json()["refs"]
+                assert any(r["type"]=="issue" and r["id"]==key for r in sources)
+                assert any(r["type"]=="notice" and r["correction"]=="New work schedule" for r in sources)
+                print("M5 corrected notice with current public issue passed")
             assert "no-store" in public.headers["cache-control"]
             click("Continue signed in")
             community = page.get_by_role("region",name="Community issues")
@@ -172,6 +192,19 @@ try:
             community.get_by_text("Inbox updates",exact=True).first.wait_for()
             press("View timeline")
             community.get_by_text("Official timeline").wait_for()
+            collective = env.get("NEXT_PUBLIC_M3_COLLECTIVE") == "true"
+            if collective:
+                press("I am affected")
+                community.get_by_role("button",name="Retract · Affected").wait_for()
+                press("I observed this")
+                community.get_by_role("button",name="Retract · Observed").wait_for()
+                community.get_by_text("Add an update or report a concern").click()
+                community.get_by_label("Public text after approval").fill("Water near the bus stop")
+                press("Send for review")
+                community.get_by_text("Submitted. Check Inbox for review decisions.").wait_for()
+                public_read = {"op":"read","issue":key}
+                assert not ctx.request.post(base+"/api/v1/collective",data=public_read).json()["posts"]
+                assert community.evaluate("el=>el.scrollWidth<=el.clientWidth")
             press("Follow issue")
             community.get_by_role("button",name="Unfollow",exact=True).nth(1).wait_for()
             press("Following")
@@ -180,6 +213,10 @@ try:
             community.get_by_role("button",name=re.compile("^Inbox")).click()
             press("View timeline")
             community.locator("ol").get_by_text(re.compile("Resolved")).wait_for()
+            if collective:
+                press("Still unresolved")
+                community.get_by_text("Still unresolved",exact=True).first.wait_for()
+                expect(community.get_by_role("button",name="Still unresolved")).to_have_count(0)
             community.get_by_role("navigation").get_by_role("button",name=re.compile("^Inbox")).click()
             press("Mark read")
             community.get_by_text("Followed updates",exact=True).click()
@@ -198,6 +235,30 @@ try:
             press("View timeline")
             community.get_by_text("Official timeline").wait_for()
             assert not community.get_by_role("button",name="Follow issue").count()
+            if collective:
+                assert not community.get_by_role("button",name="I am affected").count()
+                login(False)
+                click("Continue signed in")
+                community.get_by_role("button",name=re.compile("^Inbox")).click()
+                press("Review worklist")
+                def review(kind,decision):
+                    form=community.locator("form").filter(has_text=kind).first
+                    form.locator('[name=decision]').select_option(decision)
+                    form.locator('[name=reason]').select_option("checked")
+                    form.locator('[name=screened]').check()
+                    with page.expect_response(lambda r: r.url.endswith("/collective") and r.request.post_data_json.get("op")=="review") as decision_response:
+                        form.get_by_role("button",name="Record review").click()
+                    assert decision_response.value.status == 200
+                review("Repair feedback","partial")
+                expect(community.locator("form").filter(has_text="Repair feedback")).to_have_count(0)
+                review("Water near the bus stop","approve")
+                expect(community.locator("form").filter(has_text="Water near the bus stop").locator("strong")).to_contain_text("Reviewed")
+                page.get_by_text("Sign out",exact=True).first.click()
+                press("Home")
+                card.wait_for()
+                press("View timeline")
+                community.get_by_text("Water near the bus stop",exact=True).wait_for()
+                print("M3 affected, observation, moderated comment, guest view and contested repair passed")
             login(True)
             click("Community sharing")
             d.get_by_label("Saved receipt ID").fill(receipt)
@@ -205,6 +266,8 @@ try:
             click("Withdraw sharing")
             d.get_by_text("Withdrawn",exact=True).wait_for()
             assert ctx.request.get(url).status == 404
+            if collective:
+                assert ctx.request.post(base+"/api/v1/collective",data=public_read).status == 404
             unavailable = ctx.request.post(base+"/api/v1/discovery",data={"op":"detail","id":key})
             assert unavailable.status == 404 and "no-store" in unavailable.headers["cache-control"]
             click("Continue signed in")

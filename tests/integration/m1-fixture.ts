@@ -11,12 +11,24 @@ async function start() {
   const reviewer = {id:"22222222-2222-4222-8222-222222222222",phone:"919000000000",phone_confirmed_at:"2026-01-01"};
   await db.query("insert into residence_reviewers values($1,'Nanded',now()+interval '1 day')",[reviewer.id]);
   const sharing = process.env.NEXT_PUBLIC_M2_PREVIEW === "true";
+  if(process.env.NEXT_PUBLIC_M5_INTELLIGENCE==="true")await db.query(
+    "insert into civic_project_register(taluka,locality,content,verified_by,valid_until) values('Nanded','CIDCO',$1,$2,now()+interval '7 days')",
+    [{title:"Water main renewal",body:"Pipe replacement",lang:"en",department:"Water",milestone:"Survey complete",source:"https://example.invalid/verified"},google.id]);
+  if(process.env.NEXT_PUBLIC_M4_VILLAGE==="true"){
+    for(const duty of ["publish","moderate"])await db.query(
+      "insert into village_grants values($1,'Nanded','CIDCO',$2,'Nanded pilot office',now()+interval '1 day')",[reviewer.id,duty]);
+  }
   if (sharing) {
     await insertDepartment(db,{department_id:"D002"});
     await insertCategory(db,{category_id:"C003",responsible_department_id:"D002"});
     await db.exec("insert into issue_policy values('C003','public')");
     await db.exec("insert into discovery_places values('CIDCO',19.12,77.30),('Taroda',19.16,77.29)");
     await db.query("insert into issue_reviewers values($1,'D002','Nanded',now()+interval '1 day')",[reviewer.id]);
+    if(process.env.NEXT_PUBLIC_M3_COLLECTIVE==="true"){
+      await db.exec("insert into discovery_threshold(minimum) values(3)");
+      for(const duty of ["officer","moderator"]) await db.query(
+        "insert into collective_staff values($1,'CIDCO','D002',$2,now()+interval '1 day')",[reviewer.id,duty]);
+    }
   }
   let challenge = "";
   let linking = false;
@@ -105,6 +117,9 @@ async function start() {
       if(path==="/rest/v1/rpc/citizen_account") return json(await scalar("select citizen_account($1,$2) v",[b.p_actor,b.p_input]));
       if(path==="/rest/v1/rpc/publication_review") return json(await scalar("select publication_review($1,$2) v",[b.p_actor,b.p_input]));
       if(path==="/rest/v1/rpc/discovery") return json(await scalar("select discovery($1,$2) v",[b.p_actor,b.p_input]));
+      if(path==="/rest/v1/rpc/collective") return json(await scalar("select collective($1,$2) v",[b.p_actor,b.p_input]));
+      if(path==="/rest/v1/rpc/village_board") return json(await scalar("select village_board($1,$2) v",[b.p_actor,b.p_input]));
+      if(path==="/rest/v1/rpc/civic_intelligence") return json(await scalar("select civic_intelligence($1,$2) v",[b.p_actor,b.p_input]));
       if(path==="/rest/v1/rpc/save_citizen_case") return json(await scalar("select save_citizen_case($1,$2,$3) v",[b.p_owner,b.p_case,b.p_digest]));
       if(path==="/rest/v1/rpc/list_citizen_cases") return json((await db.query("select * from list_citizen_cases($1,$2)",[b.p_owner,b.p_after])).rows);
       if(path==="/rest/v1/rpc/create_intake"){

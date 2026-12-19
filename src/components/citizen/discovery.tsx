@@ -6,6 +6,9 @@ import { NANDED_HQ_LOCALITIES } from "@/lib/constants/nanded";
 import type { Filters, Page, Issue, Subscription, Point } from "@/lib/discovery";
 import type { Copy } from "@/components/resolution/model";
 import { IssueMap } from "./issue-map";
+import { CollectiveInbox, Participation } from "./collective";
+import { VillageInbox } from "./village";
+import { IntelligenceInbox } from "./intelligence";
 import s from "./discovery.module.css";
 
 type Entry={event:string;at:string;seen:boolean;label:string;id?:string;receipt?:string;category?:Issue["category"];locality?:string;due?:string;department?:string};
@@ -178,8 +181,17 @@ export function Discovery({token,t,report}:{token?:string;t:Copy;report:()=>void
           {subscribe("category",item.category)}
           {subscribe("area",item.locality)}
         </article>}
+        {process.env.NEXT_PUBLIC_M3_COLLECTIVE==="true" && !detail?.error &&
+          <Participation key={selected} issue={selected} token={token} revision={revision} t={t} report={report}
+            resolved={item?.status==="Closed"||item?.status==="Resolved"}/>}
       </> : inbox ? <>
         {!token && <p>{hint}</p>}
+        {process.env.NEXT_PUBLIC_M4_VILLAGE==="true" && token &&
+          <VillageInbox token={token} t={t} revision={revision}/>}
+        {process.env.NEXT_PUBLIC_M4_VILLAGE==="true" && process.env.NEXT_PUBLIC_M5_INTELLIGENCE==="true" && token &&
+          <IntelligenceInbox token={token} t={t} revision={revision}/>}
+        {process.env.NEXT_PUBLIC_M3_COLLECTIVE==="true" && token &&
+          <CollectiveInbox t={t} token={token} revision={revision} open={open}/>}
         {token && <details>
           <summary>{t("Followed updates","फ़ॉलो किए अपडेट","फॉलो केलेले अपडेट")}</summary>
           {data && <>

@@ -10,6 +10,7 @@ import { CitizenStep3Receipt } from "@/components/citizen/step3-receipt";
 import { CitizenTrackBar } from "@/components/citizen/track-bar";
 import { MyCases } from "@/components/citizen/my-cases";
 import { Discovery } from "./discovery";
+import { Village } from "./village";
 import { useCitizenSession } from "./account-session";
 import type { CitizenRecordState, CitizenStep } from "@/components/citizen/types";
 import { useVoiceRecorder } from "@/components/citizen/use-voice-recorder";
@@ -620,6 +621,14 @@ export function CitizenFlow({
           });
         } : undefined}
       />
+      {process.env.NEXT_PUBLIC_M4_VILLAGE==="true" &&
+        <Village key={"village-"+(account.session?.id ?? "guest")} token={account.session?.token} t={copy}
+          report={(place,reference)=>{
+            setComplaintText(old=>old?old+"\n"+reference:reference);
+            setSelectedTaluka(place.taluka);
+            setSelectedLocality(place.locality);
+            setWelcome(false);setLookup(false);setStep(1);
+          }}/>}
       {process.env.NEXT_PUBLIC_M2_PREVIEW==="true" &&
         <Discovery key={account.session?.id ?? "guest"} token={account.session?.token} t={copy}
           report={()=>{setWelcome(false);setLookup(false);setStep(1);}} />}
