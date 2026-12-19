@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { digest } from "@/lib/auth/receipt";
-import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
 import {
@@ -38,13 +37,27 @@ export async function POST(request: NextRequest) {
     const session = request.cookies.get(cookie)?.value;
     if (op === "login") {
       const limit = enforceRateLimit(request, "resolution-login", {
-        limit: local ? 200 : 12,
+        limit: local && session ? 100 : 12,
         windowMs: 60000,
       });
       if (limit) return limit;
-      const secret =
-        body.credential ||
-        (local ? JSON.parse(process.env.RESOLUTION_CODES ?? "{}")[body.member] : null);
+      let secret = body.credential;
+      if (local) {
+        const access = process.env.RESOLUTION_DEMO_ACCESS;
+        if (!access || !/^[0-9]{8}$/.test(access)) return reply({}, 403);
+        if (body.credential !== access) {
+          if (body.credential || !session) return reply({}, 401);
+          // A current, active training membership authorizes a change of persona.
+          await resolutionRpc(digest(session), "list", {
+            filter: "all",
+            offset: 0,
+            limit: 10,
+            search: "",
+          });
+        }
+        const codes = JSON.parse(process.env.RESOLUTION_CODES ?? "{}");
+        secret = Object.hasOwn(codes, body.member) ? codes[body.member] : undefined;
+      }
       if (typeof secret !== "string" || secret.length < 32) return reply({}, 401);
       const token = randomBytes(32).toString("hex");
       const data = await resolutionRpc(digest(secret), op, {
@@ -68,7 +81,7 @@ export async function POST(request: NextRequest) {
       response.cookies.set(cookie, "", { path: "/api/v1/resolution", maxAge: 0 });
       return response;
     }
-    const citizen = ["demo_intake", "track", "enroll", "respond"].includes(op);
+    const citizen = ["demo_intake", "comparison", "track", "enroll", "respond"].includes(op);
     const secret = citizen ? request.headers.get("x-receipt-token") : session;
     if (!secret || !/^[a-f0-9]{64}$/.test(secret)) return reply({}, 401);
     if (op === "provision") {
@@ -114,12 +127,7 @@ export async function POST(request: NextRequest) {
       }
     } else if ("image" in params && op !== "image") return reply({}, 422);
     if (op === "enroll" && body.category) {
-      const { data, error } = await getSupabaseAdmin().rpc("resolution_finalize", {
-        p_auth: digest(secret),
-        p_input: params,
-      });
-      if (error) throw error;
-      return reply(data);
+      return reply(await resolutionRpc(digest(secret), "finalize", params));
     }
     const result = await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
     return reply(result);

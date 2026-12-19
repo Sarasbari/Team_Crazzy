@@ -14,7 +14,7 @@ export function resolutionEnabled() {
   return process.env.RESOLUTION_ENABLED === "true";
 }
 export async function resolutionRpc(auth: string, op: string, input: Record<string, unknown>) {
-  const { data, error } = await getSupabaseAdmin().rpc("resolution_api", {
+  const { data, error } = await getSupabaseAdmin().rpc("resolution_workspace", {
     p_auth: auth,
     p_op: op,
     p_input: input,
@@ -30,6 +30,7 @@ const common = { report, key, revision: z.int().nonnegative(), note };
 const siteProof = z
   .strictObject({
     consent: z.literal(true),
+    capturedAt: z.iso.datetime().optional(),
     photo: z
       .string()
       .max(2300000)
@@ -139,6 +140,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
       .optional(),
     ...enroll,
   }),
+  z.strictObject({ op: z.literal("comparison"), report }),
   z.strictObject({ op: z.literal("track"), report }),
   z.strictObject({
     op: z.literal("respond"),
@@ -177,6 +179,8 @@ export const resolutionRequest = z.discriminatedUnion("op", [
     worker: membership.optional(),
     site: z.string().trim().min(2).max(100).optional(),
     relation: z.enum(["NEW", "SHARE", "RECUR", "REINSPECT"]).optional(),
+    release: z.array(z.uuid()).max(2).optional(),
+    capturedAt: z.iso.datetime().optional(),
     kind: z.enum(["before", "after"]).optional(),
     image: z
       .string()

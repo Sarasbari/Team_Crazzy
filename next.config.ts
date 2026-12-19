@@ -16,6 +16,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  ...(process.env.NIVARAN_QA_BUILD === "staff" ? { distDir: ".next/staff" } : {}),
   ...(process.env.NIVARAN_QA_BUILD === "main" ? { distDir: ".next/main-qa" } : {}),
   ...(process.env.NIVARAN_QA_BUILD === "true" ? { distDir: ".next/site" } : {}),
   output: "standalone",

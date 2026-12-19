@@ -8,7 +8,13 @@ description: Five-role training, cleanup rehearsal and target journeys for the m
 
 **Main application** — Run `npm run dev`. Open [Citizen](http://localhost:3000/) and [Staff](http://localhost:3000/resolution). Follow the [runbook](resolution_runbook.md) for account access and the full handoff. The Officer shortcut opens the staff desk. **Legacy reports** opens the earlier queue.
 
-**Five-role training** — Run `npm run demo:resolution` after building for the disposable [training workspace](http://127.0.0.1:3477/resolution). It has its own database.
+## Present a complaint on Windows
+
+1. Double-click `Start Nivaran Demo.cmd` and keep the window open. The first run builds the app. Open the [training desk](http://127.0.0.1:3477/resolution) and enter the eight-digit presenter code from that window.
+2. Open [Citizen](http://127.0.0.1:3477/) in a new tab, watch the illustrated story and select **Type report**. Choose C003, describe a leaking pipe and enter a fictional address. Use a test pin or a photo without personal information. Check the pin, consent and save. Keep the receipt before leaving this tab.
+3. Keep your receipt tab open. Choose **Open staff desk** in the receipt to return as Mira and select **View citizen evidence**. Compare the address, coordinates and accuracy with the submission. Vazirabad is a simulated routing area. The map link uses the supplied pin. Protected cases omit site evidence.
+4. Route the case to D002. Use **Switch demo role** to open Lead D002, accept, assign Crew D002 and switch to the worker. Start work, attach two fictional photos and submit a service reference. The lead checks quality. Mira opens the photos individually and approves only safe ones before verification. Switching accounts preserves the case history and clears the previous desk.
+5. Return to the receipt, choose **View progress**, compare the photos and acknowledge the update. Confirm the repair or dispute it. After closure, **Request reopening** takes the case to officer review. Sign out and close the launcher when finished. This discards the isolated database. Live reports and staff accounts stay on the main server.
 
 **Proposed** — one application with two entry points, Citizen and Staff. Keep Officer as a familiar shortcut to staff sign-in during migration. Citizen tracking remains available without a staff account. Staff land directly in their assigned workspace. A person with multiple authorized roles can switch workspaces through the header. Switching clears the previous workspace’s data. A role switch never grants a permission.
 

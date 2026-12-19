@@ -679,7 +679,10 @@ test("DB12: schema constraints and the updated_at trigger hold", async () => {
     }
   );
 
-  await insertGrievance(db, { id: "GRV-09050" });
+  // Two PGlite transactions can share a millisecond. Seed an earlier baseline.
+  await db.query(`insert into grievances
+    (grievance_id, complaint_text, data_origin, created_at, updated_at)
+    values ('GRV-09050', 'Original complaint', 'LIVE', now() - interval '1 day', now() - interval '1 day')`);
   const created = await db.query<{ created_at: string; updated_at: string }>(
     `select created_at::text as created_at, updated_at::text as updated_at
        from grievances where grievance_id = $1`,

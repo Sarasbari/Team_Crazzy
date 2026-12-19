@@ -172,12 +172,14 @@ function Story({ lang }: { lang: UiLang }) {
 export function Welcome({
   lang,
   labels,
+  training = false,
   intro,
   district,
   start,
 }: {
   lang: UiLang;
   labels: string[];
+  training?: boolean;
   intro: string;
   district: string;
   start: (choice: "voice" | "edit" | "track") => void;
@@ -197,14 +199,22 @@ export function Welcome({
           </h1>
           <p>{intro}</p>
           <div className="pc-actions">
-            <button className="pc-primary" onClick={() => start("voice")}>
-              <span>
-                <Mic size={19} />
-              </span>
-              {t.voice}
-            </button>
-            <button onClick={() => start("edit")}>
-              <Pencil size={17} />
+            {!training && (
+              <button className="pc-primary" onClick={() => start("voice")}>
+                <span>
+                  <Mic size={19} />
+                </span>
+                {t.voice}
+              </button>
+            )}
+            <button className={training ? "pc-primary" : undefined} onClick={() => start("edit")}>
+              {training ? (
+                <span>
+                  <Pencil size={17} />
+                </span>
+              ) : (
+                <Pencil size={17} />
+              )}
               {t.type}
             </button>
             <button className="pc-link" onClick={() => start("track")}>
@@ -221,7 +231,27 @@ export function Welcome({
             <span>0{i + 1}</span>
             <div>
               <b>{label.replace(/^[0-9०-९]+\.\s*/, "")}</b>
-              <p>{t.steps[i]}</p>
+              <p>
+                {training
+                  ? {
+                      en: [
+                        "Describe the issue in your own words.",
+                        "Add a photo, pin or landmark.",
+                        "Keep your receipt to follow the repair.",
+                      ],
+                      hi: [
+                        "समस्या अपने शब्दों में लिखें।",
+                        "फ़ोटो, स्थान या पता जोड़ें।",
+                        "प्रगति देखने के लिए रसीद रखें।",
+                      ],
+                      mr: [
+                        "समस्या स्वतःच्या शब्दांत लिहा.",
+                        "फोटो, स्थान किंवा खूण जोडा.",
+                        "प्रगती पाहण्यासाठी पावती ठेवा.",
+                      ],
+                    }[lang][i]
+                  : t.steps[i]}
+              </p>
             </div>
           </li>
         ))}

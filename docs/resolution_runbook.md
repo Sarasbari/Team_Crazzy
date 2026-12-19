@@ -20,11 +20,11 @@ The main application writes to the configured Supabase database. Use only author
 
 ## Isolated training
 
-**Use one server for the whole demonstration.** Start `npm run demo:resolution` and open [Citizen](http://127.0.0.1:3477/) for submission. Follow **Open staff desk** from the receipt to reach Mira on that server. Use Refresh in the inbox after each handoff. The desk also reloads on focus and at 30-second intervals when idle. The original portal on port 3000 uses its configured database. Its real receipts never appear in the disposable training database, even if the two issue similar GRV numbers.
+**Use one server for the whole demonstration.** Start `npm run demo:resolution` and open [Citizen](http://127.0.0.1:3477/) for submission. Follow **Open staff desk** from the receipt to reach Mira on that server. Enter the eight-digit presenter code shown in the launcher window once. Use **Switch demo role** for subsequent handoffs. Use Refresh in the inbox after each handoff. The desk also reloads on focus and at 30-second intervals when idle. The original portal on port 3000 uses its configured database. Its real receipts never appear in the disposable training database, even if the two issue similar GRV numbers.
 
-For a leaking pipe select **C003 · Pipeline leakage**. Take or choose a synthetic JPEG, PNG or WebP image up to 12 MB. Check the photo GPS suggestion or request current location only when standing at the incident site. Remove an incorrect pin and enter directions if necessary. Check the consent box and save. Mira → Approve & assign → D002 → Lead D002 → Accept case → Allocate task → Crew D002. Use **View citizen evidence** to inspect the site and optionally open the coordinates in Google Maps. The supplied context helps locate the problem and still needs field verification. Return to the lead for quality review, Mira for verification, then the original receipt for confirmation or dispute.
+For a leaking pipe select **C003 · Pipeline leakage**. Take or choose a synthetic JPEG, PNG or WebP image up to 12 MB. Check the photo GPS suggestion or request current location only when standing at the incident site. Drag a pin or enter coordinates if necessary. Loading online tiles sends the displayed area to OpenStreetMap. Directions opens Google Maps with the chosen destination. Check the consent box and save. Mira → Approve & assign → D002 → Lead D002 → Accept case → Allocate task → Crew D002. Use **View citizen evidence** to inspect the site and optionally open the coordinates in Google Maps. The supplied context helps locate the problem and still needs field verification. Return to the lead for quality review, Mira for verification, then the original receipt for confirmation or dispute.
 
-Apply [citizen site evidence](../supabase/migrations/202612180005_citizen_site.sql) and [category confirmation](../supabase/migrations/202612180006_resolution_finalize.sql) after the evidence controls. New reports enroll on confirmation. The dedicated intake photo record is separate from work completion photos. It requires its own approved retention period before production use. No public receipt, admin report or training account can retrieve a live site attachment. Protected cases omit site attachments.
+Apply [citizen site evidence](../supabase/migrations/202612180005_citizen_site.sql) and [category confirmation](../supabase/migrations/202612180006_resolution_finalize.sql) after the evidence controls, followed by [workspace](../supabase/migrations/202612180007_workspace.sql). New reports enroll on confirmation. The dedicated intake photo record is separate from work completion photos. It requires its own approved retention period before production use. No public receipt, admin report or training account can retrieve a live site attachment. Protected cases omit site attachments.
 
 From the repository root, run `npm run build` once and `npm run demo:resolution` each time you want a fresh database. Use [the training desk](http://127.0.0.1:3477/resolution). The launcher binds to loopback, generates temporary identities and routes requests to disposable PGlite. It reads the existing category and department directories. Stopping it discards reports and evidence. The launcher also understands an isolated Webpack build made with NIVARAN_QA_BUILD=true.
 
@@ -33,9 +33,9 @@ Use separate browser profiles for simultaneous sessions. Tabs in a single profil
 | Role | How to run C007 | Check before handing off |
 | --- | --- | --- |
 | Citizen | Citizen → enter a fictional problem such as “Um, garbage behind the hall near Vazirabad.” → Review dictation → Save report → View progress. | The training form uses a selected category and synthetic locality. Real voice capture stays on the original Citizen screen. |
-| Grievance officer | Staff → Mira → Sign in → Needs review → select report → assign to D003 → Confirm. After quality review, Refresh → Verification → Verify resolution and write a safe public summary. | Ask for details when necessary. Request rework if the proof is inadequate. An officer cannot verify their own field or supervisory work. |
+| Grievance officer | Staff → Enter presenter code → Mira → Needs review → select report → assign to D003 → Confirm. After quality review, Refresh → Verification → Verify resolution and write a safe public summary. | Ask for details when necessary. Request rework if the proof is inadequate. An officer cannot verify their own field or supervisory work. |
 | Department officer | Staff → Lead D003 → Accept case → Allocate task → Crew D003 → Rear plot → Separate job. Later use Quality review → Send for verification or Return to worker with a reason. | D001–D020 use the same layout with separate server scopes. A department may return a misrouted assignment. |
-| Field worker | Staff → Crew D003 → My tasks → Start work → optionally attach a private before or after photograph → Submit proof with a reference. | A blocker requires a reason. Work remains open until supervisor and officer review. Use imaginary data and images without identifiers. |
+| Field worker | Staff → Crew D003 → My tasks → Start work → optionally attach before and after photographs for review → Submit proof with a reference. | A blocker requires a reason. Work remains open until supervisor and officer review. Use imaginary data and images without identifiers. |
 | Administrator | Staff → Dev → Exceptions → select case → Escalate. Administration contains staff access, response policy and audit. Asha can approve a proposed policy change. | Administrators cannot verify work. Revocation ends existing sessions. The audit screen displays the latest 100 events. |
 
 Return to Citizen → View progress → Acknowledge update. Choose **Yes, it's fixed** to close, **Still unresolved** to dispute, or **Request review** after closure. In the officer inbox a dispute can lead to reinspection and rework. An explicit acknowledgment starts the response clock. The default is 72 hours. A human reviewer must record a reason for administrative closure. Protected, disputed and escalated cases are excluded. No timer counts silence as confirmation.
@@ -48,7 +48,7 @@ For the timed inspection queue, sign in as Inspector → Stage → My inspection
 
 ## Before a real pilot
 
-1. Back up staging. Apply earlier migrations in order, then [enrollment](../supabase/migrations/202612180002_resolution.sql), [operations](../supabase/migrations/202612180003_operations.sql) and [evidence controls](../supabase/migrations/202612180004_evidence.sql). The operations migration makes the original function private and adds the checked entry point. Never replay enrollment alone over operations. Check grants, receipt access and old-route rejection on a test report. Leave RESOLUTION_ENABLED off during preparation.
+1. Back up staging. Apply earlier migrations in order, then [enrollment](../supabase/migrations/202612180002_resolution.sql), [operations](../supabase/migrations/202612180003_operations.sql) and [evidence controls](../supabase/migrations/202612180004_evidence.sql). Next apply migrations 005, 006 and 007 in order before deploying the new app. The operations migration makes the original function private and adds the checked entry point. Never replay enrollment alone over operations. Check grants, receipt access and old-route rejection on a test report. Leave RESOLUTION_ENABLED off during preparation.
 2. Provision resolution_members using a trusted database administrator. Use a unique immutable staff identifier for person across memberships, never a shared display name. Set district to Nanded. Set department only for worker and department roles. Grant clearance only after approval. Store a SHA-256 hex digest of a randomly generated 32-byte secret as credential and provide the membership UUID and original secret privately. Assign separate people to each review step and a second officer for inspections. Do not deploy training settings.
 3. Enable RESOLUTION_ENABLED=true on an HTTPS staging instance. Confirm the ordinary Citizen draft and verify delivery in /resolution. Previously filed cases remain separate until the owner enrolls an eligible receipt. Membership sessions last eight hours. Protect the database service key.
 4. Schedule `select resolution_tick('Nanded')` under a trusted service account for timely reminders and escalation. Inbox and receipt reads also run this check. The 24-hour reminder is in-app only. Unaccepted work escalates after 24 hours and blocked work at the next check. Agree on contact handling, escalation ownership, redaction, evidence retention and assisted access before accepting real data.
@@ -74,3 +74,28 @@ Private photos expire from the viewer after one minute. The database retains the
 For approved sites, load resolution_sites with district, department, lowercase locality and entrance separated by “ / ”, reference and approving administrator. Then enable require_registered_site for that district. Unknown locations will be rejected on new orders. No municipal locations are inferred from the synthetic fixture.
 
 Partner dispatch, external messaging, identity-provider integration and assisted recovery remain outside the tested path. Human privacy review is required. Provider spend, time saved, exact duplicates and confirmed incorrect links require validated source data. Complete the release matrix before rollout, including independent PostgreSQL connections, recovery, physical devices, accessibility, spoken-language accuracy and partner sign-off.
+
+## Five-role presentation
+
+The [role guide](resolution_role_guide.md) walks through a new report. The Windows launcher also prepares two nearby leaks, a crew assignment, a confirmed repair and a linked recurrence. Keep the citizen receipt open in a separate tab. The location label is a simulated routing area. Coordinates come from the citizen.
+
+The priority inbox ranks exceptions, escalations, overdue work, deadlines within 24 hours and the next due dates. It covers the five highest ranked cases across the authorized queue. The suggested worker has the fewest active jobs and unfinished subtasks among eligible staff. Confirm availability with the team. Repeat rate counts reports explicitly linked to earlier closures. The bottleneck column shows the most frequent open stage.
+
+## Offline use
+
+Open the citizen form or assigned task while connected. In **Offline draft** choose an 8–16 digit PIN and save. Each form has one encrypted slot. Worker slots are separated by membership, report, job and action. IndexedDB holds encrypted text and images with a random salt and IV. A new PIN cannot unlock an existing slot. Browser storage eviction or clearing local data can remove drafts.
+
+Reconnect and unlock the same form, review, consent where applicable and submit explicitly. Delete the local draft once it is no longer needed. The application does not cache authenticated pages, provide a cold offline start or send drafts automatically. Map tiles are optional and are never prefetched for offline use.
+
+## Isolated end-to-end checks
+
+From PowerShell with the project dependencies installed, Chrome, Python Playwright and Pillow available, run the following sequentially. The browser tests launch their own loopback server on port 3498 with fresh PGlite and disposable credentials. The main test selects a category manually and omits external AI and speech calls.
+
+```powershell
+$env:NIVARAN_QA_BUILD='true'
+npm run build
+python tests/resolution_browser.py --main
+python tests/resolution_browser.py
+```
+
+Both runs exercise an unavailable tile service, synthetic GPS and PNG files, offline save and unlock, staff handoffs, review, confirmation, appeal, rework and sign-out.

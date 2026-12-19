@@ -43,12 +43,12 @@ async def install():
                 roles={name:roles[name] for name in ("Mira","Inspector","Dev","Lead D002","Crew D002")}
             if not schema_only and (len(roles)!=len(members) or roles!={m["person"]:m["role"] for m in members}):
                 raise ValueError("Unexpected roster")
-            scripts=sorted(Path("supabase/migrations").glob("20261218000[2-6]_*.sql"))
-            if len(scripts)!=5:
+            scripts=sorted(Path("supabase/migrations").glob("20261218000[2-7]_*.sql"))
+            if len(scripts)!=6:
                 raise ValueError("Incomplete migration set")
             if not installed:
                 await db.execute("\n".join(p.read_text(encoding="utf-8-sig") for p in scripts))
-            elif not await db.fetchval("select to_regprocedure('resolution_finalize(text,jsonb)') is not null"):
+            elif not await db.fetchval("select to_regprocedure('resolution_finalize(text,jsonb)') is not null and to_regprocedure('resolution_workspace(text,text,jsonb)') is not null"):
                 raise RuntimeError("Partial installation")
             rows=[]
             for m in members:
@@ -62,7 +62,7 @@ async def install():
                 or has_function_privilege('authenticated',oid,'execute')))"""):
                 raise RuntimeError("Unexpected public function privilege")
             await db.execute("set local role service_role")
-            await db.fetchval("select resolution_api(repeat('0',64),'logout','{}')")
+            await db.fetchval("select resolution_workspace(repeat('0',64),'logout','{}')")
             await db.execute("notify pgrst,'reload schema'")
         print("Resolution schema ready. New expiring memberships:",len(rows))
     finally:

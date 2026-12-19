@@ -601,3 +601,258 @@
     padding: 12px;
   }
 }
+
+.rv-pin {
+  display: flex;
+  flex: 1 1 240px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 5px 14px;
+  min-width: 0;
+  border-inline-start: 3px solid #31725a;
+  padding: 8px 14px;
+  background: #fffef8;
+  border-radius: 4px 12px 12px 4px;
+  color: #244b40;
+}
+.rv-pin code {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rv-pin a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.rv-roles {
+  margin-bottom: 20px;
+}
+.rv-roles .rv-flex strong {
+  margin-inline-end: auto;
+}
+.rv-roles select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.rv-personas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.rv-shell .rv-personas button {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  gap: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  padding: 13px;
+}
+.rv-personas small {
+  display: block;
+  font-weight: 450;
+}
+.rv-shell .rv-personas button[aria-pressed="true"] {
+  background: #18574b;
+  color: white;
+  opacity: 1;
+  cursor: default;
+}
+@media (max-width: 520px) {
+  .rv-personas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rv-shell .rv-personas button {
+    flex-direction: column;
+    align-items: start;
+    gap: 5px;
+    font-size: 14px;
+  }
+  .rv-roles select {
+    width: 100%;
+  }
+}
+
+/* Paper City surfaces shared by citizen intake and the resolution desks. */
+.rv-brief,
+.rv-vault,
+.rv-guidance {
+  margin-block: 16px;
+  min-width: 0;
+}
+.rv-brief h2 {
+  margin-top: 0;
+}
+.rv-brief summary,
+.rv-geo summary,
+.rv-vault summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 650;
+  color: var(--pc-teal);
+}
+.rv-vault summary svg {
+  display: inline;
+  vertical-align: middle;
+}
+.rv-vault {
+  border-block: var(--pc-rule);
+}
+.rv-vault input {
+  max-width: 19rem;
+}
+.rv-vault .rv-flex,
+.rv-brief .rv-flex {
+  margin-block: 12px;
+}
+.rv-guidance,
+.rv-chip {
+  background: #eef4e9;
+  color: #224f41;
+  padding: 12px 16px;
+  border-radius: 10px;
+}
+.rv-guidance {
+  border-inline-start: 4px solid #31725a;
+}
+.rv-chip {
+  font-size: 0.9rem;
+  padding: 6px 10px;
+}
+.rv-focus,
+.rv-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+  gap: 10px;
+}
+.rv-shell .rv-focus button {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  text-align: start;
+  border-top: 3px solid #327567;
+  padding: 14px;
+  background: #faf9f0;
+  border-radius: 12px;
+}
+.rv-focus button code,
+.rv-focus button small {
+  font-size: 0.82rem;
+}
+.rv-shell .rv-focus button[data-urgent="true"] {
+  border-top-color: #ae4828;
+  background: #fff3e8;
+}
+.rv-shell .rv-focus button:hover {
+  background: #e2eee6;
+}
+.rv-scroll {
+  max-height: 320px;
+  overflow: auto;
+}
+.rv-scroll table {
+  width: 100%;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+.rv-scroll :is(td, th) {
+  padding: 10px;
+  text-align: start;
+  border-bottom: var(--pc-rule);
+}
+.rv-compare img {
+  width: 100%;
+  max-height: 310px;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.rv-compare figure {
+  margin: 12px 0;
+}
+.rv-map {
+  position: relative;
+  isolation: isolate;
+  height: 235px;
+  max-width: 768px;
+  overflow: hidden;
+  border-radius: 12px;
+  margin: 10px 0;
+  background-color: #e5eadb;
+  background-image:
+    linear-gradient(#45654f24 1px, transparent 1px),
+    linear-gradient(90deg, #45654f24 1px, transparent 1px);
+  background-size: 32px 32px;
+  user-select: none;
+}
+.rv-card .rv-map img {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  pointer-events: none;
+}
+.rv-map svg,
+.rv-map strong {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.rv-map svg {
+  transform: translate(-50%, -100%);
+  fill: #a13e20;
+  color: white;
+  filter: drop-shadow(0 2px 2px #4227);
+}
+.rv-map strong {
+  display: grid;
+  place-content: center;
+  background: #973d21;
+  border: 3px solid white;
+  color: white;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+}
+.rv-coords {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.rv-coords label {
+  flex: 1 1 125px;
+  min-width: 0;
+}
+.rv-geo {
+  min-width: 0;
+}
+.rv-card .rv-flex input[type="checkbox"] {
+  min-width: 22px;
+  width: 22px;
+  min-height: 22px;
+}
+@media (max-width: 650px) {
+  .rv-focus {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    padding-bottom: 8px;
+  }
+  .rv-shell .rv-focus button {
+    flex: 0 0 74%;
+    scroll-snap-align: start;
+  }
+  .rv-brief {
+    max-width: 100%;
+  }
+  .rv-shell .rv-detail [data-action] {
+    min-height: 48px;
+    flex-grow: 1;
+  }
+}
