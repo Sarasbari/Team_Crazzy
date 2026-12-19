@@ -46,7 +46,7 @@ export async function resolutionFixture() {
   await add("Relief D003", "worker", "D003");
   async function rpc(auth: string, op: string, data: Record<string, unknown>) {
     const result = await db.query<{ result: Record<string, unknown> }>(
-      "select resolution_api($1,$2,$3) result",
+      "select resolution_workspace($1,$2,$3) result",
       [auth, op, JSON.stringify(data)],
     );
     return result.rows[0]!.result;
