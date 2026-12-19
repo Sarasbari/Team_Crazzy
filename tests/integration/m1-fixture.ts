@@ -1,6 +1,6 @@
 // Loopback only. Browser test identities are synthetic. No cloud credentials or external services.
 import { createServer } from "node:http";
-import { createTestDb, applyAllMigrations } from "./pg-harness";
+import { createTestDb, applyAllMigrations, insertCategory, insertDepartment } from "./pg-harness";
 import { createHash } from "node:crypto";
 
 async function start() {
@@ -10,6 +10,14 @@ async function start() {
     identities:[{provider:"google",identity_data:{email_verified:true}}]};
   const reviewer = {id:"22222222-2222-4222-8222-222222222222",phone:"919000000000",phone_confirmed_at:"2026-01-01"};
   await db.query("insert into residence_reviewers values($1,'Nanded',now()+interval '1 day')",[reviewer.id]);
+  const sharing = process.env.NEXT_PUBLIC_M2_PREVIEW === "true";
+  if (sharing) {
+    await insertDepartment(db,{department_id:"D002"});
+    await insertCategory(db,{category_id:"C003",responsible_department_id:"D002"});
+    await db.exec("insert into issue_policy values('C003','public')");
+    await db.exec("insert into discovery_places values('CIDCO',19.12,77.30),('Taroda',19.16,77.29)");
+    await db.query("insert into issue_reviewers values($1,'D002','Nanded',now()+interval '1 day')",[reviewer.id]);
+  }
   let challenge = "";
   let linking = false;
   let phoneChange = false;
@@ -29,6 +37,10 @@ async function start() {
       let raw="";
       for await(const chunk of req) raw+=chunk;
       const b=JSON.parse(raw||"{}");
+      if(sharing && path==="/fixture/progress" && req.method==="POST"){
+        await db.query("update grievances set status='Resolved',resolution_date=current_date where grievance_id=$1",[b.receipt]);
+        return json({ok:true});
+      }
       const session=(user:typeof google|typeof reviewer)=>json({user,access_token:user.id,refresh_token:"fixture",expires_in:3600,token_type:"bearer"});
       if(path==="/auth/v1/user/identities/authorize"){
         if(req.headers.authorization!=="Bearer "+reviewer.id) return json({},401);
@@ -91,12 +103,17 @@ async function start() {
           filters.find(f=>f.startsWith("lt."))?.slice(3)??null,params.get("status"),params.get("due_at")])).rows);
       }
       if(path==="/rest/v1/rpc/citizen_account") return json(await scalar("select citizen_account($1,$2) v",[b.p_actor,b.p_input]));
+      if(path==="/rest/v1/rpc/publication_review") return json(await scalar("select publication_review($1,$2) v",[b.p_actor,b.p_input]));
+      if(path==="/rest/v1/rpc/discovery") return json(await scalar("select discovery($1,$2) v",[b.p_actor,b.p_input]));
       if(path==="/rest/v1/rpc/save_citizen_case") return json(await scalar("select save_citizen_case($1,$2,$3) v",[b.p_owner,b.p_case,b.p_digest]));
       if(path==="/rest/v1/rpc/list_citizen_cases") return json((await db.query("select * from list_citizen_cases($1,$2)",[b.p_owner,b.p_after])).rows);
       if(path==="/rest/v1/rpc/create_intake"){
         const created=await scalar("select create_intake($1,$2,$3) v",[b.p_key,b.p_hash,b.p_row]) as {grievance_id:string};
         // Supply deterministic analysis in place of Gemini.
         await db.query("update grievances set identity_hiding=sensitive,workflow_stage='REVIEW_PENDING' where grievance_id=$1",[created.grievance_id]);
+        if (sharing) await db.query(`update grievances set normalized_taluka='Nanded',normalized_locality='CIDCO',
+          category_id='C003',department_id='D002',workflow_stage='HUMAN_ASSIGNED'
+          where grievance_id=$1 and not sensitive`,[created.grievance_id]);
         return json(created);
       }
       return json({},404);
