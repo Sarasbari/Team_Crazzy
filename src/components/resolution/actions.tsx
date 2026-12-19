@@ -11,6 +11,7 @@ import {
   type Copy,
   type Catalog,
 } from "./model";
+import { Vault } from "./vault";
 import { Timeline } from "./citizen";
 import { SiteView } from "./site";
 import { TaskList } from "./operations";
@@ -82,6 +83,15 @@ export function CaseActions({
   const [relation, setRelation] = useState("NEW");
   const [image, setImage] = useState("");
   const [kind, setKind] = useState("before");
+  const [capture, setCapture] = useState("");
+  const [preview, setPreview] = useState<{
+    id: string;
+    kind: string;
+    capturedAt: string;
+    shareable: boolean;
+    checksum: string;
+  }>();
+  const [release, setRelease] = useState<Record<string, string>>({});
   const [view, setView] = useState("");
   useEffect(() => {
     if (!view) return;
@@ -126,7 +136,11 @@ export function CaseActions({
     setKey(crypto.randomUUID());
     setImage("");
   }
-  async function submit() {
+  const choices = desk.roster
+    ?.filter((w) => (!row.protected || w.clearance) && desk.loads?.[w.id] !== undefined)
+    .sort((a, b) => desk.loads![a.id]! - desk.loads![b.id]!);
+  const suggested = choices?.[0];
+  async function submit(quick = false) {
     if (busy) return;
     setBusy(true);
     setError("");
@@ -135,14 +149,17 @@ export function CaseActions({
         op: "command",
         report: row.report,
         revision: row.revision,
-        key,
-        action,
+        key: quick ? crypto.randomUUID() : key,
+        action: quick ? "START" : action,
+        ...(action === "VERIFY" && Object.keys(release).length
+          ? { release: Object.values(release) }
+          : {}),
         note,
         ...(action === "CHECK" ? { hours, outcome } : {}),
         ...(action === "ASSIGN" ? { department: dept } : {}),
         ...(action === "ALLOCATE" ? { worker } : {}),
         ...(needSite ? { site, relation } : {}),
-        ...(action === "PHOTO" ? { image, kind } : {}),
+        ...(action === "PHOTO" ? { image, kind, capturedAt: capture || undefined } : {}),
       });
       begin("");
       reload();
@@ -161,9 +178,44 @@ export function CaseActions({
       </div>
       <h2>{row.title}</h2>
       <p>
-        {[row.category, row.department, row.location].filter(Boolean).join(" · ")} · {row.days}{" "}
-        {t("days", "दिन", "दिवस")}
+        {[
+          row.category,
+          row.department,
+          row.location && t("Routing area", "क्षेत्र", "क्षेत्र") + " · " + row.location,
+        ]
+          .filter(Boolean)
+          .join(" · ")}{" "}
+        · {row.days} {t("days", "दिन", "दिवस")}
       </p>
+      {desk.role === "officer" && row.stage === "ROUTING" && (
+        <div className="rv-guidance">
+          {t("Suggested by category", "श्रेणी के अनुसार", "श्रेणीनुसार")} ·{" "}
+          {catalog.departments.find((d) => d.id === def)?.name ?? def}
+        </div>
+      )}
+      {!!row.nearby?.length && (
+        <div className="rv-guidance">
+          <strong>
+            {t(
+              "Possible duplicates · same category within 250 m",
+              "250 मीटर के भीतर समान शिकायत",
+              "२५० मीटरमधील समान तक्रार",
+            )}
+          </strong>
+          {row.nearby.map((x) => (
+            <p key={x.report}>
+              {x.report} · {x.meters} m · {word(t, x.stage)}
+            </p>
+          ))}
+          <small>
+            {t(
+              "Compare these reports before assignment. No automatic merge.",
+              "भेजने से पहले जाँचें।",
+              "वाटपाआधी तपासा.",
+            )}
+          </small>
+        </div>
+      )}
       {row.description && <blockquote>{row.description}</blockquote>}
       {row.hasSite && !row.protected && desk.role !== "admin" && (
         <SiteView report={row.report} t={t} />
@@ -252,10 +304,22 @@ export function CaseActions({
           key={p.id}
           onClick={async () => {
             try {
-              const result = await api<{ image: string }>({
+              const result = await api<{
+                image: string;
+                capturedAt: string;
+                shareable: boolean;
+                checksum: string;
+              }>({
                 op: "image",
                 report: row.report,
                 image: p.id,
+              });
+              setPreview({
+                id: p.id,
+                kind: p.kind,
+                capturedAt: result.capturedAt,
+                shareable: result.shareable,
+                checksum: result.checksum,
               });
               setView(result.image);
             } catch (e) {
@@ -268,6 +332,34 @@ export function CaseActions({
       ))}
       {view && (
         <div>
+          {preview && (
+            <p>
+              {date(preview.capturedAt)} IST · SHA-256 {preview.checksum.slice(0, 16)}…
+            </p>
+          )}
+          {preview?.shareable &&
+            desk.role === "officer" &&
+            row.stage === "VERIFY" &&
+            !row.protected && (
+              <label className="rv-flex">
+                <input
+                  type="checkbox"
+                  checked={release[preview.kind] === preview.id}
+                  onChange={(e) => {
+                    const next = { ...release };
+                    if (e.target.checked) next[preview.kind] = preview.id;
+                    else delete next[preview.kind];
+                    setRelease(next);
+                    dirty(!!Object.keys(next).length);
+                  }}
+                />
+                {t(
+                  "I checked for personal details. Share this photo with the citizen after verification.",
+                  "निजी जानकारी जाँची। सत्यापन के बाद नागरिक को फ़ोटो दिखाएँ।",
+                  "खाजगी माहिती तपासली. पडताळणीनंतर नागरिकाला फोटो दाखवा.",
+                )}
+              </label>
+            )}
           <button onClick={() => setView("")}>× {t("Close", "बंद", "बंद")}</button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={"data:image/jpeg;base64," + view} alt="Private task evidence" />
@@ -280,7 +372,8 @@ export function CaseActions({
               data-action={a}
               key={a}
               className={!i ? "rv-primary" : ""}
-              onClick={() => begin(a)}
+              disabled={busy}
+              onClick={() => (a === "START" ? void submit(true) : begin(a))}
             >
               {actionLabel(t, a)}
             </button>
@@ -298,6 +391,24 @@ export function CaseActions({
           <strong>
             {actionLabel(t, action)} · {row.report}
           </strong>
+          {action === "VERIFY" && (
+            <p>
+              {t("Photos approved for citizen", "स्वीकृत तस्वीरें", "मंजूर फोटो")} ·{" "}
+              {Object.keys(release).join(", ") || "0"}
+            </p>
+          )}
+          {action === "ALLOCATE" && suggested && (
+            <button
+              type="button"
+              onClick={() => {
+                setWorker(suggested.id);
+                setKey(crypto.randomUUID());
+              }}
+            >
+              {t("Use least loaded worker", "कम कार्यभार वाला कर्मचारी", "कमी काम असलेला कर्मचारी")}{" "}
+              · {suggested.person} ({desk.loads?.[suggested.id]})
+            </button>
+          )}
           {action === "CHECK" && (
             <label>
               {hours} h
@@ -336,13 +447,11 @@ export function CaseActions({
                 onChange={(e) => setWorker(e.target.value)}
               >
                 <option value="">{t("Select assignee", "कर्मचारी चुनें", "कर्मचारी निवडा")}</option>
-                {desk.roster
-                  .filter((w) => !row.protected || w.clearance)
-                  .map((w) => (
-                    <option value={w.id} key={w.id}>
-                      {w.person}
-                    </option>
-                  ))}
+                {choices.map((w) => (
+                  <option value={w.id} key={w.id}>
+                    {w.person}
+                  </option>
+                ))}
               </select>
             </label>
           )}
@@ -393,13 +502,13 @@ export function CaseActions({
               </label>
               <label>
                 {t(
-                  "Private photo without faces or addresses · max 1.7 MB",
-                  "निजी तस्वीर · 1.7 MB",
-                  "खाजगी फोटो · 1.7 MB",
+                  "Officers may share approved photos with the citizen. Avoid faces and addresses · max 1.7 MB",
+                  "स्वीकृत तस्वीर नागरिक देख सकते हैं। चेहरा या पता न दिखाएँ · 1.7 MB",
+                  "मंजूर फोटो नागरिक पाहू शकतात. चेहरे व पत्ते टाळा · 1.7 MB",
                 )}
                 <input
                   type="file"
-                  required
+                  required={!image}
                   accept="image/jpeg,image/png,image/webp"
                   onChange={(e) => {
                     setImage("");
@@ -412,6 +521,7 @@ export function CaseActions({
                     reader.onload = () => {
                       setError("");
                       setImage(String(reader.result));
+                      setCapture(new Date().toISOString());
                     };
                     reader.readAsDataURL(file);
                   }}
@@ -436,6 +546,28 @@ export function CaseActions({
                 onChange={(e) => setNote(e.target.value)}
               />
             </label>
+          )}
+          {desk.role === "worker" && (
+            <>
+              {action === "PHOTO" && image && (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img alt="Review evidence" src={image} style={{ maxHeight: 220 }} />
+                </>
+              )}
+              <Vault
+                t={t}
+                scope={["work", desk.member, row.report, row.job, action].join(":")}
+                data={{ image, kind, capture, note }}
+                restore={(d) => {
+                  setImage(d.image);
+                  setKind(d.kind);
+                  setCapture(d.capture);
+                  setNote(d.note);
+                  setKey(crypto.randomUUID());
+                }}
+              />
+            </>
           )}
           <div className="rv-flex">
             <button

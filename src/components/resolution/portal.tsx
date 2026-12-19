@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { ClipboardCheck, Building2, HardHat, ShieldCheck } from "lucide-react";
 import { ReportPager } from "@/components/ui/report-pager";
 import type { UiLang } from "@/lib/i18n/ui-labels";
 import {
@@ -15,6 +16,9 @@ import {
   type Copy,
 } from "./model";
 import { CitizenDesk } from "./citizen";
+import "../../app/staff.css";
+import { StaffScene } from "./staff-scene";
+import { Briefing } from "./briefing";
 import { CaseActions } from "./actions";
 import { Outcomes, TaskList } from "./operations";
 
@@ -178,8 +182,9 @@ export function ResolutionPortal({
   const dirty = useRef(false);
   const [admin, setAdmin] = useState(false);
   const [operations, setOperations] = useState(false);
-  const [candidate, setCandidate] = useState("");
+  const [unit, setUnit] = useState("");
   const last = useRef(false);
+  const background = useRef(false);
   const epoch = useRef(0);
   useEffect(() => {
     const query = new URLSearchParams(location.search);
@@ -195,12 +200,15 @@ export function ResolutionPortal({
     const sync = () => {
       if (
         document.visibilityState === "visible" &&
+        navigator.onLine &&
         !dirty.current &&
         !busy &&
         !operations &&
         !admin
-      )
+      ) {
+        background.current = true;
         setVersion((v) => v + 1);
+      }
     };
     window.addEventListener("focus", sync);
     const timer = setInterval(sync, 30000);
@@ -236,7 +244,8 @@ export function ResolutionPortal({
     const serial = ++epoch.current;
     const timeout = setTimeout(
       async () => {
-        setBusy(true);
+        if (!background.current) setBusy(true);
+        background.current = false;
         try {
           const data = await api<Desk>(
             { op: "list", filter: tab, offset: (page - 1) * size, limit: size, search },
@@ -276,6 +285,7 @@ export function ResolutionPortal({
   async function account(payload: Record<string, unknown>) {
     if (!safe()) return;
     reset();
+    setLogin(true);
     setBusy(true);
     try {
       await api(payload);
@@ -302,6 +312,7 @@ export function ResolutionPortal({
   }
   function filter(value: string) {
     if (!safe()) return;
+    setSearch("");
     setPage(1);
     setSelected("");
     setTab(value);
@@ -317,7 +328,9 @@ export function ResolutionPortal({
       ? ["ALLOCATED", "STARTED", "RETURNED"]
       : person === "department"
         ? ["ASSIGNED", "ACKNOWLEDGED", "QUALITY"]
-        : ["ROUTING", "VERIFY", "DISPUTED"];
+        : person === "admin"
+          ? ["CLOSED", "DISPUTED", "BLOCKED"]
+          : ["ROUTING", "VERIFY", "DISPUTED"];
   const tabs = [...new Set([...shortcuts, ...Object.keys(counts)])];
   const done = () => {
     setBusy(true);
@@ -326,9 +339,10 @@ export function ResolutionPortal({
     refresh();
   };
   return (
-    <div className="rv-shell">
+    <div className="rv-shell" data-desk={staff ? person : undefined}>
       <header className="rv-top">
         <Link href={demo ? "/resolution" : "/"} className="rv-brand">
+          <i className="sd-mark" aria-hidden="true" />
           Nivaran<span>OS</span>
         </Link>
         <nav>
@@ -338,9 +352,9 @@ export function ResolutionPortal({
             onClick={async () => {
               if (!staff || !safe()) return;
               try {
-                if (desk) await api({ op: "logout" });
+                if (desk && !demo) await api({ op: "logout" });
                 reset();
-                setLogin(true);
+                setLogin(!demo);
                 setStaff(false);
               } catch (e) {
                 setError(explain(e, t));
@@ -376,48 +390,50 @@ export function ResolutionPortal({
           </button>
         )}
       </header>
-      <main className={staff && desk ? "" : "rv-narrow"}>
-        <div className="rv-mast">
-          <div>
-            <p className="rv-eyebrow">
-              {demo
-                ? t(
-                    "Nanded · Isolated training · Synthetic data",
-                    "नांदेड · प्रशिक्षण · काल्पनिक डेटा",
-                    "नांदेड · प्रशिक्षण · काल्पनिक माहिती",
-                  )
-                : "NivaranOS · Nanded"}
-            </p>
-            <h1>
-              {staff
-                ? person
-                  ? word(t, person)
-                  : t("Staff sign-in", "कर्मचारी प्रवेश", "कर्मचारी प्रवेश")
-                : t("Your reports", "आपकी शिकायतें", "तुमच्या तक्रारी")}
-            </h1>
-            {demo && (
-              <p className="rv-scope">
-                {staff
-                  ? "This inbox only receives reports made on this training server."
-                  : "Training only · use fictional information."}{" "}
-                {staff && (
-                  <a href="/" target="_blank" rel="noopener noreferrer">
-                    New citizen report ↗
-                  </a>
-                )}
+      <main className={!staff || desk ? "" : "rv-narrow"}>
+        {staff && !desk && (
+          <div className="rv-mast">
+            <div>
+              <p className="rv-eyebrow">
+                {demo
+                  ? t(
+                      "Nanded · Isolated training · Synthetic data",
+                      "नांदेड · प्रशिक्षण · काल्पनिक डेटा",
+                      "नांदेड · प्रशिक्षण · काल्पनिक माहिती",
+                    )
+                  : "NivaranOS · Nanded"}
               </p>
-            )}
+              <h1>
+                {staff
+                  ? person
+                    ? word(t, person)
+                    : t("Staff sign-in", "कर्मचारी प्रवेश", "कर्मचारी प्रवेश")
+                  : t("Your reports", "आपकी शिकायतें", "तुमच्या तक्रारी")}
+              </h1>
+              {demo && (
+                <p className="rv-scope">
+                  {staff
+                    ? t(
+                        "Only reports from this demo appear here.",
+                        "यहाँ केवल इस डेमो की शिकायतें हैं।",
+                        "येथे फक्त या डेमोतील तक्रारी आहेत.",
+                      )
+                    : t(
+                        "Training only · use fictional information.",
+                        "प्रशिक्षण के लिए काल्पनिक जानकारी दें।",
+                        "प्रशिक्षणासाठी काल्पनिक माहिती द्या.",
+                      )}{" "}
+                  {staff && (
+                    <a href="/" target="_blank" rel="noopener noreferrer">
+                      {t("New citizen report", "नई शिकायत", "नवीन तक्रार")} ↗
+                    </a>
+                  )}
+                </p>
+              )}
+            </div>
+            <div className="rv-scene" aria-hidden="true" />
           </div>
-          <div
-            className="rv-scene"
-            aria-hidden="true"
-            style={
-              desk?.department && ["D001", "D002", "D003", "D005"].includes(desk.department)
-                ? { backgroundImage: "url(/paper/" + desk.department + ".webp)" }
-                : undefined
-            }
-          />
-        </div>
+        )}
         {!enabled ? (
           <section className="rv-card">
             <p>
@@ -434,7 +450,7 @@ export function ResolutionPortal({
                 {error} <button onClick={refresh}>{t("Retry", "फिर से", "पुन्हा")}</button>
               </p>
             )}
-            {login && !desk && (
+            {login && !desk && !busy && (
               <form
                 className="rv-card"
                 onSubmit={(e) => {
@@ -442,39 +458,33 @@ export function ResolutionPortal({
                   const data = new FormData(e.currentTarget);
                   void account({
                     op: "login",
-                    member: data.get("member"),
+                    member: demo
+                      ? members.find((m) => m.person === "Mira")?.id
+                      : data.get("member"),
                     credential: data.get("credential") || undefined,
                   });
                   e.currentTarget.reset();
                 }}
               >
                 {demo ? (
-                  <>
-                    <p>
+                  <label>
+                    {t("Presenter code", "प्रस्तुतकर्ता कोड", "सादरकर्ता कोड")}
+                    <input
+                      name="credential"
+                      type="password"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      pattern="[0-9]{8}"
+                      required
+                    />
+                    <small>
                       {t(
-                        "Choose a training account. All actions stay on this computer.",
-                        "प्रशिक्षण खाता चुनें।",
-                        "प्रशिक्षण खाते निवडा.",
+                        "Enter the eight digits from the demo window once. Start as Mira, then switch roles below.",
+                        "डेमो विंडो के आठ अंक डालें। मीरा से शुरू करें और भूमिका बदलें।",
+                        "डेमो विंडोतील आठ अंक टाका. मीरा म्हणून सुरू करा व भूमिका बदला.",
                       )}
-                    </p>
-                    <label>
-                      {t("Workspace", "कार्यस्थान", "कार्यक्षेत्र")}
-                      <select
-                        name="member"
-                        value={candidate}
-                        onChange={(e) => setCandidate(e.target.value)}
-                        required
-                      >
-                        <option value="">—</option>
-                        {members.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {word(t, m.role)} · {m.person}{" "}
-                            {catalog.departments.find((d) => d.id === m.department)?.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  </>
+                    </small>
+                  </label>
                 ) : (
                   <>
                     <label>
@@ -495,84 +505,146 @@ export function ResolutionPortal({
             {busy && <p role="status">{t("Updating…", "लोड हो रहा है…", "अद्ययावत करत आहे…")}</p>}
             {desk && (
               <>
-                <div className="rv-flex">
-                  <strong>
-                    {desk.person} ·{" "}
-                    {catalog.departments.find((d) => d.id === desk.department)?.name ??
-                      desk.district}
-                  </strong>
-                  {desk.memberships.length > 1 && (
-                    <select
-                      aria-label="Workspace"
-                      value={desk.member}
-                      onChange={(e) => account({ op: "switch", member: e.target.value })}
-                    >
-                      {desk.memberships.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {word(t, m.role)} · {m.department ?? m.district}
-                        </option>
+                {demo && (
+                  <DemoRoles
+                    members={members}
+                    desk={desk}
+                    departments={catalog.departments}
+                    unit={unit || row?.department || desk.department || "D002"}
+                    onUnit={setUnit}
+                    t={t}
+                    busy={busy}
+                    enter={(member) => {
+                      setUnit(unit || row?.department || desk.department || "D002");
+                      void account({ op: "login", member });
+                    }}
+                  />
+                )}
+                <div className="sd-banner">
+                  <div className="sd-heading">
+                    <div className="pc-eyebrow">
+                      {desk.district} · {word(t, desk.role)}
+                      {desk.role !== "officer" && " · " + desk.person}
+                    </div>
+                    <h1>
+                      {person === "officer"
+                        ? t(
+                            desk.person + "’s desk",
+                            desk.person + " का डेस्क",
+                            desk.person + " यांचे काम",
+                          )
+                        : person === "worker"
+                          ? t("Field visits", "स्थल दौरे", "क्षेत्रभेटी")
+                          : person === "department"
+                            ? (catalog.departments.find((d) => d.id === desk.department)?.name ??
+                              word(t, "department"))
+                            : t("District overview", "ज़िला अवलोकन", "जिल्हा आढावा")}
+                      <em>.</em>
+                    </h1>
+                    <div className="rv-stats">
+                      {["all", ...shortcuts].map((k) => (
+                        <button
+                          key={k}
+                          aria-pressed={!admin && !operations && tab === k}
+                          onClick={() => filter(k)}
+                        >
+                          <b>{k === "all" ? all : (counts[k] ?? 0)}</b>
+                          {k === "all"
+                            ? t("All reports", "सभी शिकायतें", "सर्व तक्रारी")
+                            : word(t, k)}
+                        </button>
                       ))}
-                    </select>
-                  )}
-                  <button
-                    onClick={() => {
-                      if (safe()) {
-                        setSuccess(false);
-                        refresh();
-                      }
-                    }}
-                  >
-                    {t("Refresh", "फिर देखें", "पुन्हा पहा")}
-                  </button>
+                    </div>
+                  </div>
+                  <StaffScene
+                    desk={desk}
+                    t={t}
+                    change={
+                      desk.member +
+                      ":" +
+                      desk.focus?.map((x) => x.report + x.stage).join() +
+                      ":" +
+                      JSON.stringify(counts)
+                    }
+                  />
                 </div>
-                <div className="rv-stats">
-                  {["all", ...shortcuts].map((k) => (
-                    <button key={k} aria-pressed={!admin && tab === k} onClick={() => filter(k)}>
-                      <b>{k === "all" ? all : (counts[k] ?? 0)}</b>
-                      {k === "all" ? t("All reports", "सभी शिकायतें", "सर्व तक्रारी") : word(t, k)}
-                    </button>
-                  ))}
-                </div>
-                <nav className="rv-flex">
-                  <button aria-pressed={!admin && !operations} onClick={() => filter("all")}>
-                    {person === "worker"
-                      ? t("My tasks", "मेरे कार्य", "माझी कामे")
-                      : t("Inbox", "इनबॉक्स", "इनबॉक्स")}
-                  </button>
-                  <button aria-pressed={tab === "due"} onClick={() => filter("due")}>
-                    {t("Overdue", "विलंबित", "विलंबित")}
-                  </button>
-                  <button aria-pressed={tab === "exceptions"} onClick={() => filter("exceptions")}>
-                    {t("Exceptions", "अपवाद", "अपवाद")}
-                  </button>
-                  <button
-                    aria-pressed={operations}
-                    onClick={() => {
-                      if (safe()) {
-                        setAdmin(false);
-                        setOperations(true);
-                        setSuccess(false);
-                      }
-                    }}
-                  >
-                    {person === "admin"
-                      ? t("Outcomes", "परिणाम", "निकाल")
-                      : t("Parallel tasks", "समानांतर कार्य", "समांतर कामे")}
-                  </button>
-                  {person === "admin" && (
+                <div className="sd-tools">
+                  <nav className="sd-nav">
                     <button
-                      aria-pressed={admin}
+                      aria-pressed={!admin && !operations && !["due", "exceptions"].includes(tab)}
+                      onClick={() => filter("all")}
+                    >
+                      {person === "worker"
+                        ? t("My tasks", "मेरे कार्य", "माझी कामे")
+                        : t("Inbox", "इनबॉक्स", "इनबॉक्स")}
+                    </button>
+                    <button
+                      aria-pressed={!admin && !operations && tab === "due"}
+                      onClick={() => filter("due")}
+                    >
+                      {t("Overdue", "विलंबित", "विलंबित")}
+                    </button>
+                    <button
+                      aria-pressed={!admin && !operations && tab === "exceptions"}
+                      onClick={() => filter("exceptions")}
+                    >
+                      {t("Exceptions", "अपवाद", "अपवाद")}
+                    </button>
+                    <button
+                      aria-pressed={operations}
                       onClick={() => {
                         if (safe()) {
-                          setOperations(false);
-                          setAdmin(true);
+                          setAdmin(false);
+                          setOperations(true);
+                          setSuccess(false);
                         }
                       }}
                     >
-                      {t("Administration", "प्रशासन", "प्रशासन")}
+                      {person === "admin"
+                        ? t("Outcomes", "परिणाम", "निकाल")
+                        : t("Parallel tasks", "समानांतर कार्य", "समांतर कामे")}
                     </button>
-                  )}
-                </nav>
+                    {person === "admin" && (
+                      <button
+                        aria-pressed={admin}
+                        onClick={() => {
+                          if (safe()) {
+                            setOperations(false);
+                            setAdmin(true);
+                          }
+                        }}
+                      >
+                        {t("Administration", "प्रशासन", "प्रशासन")}
+                      </button>
+                    )}
+                  </nav>
+                  <div className="sd-refresh">
+                    {desk.memberships.length > 1 && (
+                      <select
+                        aria-label="Workspace"
+                        value={desk.member}
+                        onChange={(e) => account({ op: "switch", member: e.target.value })}
+                      >
+                        {desk.memberships.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {word(t, m.role)} · {m.department ?? m.district}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <button
+                      onClick={() => {
+                        if (safe()) {
+                          setSuccess(false);
+                          refresh();
+                        }
+                      }}
+                    >
+                      {t("Refresh", "फिर देखें", "पुन्हा पहा")}
+                    </button>
+                  </div>
+                </div>
+
                 {success && (
                   <p role="status">
                     {t("Saved. The queue has been updated.", "सहेजा गया।", "जतन केले.")}
@@ -596,92 +668,135 @@ export function ResolutionPortal({
                   <Admin desk={desk} t={t} reload={done} catalog={catalog} />
                 ) : (
                   <div className="rv-layout">
-                    <section className="rv-card">
-                      <div className="rv-flex">
-                        <input
-                          placeholder="GRV-00801 · C007 · D003"
-                          aria-label="Search"
-                          maxLength={60}
-                          value={search}
-                          onChange={(e) => {
+                    <div className="sd-list">
+                      <Briefing
+                        desk={desk}
+                        selected={row?.report}
+                        catalog={catalog}
+                        t={t}
+                        open={(report) => {
+                          if (!safe()) return;
+                          setSuccess(false);
+                          if (!desk.cases.some((c) => c.report === report)) {
+                            setTab("all");
+                            setSearch(report);
+                            setPage(1);
+                          }
+                          setSelected(report);
+                          if (innerWidth < 900)
+                            document.getElementById("rv-case")?.scrollIntoView();
+                        }}
+                      />
+                      <section className="rv-card sd-queue">
+                        <h2>
+                          {person === "worker"
+                            ? t("Assigned work", "सौंपे गए काम", "नेमलेली कामे")
+                            : t("Case queue", "शिकायत सूची", "तक्रार यादी")}{" "}
+                          <small>{desk.total}</small>
+                        </h2>
+
+                        <div className="rv-flex">
+                          <input
+                            placeholder="GRV-00801 · C007 · D003"
+                            aria-label="Search"
+                            maxLength={60}
+                            value={search}
+                            onChange={(e) => {
+                              if (safe()) {
+                                setPage(1);
+                                setSearch(e.target.value);
+                                setSelected("");
+                              }
+                            }}
+                          />
+                          <select
+                            aria-label="Stage"
+                            value={tab}
+                            onChange={(e) => filter(e.target.value)}
+                          >
+                            <option value="all">{t("All stages", "सभी चरण", "सर्व टप्पे")}</option>
+                            {person === "officer" && (
+                              <option value="checks">
+                                {t("My inspections", "मेरे निरीक्षण", "माझ्या तपासण्या")}
+                              </option>
+                            )}
+                            <option value="due">{t("Overdue", "विलंबित", "विलंबित")}</option>
+                            <option value="exceptions">{t("Exceptions", "अपवाद", "अपवाद")}</option>
+                            {tabs.map((k) => (
+                              <option key={k} value={k}>
+                                {word(t, k)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {desk.cases.map((r) => (
+                          <button
+                            key={r.report}
+                            className="rv-result"
+                            aria-pressed={r.report === row?.report}
+                            onClick={() => {
+                              if (safe()) {
+                                setSelected(r.report);
+                                setSuccess(false);
+                                if (innerWidth < 900)
+                                  document.getElementById("rv-case")?.scrollIntoView();
+                              }
+                            }}
+                          >
+                            <span>
+                              <code>{r.report}</code> · {r.category} {r.department}
+                            </span>
+                            <strong>{r.title}</strong>
+                            {r.hasSite && (
+                              <small className="rv-evidence-tag">
+                                {t("Site evidence", "स्थल प्रमाण", "स्थळाचा पुरावा")}
+                              </small>
+                            )}
+                            <span>
+                              {word(t, r.stage)} · {date(r.due)}
+                            </span>
+                          </button>
+                        ))}
+                        {!row && <p>{t("No matching work.", "कोई कार्य नहीं।", "काम नाही.")}</p>}
+                        <ReportPager
+                          lang={lang}
+                          total={desk.total}
+                          page={page}
+                          size={size}
+                          onPage={(n) => {
                             if (safe()) {
-                              setPage(1);
-                              setSearch(e.target.value);
+                              setPage(n);
                               setSelected("");
                             }
                           }}
-                        />
-                        <select
-                          aria-label="Stage"
-                          value={tab}
-                          onChange={(e) => filter(e.target.value)}
-                        >
-                          <option value="all">{t("All stages", "सभी चरण", "सर्व टप्पे")}</option>
-                          {person === "officer" && (
-                            <option value="checks">
-                              {t("My inspections", "मेरे निरीक्षण", "माझ्या तपासण्या")}
-                            </option>
-                          )}
-                          <option value="due">{t("Overdue", "विलंबित", "विलंबित")}</option>
-                          <option value="exceptions">{t("Exceptions", "अपवाद", "अपवाद")}</option>
-                          {tabs.map((k) => (
-                            <option key={k} value={k}>
-                              {word(t, k)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      {desk.cases.map((r) => (
-                        <button
-                          key={r.report}
-                          className="rv-result"
-                          aria-pressed={r.report === row?.report}
-                          onClick={() => {
+                          onSize={(n) => {
                             if (safe()) {
-                              setSelected(r.report);
-                              setSuccess(false);
-                              if (innerWidth < 800)
-                                document.getElementById("rv-case")?.scrollIntoView();
+                              setPage(Math.floor(((page - 1) * size) / n) + 1);
+                              setSize(n);
                             }
                           }}
-                        >
-                          <span>
-                            <code>{r.report}</code> · {r.category} {r.department}
-                          </span>
-                          <strong>{r.title}</strong>
-                          {r.hasSite && (
-                            <small className="rv-evidence-tag">
-                              {t("Site evidence", "स्थल प्रमाण", "स्थळाचा पुरावा")}
-                            </small>
-                          )}
-                          <span>
-                            {word(t, r.stage)} · {date(r.due)}
-                          </span>
-                        </button>
-                      ))}
-                      {!row && <p>{t("No matching work.", "कोई कार्य नहीं।", "काम नाही.")}</p>}
-                      <ReportPager
-                        lang={lang}
-                        total={desk.total}
-                        page={page}
-                        size={size}
-                        onPage={(n) => {
-                          if (safe()) {
-                            setPage(n);
-                            setSelected("");
-                          }
-                        }}
-                        onSize={(n) => {
-                          if (safe()) {
-                            setPage(Math.floor(((page - 1) * size) / n) + 1);
-                            setSize(n);
-                          }
-                        }}
-                      />
-                    </section>
+                        />
+                      </section>
+                    </div>
+                    {!row && !busy && !error && (
+                      <div className="sd-clear">
+                        <div aria-hidden="true" />
+                        <h2>{t("No matching work.", "कोई कार्य नहीं।", "काम नाही.")}</h2>
+                        {(tab !== "all" || search) && (
+                          <button onClick={() => filter("all")}>
+                            {t("Show all reports", "सभी शिकायतें", "सर्व तक्रारी")}
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {row && !busy && !error && (
                       <div id="rv-case">
-                        <div className="rv-flex">
+                        <div className="rv-flex sd-browse">
+                          <strong>
+                            {person === "worker"
+                              ? t("Work order", "कार्य आदेश", "कामाचा आदेश")
+                              : t("Case detail", "शिकायत विवरण", "तक्रारीचा तपशील")}
+                          </strong>
                           <button
                             disabled={busy || (page === 1 && idx <= 0)}
                             onClick={() => navigate(idx - 1)}
@@ -699,7 +814,7 @@ export function ResolutionPortal({
                           </button>
                         </div>
                         <CaseActions
-                          key={row.report + "-" + row.revision + "-" + version}
+                          key={desk.member + "-" + row.report + "-" + row.revision}
                           desk={desk}
                           row={row}
                           t={t}
@@ -719,5 +834,95 @@ export function ResolutionPortal({
         )}
       </main>
     </div>
+  );
+}
+
+function DemoRoles({
+  members,
+  desk,
+  departments,
+  unit,
+  onUnit,
+  t,
+  busy,
+  enter,
+}: {
+  members: Membership[];
+  desk: Desk;
+  departments: Catalog["departments"];
+  unit: string;
+  onUnit: (value: string) => void;
+  t: Copy;
+  busy: boolean;
+  enter: (member: string) => void;
+}) {
+  const icons = {
+    officer: ClipboardCheck,
+    department: Building2,
+    worker: HardHat,
+    admin: ShieldCheck,
+  };
+  const available = members.filter((m) => !m.department || m.department === unit);
+  const primary = (Object.keys(icons) as Membership["role"][]).map(
+    (role) =>
+      available.find((m) => m.role === role && m.id === desk.member) ??
+      available.find((m) => m.role === role),
+  );
+  return (
+    <section className="rv-card rv-roles">
+      <a href="/" target="_blank" rel="noopener noreferrer">
+        {t("New citizen report", "नई शिकायत", "नवीन तक्रार")} ↗
+      </a>
+      <div className="rv-flex">
+        <strong>{t("Demo", "डेमो", "डेमो")}</strong>
+        <select
+          aria-label={word(t, "department")}
+          disabled={busy}
+          value={unit}
+          onChange={(e) => onUnit(e.target.value)}
+        >
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.id} · {d.name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label={t("All demo accounts", "सभी डेमो खाते", "सर्व डेमो खाती")}
+          value=""
+          disabled={busy}
+          onChange={(e) => enter(e.target.value)}
+        >
+          <option disabled value="">
+            {t("More accounts", "अन्य खाते", "इतर खाती")}
+          </option>
+          {available.map((m) => (
+            <option key={m.id} disabled={m.id === desk.member} value={m.id}>
+              {m.person} · {word(t, m.role)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="rv-personas">
+        {primary.map((m) => {
+          if (!m) return null;
+          const Icon = icons[m.role];
+          return (
+            <button
+              key={m.id}
+              disabled={busy || desk.member === m.id}
+              aria-pressed={desk.member === m.id}
+              onClick={() => enter(m.id)}
+            >
+              <Icon aria-hidden size={21} />
+              <span>
+                {word(t, m.role)}
+                <small>{m.person}</small>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }
