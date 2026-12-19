@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Camera, MapPin, LocateFixed, ImagePlus } from "lucide-react";
+import { GeoMap } from "./geo";
 import { api, type Copy } from "./model";
 
 type Position = {
@@ -9,12 +10,76 @@ type Position = {
   source: "photo" | "device" | "manual";
   accuracy?: number;
 };
-export type Proof = Partial<Position> & { landmark?: string; photo?: string; consent?: boolean };
-type Draft = { proof?: Proof; pending: boolean };
-export function SiteInput({ onChange, t }: { onChange: (v: Draft) => void; t: Copy }) {
-  const [photo, setPhoto] = useState("");
-  const [pin, setPin] = useState<Position>();
-  const [landmark, setLandmark] = useState("");
+export type Proof = Partial<Position> & {
+  capturedAt?: string;
+  checksum?: string;
+  created?: string;
+  landmark?: string;
+  photo?: string;
+  consent?: boolean;
+};
+type Draft = { local?: Proof; proof?: Proof; pending: boolean };
+function SitePin({ point, t }: { point: Proof; t: Copy }) {
+  const { latitude, longitude, source, accuracy } = point;
+  if (latitude == null || longitude == null) return null;
+  const coordinates = latitude + "," + longitude;
+  return (
+    <div className="rv-pin">
+      <strong>
+        {source === "photo"
+          ? t("Photo GPS", "फ़ोटो GPS", "फोटो GPS")
+          : source === "device"
+            ? t("Device GPS", "डिवाइस GPS", "डिव्हाइस GPS")
+            : t("Manual pin", "चुना स्थान", "निवडलेले स्थान")}
+      </strong>
+      <span>
+        {accuracy == null
+          ? t("Accuracy unavailable", "सटीकता उपलब्ध नहीं", "अचूकता उपलब्ध नाही")
+          : "± " + accuracy + " m"}
+      </span>
+      <code>
+        {latitude}, {longitude}
+      </code>
+      <a
+        target="_blank"
+        rel="noreferrer noopener"
+        href={"https://www.google.com/maps/search/?api=1&query=" + coordinates}
+      >
+        {t("Open in Google Maps", "मानचित्र खोलें", "नकाशा उघडा")} ↗
+      </a>
+      <a
+        target="_blank"
+        rel="noreferrer noopener"
+        href={"https://www.google.com/maps/dir/?api=1&destination=" + coordinates}
+      >
+        {t("Directions", "रास्ता", "मार्ग")} ↗
+      </a>
+    </div>
+  );
+}
+
+export function SiteInput({
+  onChange,
+  t,
+  initial,
+}: {
+  initial?: Proof;
+  onChange: (v: Draft) => void;
+  t: Copy;
+}) {
+  const [photo, setPhoto] = useState(initial?.photo ?? "");
+  const [capturedAt, setCapturedAt] = useState(initial?.capturedAt);
+  const [pin, setPin] = useState<Position | undefined>(
+    initial?.source
+      ? {
+          source: initial.source,
+          latitude: initial.latitude!,
+          longitude: initial.longitude!,
+          accuracy: initial.accuracy,
+        }
+      : undefined,
+  );
+  const [landmark, setLandmark] = useState(initial?.landmark ?? "");
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -28,6 +93,7 @@ export function SiteInput({ onChange, t }: { onChange: (v: Draft) => void; t: Co
   );
   useEffect(() => {
     onChange({
+      local: { photo: photo || undefined, landmark, capturedAt, ...pin },
       pending: busy || (active && !consent),
       proof:
         active && consent
@@ -35,19 +101,22 @@ export function SiteInput({ onChange, t }: { onChange: (v: Draft) => void; t: Co
               photo: photo || undefined,
               landmark: landmark.trim() || undefined,
               ...pin,
+              capturedAt,
               consent: true,
             }
           : undefined,
     });
-  }, [active, busy, consent, landmark, onChange, photo, pin]);
+  }, [active, busy, capturedAt, consent, landmark, onChange, photo, pin]);
   function setLocation(p?: Position) {
     setConsent(false);
     setPin(p);
+    if (!photo) setCapturedAt(p ? new Date().toISOString() : undefined);
   }
   async function pick(file: File) {
     const token = ++sequence.current;
     setPhoto("");
-    setLocation();
+    const keepDevice = pin && pin.source !== "photo";
+    setLocation(keepDevice ? pin : undefined);
     setBusy(true);
     setMessage("");
     try {
@@ -65,6 +134,17 @@ export function SiteInput({ onChange, t }: { onChange: (v: Draft) => void; t: Co
       const coords = await import("exifr").then((mod) => mod.gps(file)).catch(() => undefined);
       if (sequence.current !== token) return;
       setPhoto(image);
+      setCapturedAt(new Date().toISOString());
+      if (keepDevice) {
+        setMessage(
+          t(
+            "Your chosen pin was kept. To use photo GPS instead, remove the pin and reselect the photo.",
+            "आपका स्थान रखा है। फ़ोटो का स्थान लेने के लिए पिन हटाकर फ़ोटो फिर चुनें।",
+            "तुमचे स्थान ठेवले आहे. फोटोचे स्थान वापरण्यासाठी पिन काढून फोटो पुन्हा निवडा.",
+          ),
+        );
+        return;
+      }
       if (
         coords &&
         Number.isFinite(coords.latitude) &&
@@ -110,7 +190,7 @@ export function SiteInput({ onChange, t }: { onChange: (v: Draft) => void; t: Co
           source: "device",
           latitude: coords.latitude,
           longitude: coords.longitude,
-          accuracy: Math.round(coords.accuracy),
+          accuracy: coords.accuracy,
         });
         setBusy(false);
       },
@@ -186,19 +266,28 @@ export function SiteInput({ onChange, t }: { onChange: (v: Draft) => void; t: Co
         <LocateFixed size={16} />{" "}
         {t("Use my location at the site", "यहाँ का स्थान लें", "येथील स्थान घ्या")}
       </button>
+      <GeoMap
+        point={pin}
+        choose={(p) => {
+          setMessage("");
+          setLocation({ ...p, source: "manual" });
+        }}
+        t={t}
+      />
       {pin && (
         <div className="rv-flex">
-          <strong>
-            {pin.source === "photo" ? "Photo GPS" : "Device GPS"} · {pin.latitude.toFixed(6)},{" "}
-            {pin.longitude.toFixed(6)} {pin.accuracy !== undefined && "± " + pin.accuracy + " m"}
-          </strong>
+          <SitePin point={pin} t={t} />
           <button type="button" onClick={() => setLocation()}>
             {t("Remove pin", "स्थान हटाएँ", "स्थान काढा")}
           </button>
         </div>
       )}
       <label>
-        {t("Landmark or directions", "निशानी या दिशा", "खूण किंवा दिशा")}
+        {t(
+          "Incident address, landmark or directions",
+          "पता, निशानी या दिशा",
+          "पत्ता, खूण किंवा दिशा",
+        )}
         <input
           name="landmark"
           value={landmark}
@@ -291,25 +380,23 @@ export function SiteView({ report, t }: { report: string; t: Copy }) {
                 <img src={"data:image/jpeg;base64," + site.photo} alt="Citizen site photo" />
               </>
             )}
-            {site.landmark && <strong>{site.landmark}</strong>}
-            {site.latitude != null && site.longitude != null && (
+            {site.landmark && (
               <p>
-                {site.source === "photo" ? "Photo GPS" : "Device GPS"} · {site.latitude.toFixed(6)},{" "}
-                {site.longitude.toFixed(6)} {site.accuracy != null && "± " + site.accuracy + " m"}
+                <strong>{t("Address or landmark", "पता या निशानी", "पत्ता किंवा खूण")}</strong>
                 <br />
-                <a
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  href={
-                    "https://www.google.com/maps/search/?api=1&query=" +
-                    site.latitude +
-                    "," +
-                    site.longitude
-                  }
-                >
-                  {t("Open in Google Maps", "मानचित्र खोलें", "नकाशा उघडा")} ↗
-                </a>
+                {site.landmark}
               </p>
+            )}
+            {(site.capturedAt || site.created) && (
+              <small>
+                {t("Recorded", "दर्ज", "नोंद")} ·{" "}
+                {new Date(site.capturedAt || site.created!).toLocaleString()}
+              </small>
+            )}
+            {site.checksum && <small>SHA-256 · {site.checksum.slice(0, 16)}…</small>}
+            <SitePin point={site} t={t} />
+            {site.latitude == null && (
+              <p>{t("No pin shared", "स्थान साझा नहीं किया", "स्थान दिलेले नाही")}</p>
             )}
           </>
         ))}

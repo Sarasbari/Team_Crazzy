@@ -276,16 +276,7 @@ export function NivaranApp({
               transition={{ duration: 0.18 }}
             >
               {demoCatalog ? (
-                <div className="rv-shell rv-intake">
-                  <div className="rv-mast">
-                    <div>
-                      <p className="rv-eyebrow">Nanded · Isolated training</p>
-                      <h1>{t.modeCitizen}</h1>
-                    </div>
-                    <div className="rv-scene" />
-                  </div>
-                  <CitizenDesk catalog={demoCatalog} t={localize(lang)} demo />
-                </div>
+                <CitizenDesk catalog={demoCatalog} t={localize(lang)} demo lang={lang} />
               ) : (
                 <CitizenFlow
                   resolution={resolution}

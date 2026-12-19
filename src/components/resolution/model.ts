@@ -14,6 +14,8 @@ export type Catalog = {
   departments: { id: string; name: string }[];
 };
 export type Row = {
+  comparison?:boolean;
+  nearby?:{report:string;stage:string;meters:number}[]|null;
   hasSite?:boolean;
   reminder: string | null;
   checks?:
@@ -48,6 +50,11 @@ export type Row = {
   timeline: { action?: string; stage: string; at: string }[];
 };
 export type Desk = {
+  focus?:{report:string;stage:string;due:string;urgency:number;priority:string}[];
+  loads?:Record<string,number>;
+  hotspots?:{lat:number;lng:number;n:number}[];
+  performance?:{unit:string;total:number;closed:number;overdue:number;repeats:number;bottleneck:string|null}[];
+  access?:{actor:string;activity:string;happened:string;report:string}[];
   member: string;
   role: Role;
   person: string;
@@ -119,7 +126,7 @@ export function word(t: Copy, key: string) {
     READ: t("Acknowledge update", "सूचना मिली", "सूचना मिळाली"),
     CONFIRM: t("Yes, it's fixed", "हाँ, हल हो गया", "होय, निराकरण झाले"),
     DISPUTE: t("Still unresolved", "अभी हल नहीं हुआ", "अजून सुटले नाही"),
-    APPEAL_ACTION: t("Request review", "समीक्षा माँगें", "पुनरावलोकन मागा"),
+    APPEAL_ACTION: t("Request reopening", "फिर खोलने का अनुरोध", "पुन्हा उघडण्याची विनंती"),
     CLARIFY: t("Send details", "विवरण भेजें", "तपशील पाठवा"),
     PHOTO: t("Attach photo", "तस्वीर जोड़ें", "फोटो जोडा"),
   };

@@ -1,16 +1,25 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Journey } from "../paper/journey";
+import { Welcome } from "../paper/welcome";
+import type { UiLang } from "@/lib/i18n/ui-labels";
+import { ArrowLeft, ArrowUpRight, Paperclip, Ticket } from "lucide-react";
 import Link from "next/link";
 import { api, actionLabel, word, date, explain, type Row, type Copy, type Catalog } from "./model";
 import { reviewDictation } from "@/lib/ai/dictation";
+import { Vault, type DraftData } from "./vault";
 import { SiteInput, type Proof } from "./site";
 
-export function Timeline({ row, t }: { row: Row; t: Copy }) {
+export function Timeline({ row, t, milestones = false }: { row: Row; t: Copy; milestones?: boolean }) {
+  // Photos and acknowledgements can add events without changing the citizen's stage.
+  const events = milestones
+    ? row.timeline?.filter((event, index, all) => event.stage !== all[index - 1]?.stage).reverse()
+    : row.timeline;
   return (
     <details open className="rv-time">
       <summary>{t("Case timeline", "शिकायत का क्रम", "तक्रारीचा प्रवास")}</summary>
       <ol>
-        {row.timeline?.map((event, i) => (
+        {events?.map((event, i) => (
           <li key={i}>
             <span>{word(t, event.stage)}</span>
             <time>{date(event.at)}</time>
@@ -24,6 +33,7 @@ export function PrivateReceipt({
   onProgress,
   managed = false,
   siteProof,
+  departments,
   trainingReceipt = false,
   siteSaved,
   report,
@@ -37,6 +47,7 @@ export function PrivateReceipt({
   onProgress?: (row: Row) => void;
   siteProof?: Proof;
   trainingReceipt?: boolean;
+  departments?: Catalog["departments"];
   siteSaved?: boolean;
   secret: string;
   t: Copy;
@@ -85,185 +96,218 @@ export function PrivateReceipt({
         : row?.stage === "CLOSED"
           ? ["APPEAL"]
           : [];
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
   return (
-    <section className="rv-card">
-      <div className="rv-flex">
-        <strong>{report}</strong>
-        <span>{row ? word(t, row.stage) : t("Private receipt", "निजी रसीद", "खाजगी पावती")}</span>
-      </div>
-      {managed && (
-        <div className="rv-handoff" role="status">
-          <strong>
-            {t(
-              "Delivered to the district officer’s queue",
-              "जिला अधिकारी को भेजा गया",
-              "जिल्हा अधिकाऱ्यांकडे पाठवले",
-            )}
-          </strong>
-          <p>
-            {t(
-              "Keep your private code to confirm the repair or request another visit.",
-              "निजी कोड सुरक्षित रखें।",
-              "खाजगी कोड सुरक्षित ठेवा.",
-            )}
-          </p>
-          <a href="/resolution" target="_blank" rel="noopener noreferrer">
-            {t("Open staff desk", "कर्मचारी पटल खोलें", "कर्मचारी विभाग उघडा")} ↗
-          </a>
-        </div>
-      )}
-      {trainingReceipt && (
-        <div className="rv-handoff">
-          <strong>
-            {t("Sent to Mira’s training inbox", "मीरा को भेजा गया", "मीराकडे पाठवले")}
-          </strong>
-          <p>
-            {t(
-              "Use Staff on this server. Keep this receipt open to track progress.",
-              "इसी सर्वर पर कर्मचारी चुनें।",
-              "याच सर्व्हरवर कर्मचारी निवडा.",
-            )}
-          </p>
-          <a href="/resolution" target="_blank" rel="noopener noreferrer">
-            {t("Open staff desk", "कर्मचारी पटल खोलें", "कर्मचारी विभाग उघडा")} ↗
-          </a>
-        </div>
-      )}
-      {siteProof && !row && <p>Site details will be sent when you join managed resolution.</p>}
-      {(row?.hasSite || siteSaved) && (
-        <p>{t("Site evidence attached", "स्थल का प्रमाण जोड़ा गया", "स्थळाचा पुरावा जोडला")}</p>
-      )}
-      {(siteSaved === false || (siteProof && row && !row.hasSite)) && (
-        <p role="status">The report is saved. Site details were withheld for privacy.</p>
-      )}
-      <details>
-        <summary>
-          {t("Save your private access code", "निजी कोड सहेजें", "खाजगी कोड जतन करा")}
-        </summary>
-        <p>
-          {t(
-            "Keep this code private. It is required after you leave this page.",
-            "यह कोड गोपनीय रखें।",
-            "हा कोड गोपनीय ठेवा.",
-          )}
-        </p>
-        <code>{secret}</code>
-      </details>
-      <div className="rv-flex">
-        <button type="button" disabled={busy} onClick={() => load("")}>
-          {t("View progress", "प्रगति देखें", "प्रगती पहा")}
-        </button>
-        {!row && !trainingReceipt && !managed && (
-          <button type="button" disabled={busy} onClick={() => setReady("enroll")}>
-            {t("Join managed resolution", "समाधान प्रक्रिया जोड़ें", "निराकरण प्रक्रिया जोडा")}
-          </button>
-        )}
-        {back && (
-          <button type="button" onClick={back}>
-            {t("Other receipt", "अन्य रसीद", "इतर पावती")}
-          </button>
-        )}
-      </div>
+    <div className="pj-receipt">
+      <Journey
+        row={row}
+        t={t}
+        report={report}
+        busy={busy}
+        refresh={() => load("")}
+        submitted={trainingReceipt || managed}
+      />
       {error && <p role="alert">{error}</p>}
-      {row && (
-        <>
-          <p>
-            {row.status} · {row.department || t("Restricted", "सुरक्षित", "संरक्षित")} · {row.days}{" "}
-            {t("days", "दिन", "दिवस")}
-          </p>
-          {row.publicNote && <blockquote>{row.publicNote}</blockquote>}
-          {row.stage === "RESPONSE" && row.disputed && (
-            <p role="alert">
-              {t("Evidence under review", "प्रमाण की समीक्षा जारी है", "पुरावा तपासला जात आहे")}
+      <div className="pj-columns">
+        <aside className="rv-card pj-ticket">
+          <div className="pj-ticket-head">
+            <Ticket size={21} />
+            {t("Private receipt", "निजी रसीद", "खाजगी पावती")}
+          </div>
+          <strong className="pj-code">{report}</strong>
+          {row && (
+            <p>
+              {departments?.find((d) => d.id === row.department)?.name ||
+                row.department ||
+                t("District office", "ज़िला कार्यालय", "जिल्हा कार्यालय")}{" "}
+              · {row.days} {t("days", "दिन", "दिवस")}
             </p>
           )}
-          {row.stage === "RESPONSE" && row.reminder && !row.disputed && (
-            <p>
-              {t("Reminder · Please review the result", "कृपया परिणाम देखें", "कृपया निकाल तपासा")}
-            </p>
-          )}
-          {row.deadline && row.stage === "RESPONSE" && (
-            <p>
-              {t("Reply by", "उत्तर की तिथि", "उत्तर द्या")} {date(row.deadline)} IST
-            </p>
-          )}
-          {row.outcome && row.stage === "CLOSED" && (
-            <p>
-              {row.outcome === "CITIZEN_CONFIRMED"
-                ? t("Closed with your confirmation", "आपकी पुष्टि से बंद", "आपल्या पुष्टीने बंद")
+          {(managed || trainingReceipt) && !row && (
+            <p role="status">
+              {trainingReceipt
+                ? t("Sent to Mira’s training inbox", "मीरा को भेजा गया", "मीराकडे पाठवले")
                 : t(
-                    "Closed after administrative review",
-                    "प्रशासनिक समीक्षा से बंद",
-                    "प्रशासकीय तपासणीनंतर बंद",
+                    "Delivered to the district officer’s queue",
+                    "जिला अधिकारी को भेजा गया",
+                    "जिल्हा अधिकाऱ्यांकडे पाठवले",
                   )}
             </p>
           )}
-          {actions.length > 0 && (
-            <label>
-              {t("Details or reason", "विवरण या कारण", "तपशील किंवा कारण")}
-              <textarea
-                maxLength={800}
-                value={note}
-                onChange={(e) => {
-                  setNote(e.target.value);
-                  setReady("");
-                }}
-              />
-            </label>
+          {siteProof && !row && <p>Site details will be sent when you join managed resolution.</p>}
+          {(row?.hasSite || siteSaved) && (
+            <p className="pj-attachment">
+              <Paperclip size={16} />
+              {t("Site evidence attached", "स्थल का प्रमाण जोड़ा गया", "स्थळाचा पुरावा जोडला")}
+            </p>
           )}
+          {(siteSaved === false || (siteProof && row && !row.hasSite)) && (
+            <p role="status">The report is saved. Site details were withheld for privacy.</p>
+          )}
+          <details>
+            <summary>
+              {t("Save your private access code", "निजी कोड सहेजें", "खाजगी कोड जतन करा")}
+            </summary>
+            <p>
+              {t(
+                "Keep this code private. It is required after you leave this page.",
+                "यह कोड गोपनीय रखें।",
+                "हा कोड गोपनीय ठेवा.",
+              )}
+            </p>
+            <code>{secret}</code>
+          </details>
           <div className="rv-flex">
-            {actions.map((a) => (
-              <button
-                type="button"
-                key={a}
-                data-action={a}
-                disabled={busy || (["APPEAL", "DISPUTE", "CLARIFY"].includes(a) && !note.trim())}
-                onClick={() => setReady(a)}
-              >
-                {actionLabel(t, a)}
+            {(managed || trainingReceipt) && (
+              <a href="/resolution" target="_blank" rel="noopener noreferrer">
+                {t("Open staff desk", "कर्मचारी पटल खोलें", "कर्मचारी विभाग उघडा")}{" "}
+                <ArrowUpRight size={15} />
+              </a>
+            )}
+            {!row && !trainingReceipt && !managed && (
+              <button type="button" disabled={busy} onClick={() => setReady("enroll")}>
+                {t("Join managed resolution", "समाधान प्रक्रिया जोड़ें", "निराकरण प्रक्रिया जोडा")}
               </button>
-            ))}
-            {row.stage === "CLOSED" && again && (
-              <button type="button" onClick={again}>
-                {t("Report it again", "फिर दर्ज करें", "पुन्हा नोंदवा")}
+            )}
+            {back && (
+              <button type="button" onClick={back}>
+                {t("Other receipt", "अन्य रसीद", "इतर पावती")}
               </button>
             )}
           </div>
-        </>
-      )}
-      {ready && (
-        <div className="rv-confirm">
-          <p>
-            {ready === "enroll"
-              ? t(
-                  "Move this report to named staff review. The old officer controls will be locked.",
-                  "नामित कर्मचारी इस शिकायत का प्रबंधन करेंगे।",
-                  "नियुक्त कर्मचारी तक्रार हाताळतील.",
-                )
-              : actionLabel(t, ready)}{" "}
-            · {report}
-          </p>
-          <button type="button" className="rv-primary" disabled={busy} onClick={() => load(ready)}>
-            {t("Confirm", "पुष्टि करें", "पुष्टी करा")}
-          </button>
-          <button type="button" onClick={() => setReady("")}>
-            {t("Cancel", "रद्द करें", "रद्द करा")}
-          </button>
+        </aside>
+        <div className="pj-updates">
+          {!row && <div className="pj-street" aria-hidden="true" />}
+          {row && (
+            <div className="rv-card pj-response">
+              {row.comparison && (
+                <Comparison key={row.revision} report={report} secret={secret} t={t} />
+              )}
+              {row.publicNote && <blockquote>{row.publicNote}</blockquote>}
+              {row.stage === "RESPONSE" && row.disputed && (
+                <p role="alert">
+                  {t("Evidence under review", "प्रमाण की समीक्षा जारी है", "पुरावा तपासला जात आहे")}
+                </p>
+              )}
+              {row.stage === "RESPONSE" && row.reminder && !row.disputed && (
+                <p>
+                  {t(
+                    "Reminder · Please review the result",
+                    "कृपया परिणाम देखें",
+                    "कृपया निकाल तपासा",
+                  )}
+                </p>
+              )}
+              {row.deadline && row.stage === "RESPONSE" && (
+                <p>
+                  {t("Reply by", "उत्तर की तिथि", "उत्तर द्या")} {date(row.deadline)} IST
+                </p>
+              )}
+              {row.outcome && row.stage === "CLOSED" && (
+                <p>
+                  {row.outcome === "CITIZEN_CONFIRMED"
+                    ? t(
+                        "Closed with your confirmation",
+                        "आपकी पुष्टि से बंद",
+                        "आपल्या पुष्टीने बंद",
+                      )
+                    : t(
+                        "Closed after administrative review",
+                        "प्रशासनिक समीक्षा से बंद",
+                        "प्रशासकीय तपासणीनंतर बंद",
+                      )}
+                </p>
+              )}
+              {actions.length > 0 && (
+                <label>
+                  {t("Details or reason", "विवरण या कारण", "तपशील किंवा कारण")}
+                  <textarea
+                    maxLength={800}
+                    value={note}
+                    onChange={(e) => {
+                      setNote(e.target.value);
+                      setReady("");
+                    }}
+                  />
+                </label>
+              )}
+              <div className="rv-flex">
+                {actions.map((a) => (
+                  <button
+                    type="button"
+                    key={a}
+                    data-action={a}
+                    disabled={
+                      busy || (["APPEAL", "DISPUTE", "CLARIFY"].includes(a) && !note.trim())
+                    }
+                    onClick={() => setReady(a)}
+                  >
+                    {actionLabel(t, a)}
+                  </button>
+                ))}
+                {row.stage === "CLOSED" && again && (
+                  <button type="button" onClick={again}>
+                    {t("Report it again", "फिर दर्ज करें", "पुन्हा नोंदवा")}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {ready && (
+            <div className="rv-confirm">
+              <p>
+                {ready === "enroll"
+                  ? t(
+                      "Move this report to named staff review. The old officer controls will be locked.",
+                      "नामित कर्मचारी इस शिकायत का प्रबंधन करेंगे।",
+                      "नियुक्त कर्मचारी तक्रार हाताळतील.",
+                    )
+                  : actionLabel(t, ready)}{" "}
+                · {report}
+              </p>
+              <button
+                type="button"
+                className="rv-primary"
+                disabled={busy}
+                onClick={() => load(ready)}
+              >
+                {t("Confirm", "पुष्टि करें", "पुष्टी करा")}
+              </button>
+              <button type="button" onClick={() => setReady("")}>
+                {t("Cancel", "रद्द करें", "रद्द करा")}
+              </button>
+            </div>
+          )}
+          {row && <Timeline row={row} t={t} milestones />}
         </div>
-      )}
-      {row && <Timeline row={row} t={t} />}
-    </section>
+      </div>
+    </div>
   );
 }
 
-export function CitizenDesk({ catalog, t, demo }: { catalog: Catalog; t: Copy; demo: boolean }) {
+export function CitizenDesk({
+  catalog,
+  t,
+  demo,
+  lang,
+}: {
+  lang?: UiLang;
+  catalog: Catalog;
+  t: Copy;
+  demo: boolean;
+}) {
   const [receipt, setReceipt] = useState<{
     report: string;
     secret: string;
     trainingReceipt?: boolean;
     siteSaved?: boolean;
   }>();
-  const [site, setSite] = useState<{ proof?: Proof; pending: boolean }>({ pending: false });
+  const [restored, setRestored] = useState<{ proof?: Proof; version: number }>({ version: 0 });
+  const [site, setSite] = useState<{ local?: Proof; proof?: Proof; pending: boolean }>({
+    pending: false,
+  });
   const [prior, setPrior] = useState<typeof receipt>();
   const [draft, setDraft] = useState("");
   const [cat, setCat] = useState("C007");
@@ -272,30 +316,84 @@ export function CitizenDesk({ catalog, t, demo }: { catalog: Catalog; t: Copy; d
   const [mode, setMode] = useState(demo);
   const [original, setOriginal] = useState("");
   const [protect, setProtect] = useState(false);
-  if (receipt)
+  const [home, setHome] = useState(!!lang);
+  const goHome = () => {
+    setRestored({ proof: site.local, version: restored.version + 1 });
+    setHome(true);
+    window.scrollTo(0, 0);
+  };
+  if (home && lang)
     return (
-      <PrivateReceipt
-        key={receipt.report}
-        {...receipt}
-        t={t}
-        back={() => {
-          setReceipt(undefined);
-          setMode(false);
+      <Welcome
+        lang={lang}
+        training
+        district={t(
+          "Nanded district · Training",
+          "नांदेड़ ज़िला · प्रशिक्षण",
+          "नांदेड जिल्हा · प्रशिक्षण",
+        )}
+        labels={[
+          t("Describe", "विवरण", "वर्णन"),
+          t("Add evidence", "प्रमाण जोड़ें", "पुरावा जोडा"),
+          t("Track progress", "प्रगति देखें", "प्रगती पहा"),
+        ]}
+        intro={t(
+          "Report a neighbourhood issue in your language and follow it from the district office to the field team.",
+          "अपनी भाषा में समस्या दर्ज करें और प्रगति देखें।",
+          "तुमच्या भाषेत समस्या नोंदवा आणि प्रगती पाहा.",
+        )}
+        start={(choice) => {
+          setMode(choice === "edit");
+          setHome(false);
+          window.scrollTo(0, 0);
         }}
-        again={
-          demo
-            ? () => {
-                setPrior(receipt);
-                setReceipt(undefined);
-                setMode(true);
-              }
-            : undefined
-        }
       />
     );
+  if (receipt)
+    return (
+      <div className="rv-shell pc-desk">
+        {lang && (
+          <button
+            className="pc-return"
+            onClick={() => {
+              setReceipt(undefined);
+              goHome();
+            }}
+          >
+            <ArrowLeft size={16} />
+            {t("Home", "मुख्य पृष्ठ", "मुख्यपृष्ठ")}
+          </button>
+        )}
+        <PrivateReceipt
+          key={receipt.report}
+          {...receipt}
+          departments={catalog.departments}
+          t={t}
+          back={() => {
+            setReceipt(undefined);
+            setMode(false);
+          }}
+          again={
+            demo
+              ? () => {
+                  setPrior(receipt);
+                  setReceipt(undefined);
+                  setMode(true);
+                }
+              : undefined
+          }
+        />
+      </div>
+    );
   return (
-    <section className="rv-card">
-      <div className="rv-flex">
+    <section className="rv-shell pc-desk">
+      <div className="rv-flex pj-nav">
+        {lang && (
+          <button className="pc-return" disabled={busy} onClick={goHome}>
+            <ArrowLeft size={16} />
+            {t("Home", "मुख्य पृष्ठ", "मुख्यपृष्ठ")}
+          </button>
+        )}
         {demo ? (
           <button aria-pressed={mode} onClick={() => setMode(true)}>
             {t("New report", "नई शिकायत", "नवीन तक्रार")}
@@ -303,12 +401,19 @@ export function CitizenDesk({ catalog, t, demo }: { catalog: Catalog; t: Copy; d
         ) : (
           <Link href="/">{t("New report", "नई शिकायत", "नवीन तक्रार")}</Link>
         )}
-        <button aria-pressed={!mode} onClick={() => setMode(false)}>
+        <button
+          aria-pressed={!mode}
+          onClick={() => {
+            setRestored({ proof: site.local, version: restored.version + 1 });
+            setMode(false);
+          }}
+        >
           {t("Track existing complaint", "शिकायत की स्थिति", "तक्रार तपासा")}
         </button>
       </div>
       {mode && demo ? (
         <form
+          className="pj-compose"
           onSubmit={async (e) => {
             e.preventDefault();
             if (site.pending || busy) return;
@@ -339,6 +444,7 @@ export function CitizenDesk({ catalog, t, demo }: { catalog: Catalog; t: Copy; d
                 siteSaved: result.siteSaved,
               });
               setSite({ pending: false });
+              setRestored({ version: 0 });
               setDraft("");
               setOriginal("");
               setPrior(undefined);
@@ -350,97 +456,180 @@ export function CitizenDesk({ catalog, t, demo }: { catalog: Catalog; t: Copy; d
             }
           }}
         >
-          <h2>{t("What happened?", "क्या हुआ?", "काय झाले?")}</h2>
-          <p>
-            {t(
-              "This report goes to Mira on this training server. Use fictional examples only.",
-              "प्रशिक्षण के लिए केवल काल्पनिक जानकारी दें।",
-              "प्रशिक्षणासाठी फक्त काल्पनिक माहिती द्या.",
-            )}
-          </p>
-          {prior && <p>Related to {prior.report}</p>}
-          <label>
-            {t("Training category", "प्रशिक्षण श्रेणी", "प्रशिक्षण प्रकार")}
-            <select value={cat} onChange={(e) => setCat(e.target.value)}>
-              {catalog.categories.map((c) => (
-                <option value={c.id} key={c.id}>
-                  {c.id} · {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p>
-            Vazirabad · Nanded · {catalog.categories.find((c) => c.id === cat)?.days}{" "}
-            {t("days", "दिन", "दिवस")}
-          </p>
-          <label>
-            {t("Describe the issue", "समस्या लिखें", "समस्या लिहा")}
-            <textarea
-              name="description"
-              required
-              minLength={5}
-              maxLength={2000}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-            />
-          </label>
-          <SiteInput onChange={setSite} t={t} />
-          <div className="rv-flex">
-            <button
-              type="button"
-              onClick={() => {
-                const clean = reviewDictation(draft);
-                setOriginal(draft);
-                setDraft(clean.draft);
-                setProtect((v) => v || clean.protected);
-                setError(
-                  clean.needs_confirmation
-                    ? t("Review the wording before saving.", "विवरण जाँचें।", "तपशील तपासा.")
-                    : "",
-                );
+          <div className="pj-description">
+            <h1>{t("What happened?", "क्या हुआ?", "काय झाले?")}</h1>
+            <p>
+              {t(
+                "This report goes to Mira on this training server. Use fictional examples only.",
+                "प्रशिक्षण के लिए केवल काल्पनिक जानकारी दें।",
+                "प्रशिक्षणासाठी फक्त काल्पनिक माहिती द्या.",
+              )}
+            </p>
+            <div className="pj-town" aria-hidden="true" />
+            <div className="rv-card">
+              {prior && <p>Related to {prior.report}</p>}
+              <label>
+                {t("Training category", "प्रशिक्षण श्रेणी", "प्रशिक्षण प्रकार")}
+                <select value={cat} onChange={(e) => setCat(e.target.value)}>
+                  {catalog.categories.map((c) => (
+                    <option value={c.id} key={c.id}>
+                      {c.id} · {c.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p>
+                {t("Demo routing area", "डेमो क्षेत्र", "डेमो क्षेत्र")} · Vazirabad · Nanded ·{" "}
+                {catalog.categories.find((c) => c.id === cat)?.days} {t("days", "दिन", "दिवस")}
+              </p>
+              <label>
+                {t("Describe the issue", "समस्या लिखें", "समस्या लिहा")}
+                <textarea
+                  name="description"
+                  required
+                  minLength={5}
+                  maxLength={2000}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+              </label>
+            </div>
+          </div>
+          <div className="rv-card pj-evidence">
+            <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={t} />
+            <Vault<DraftData>
+              scope="citizen-demo"
+              data={{ text: draft, category: cat, proof: site.local, protect }}
+              t={t}
+              restore={(d) => {
+                setDraft(d.text);
+                setCat(d.category);
+                setProtect(!!d.protect);
+                setRestored({ proof: d.proof, version: restored.version + 1 });
               }}
-            >
-              {t("Review dictation", "आवाज़ जाँचें", "मजकूर तपासा")}
-            </button>
-            {original && (
+            />
+            <div className="rv-flex">
               <button
                 type="button"
                 onClick={() => {
-                  setDraft(original);
-                  setOriginal("");
+                  const clean = reviewDictation(draft);
+                  setOriginal(draft);
+                  setDraft(clean.draft);
+                  setProtect((v) => v || clean.protected);
+                  setError(
+                    clean.needs_confirmation
+                      ? t("Review the wording before saving.", "विवरण जाँचें।", "तपशील तपासा.")
+                      : "",
+                  );
                 }}
               >
-                {t("Use original", "मूल पाठ", "मूळ वापरा")}
+                {t("Review dictation", "आवाज़ जाँचें", "मजकूर तपासा")}
               </button>
-            )}
-            <button disabled={busy || site.pending} className="rv-primary">
-              {t("Save report", "दर्ज करें", "नोंदवा")}
-            </button>
+              {original && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft(original);
+                    setOriginal("");
+                  }}
+                >
+                  {t("Use original", "मूल पाठ", "मूळ वापरा")}
+                </button>
+              )}
+              <button disabled={busy || site.pending} className="rv-primary">
+                {t("Save report", "दर्ज करें", "नोंदवा")}
+              </button>
+            </div>
           </div>
         </form>
       ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            setReceipt({
-              report: String(f.get("id")).toUpperCase(),
-              secret: String(f.get("token")),
-            });
-          }}
-        >
-          <label>
-            {t("Receipt ID", "रसीद", "पावती")}
-            <input name="id" required pattern="GRV-[0-9]{5,}" placeholder="GRV-00801" />
-          </label>
-          <label>
-            {t("Private access code", "निजी कोड", "खाजगी कोड")}
-            <input name="token" type="password" required pattern="[a-f0-9]{64}" />
-          </label>
-          <button className="rv-primary">{t("Open receipt", "रसीद खोलें", "पावती उघडा")}</button>
-        </form>
+        <div className="pj-compose pj-track">
+          <div>
+            <h1>{t("Track a report", "शिकायत की स्थिति", "तक्रारीची स्थिती")}</h1>
+            <div className="pj-map" aria-hidden="true" />
+          </div>
+          <form
+            className="rv-card"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              setReceipt({
+                report: String(f.get("id")).toUpperCase(),
+                secret: String(f.get("token")),
+              });
+            }}
+          >
+            <label>
+              {t("Receipt ID", "रसीद", "पावती")}
+              <input name="id" required pattern="GRV-[0-9]{5,}" placeholder="GRV-00801" />
+            </label>
+            <label>
+              {t("Private access code", "निजी कोड", "खाजगी कोड")}
+              <input name="token" type="password" required pattern="[a-f0-9]{64}" />
+            </label>
+            <button className="rv-primary">{t("Open receipt", "रसीद खोलें", "पावती उघडा")}</button>
+          </form>
+        </div>
       )}
       {error && <p role="alert">{error}</p>}
     </section>
+  );
+}
+
+function Comparison({ report, secret, t }: { report: string; secret: string; t: Copy }) {
+  const [show, setShow] = useState(false);
+  const [photos, setPhotos] = useState<{ image: string; kind: string; at: string }[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!show) return;
+    const ctrl = new AbortController();
+    const close = () => {
+      ctrl.abort();
+      setPhotos([]);
+      setShow(false);
+    };
+    const timer = setTimeout(close, 60000);
+    document.addEventListener("visibilitychange", close);
+    api<{ photos: typeof photos }>({ op: "comparison", report }, secret, ctrl.signal)
+      .then((r) => {
+        if (!ctrl.signal.aborted) setPhotos(r.photos);
+      })
+      .catch((e) => {
+        if (!ctrl.signal.aborted) setError(explain(e, t));
+      });
+    return () => {
+      ctrl.abort();
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", close);
+    };
+  }, [show, report, secret, t]);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => {
+          setError("");
+          setPhotos([]);
+          setShow(!show);
+        }}
+      >
+        {show
+          ? t("Hide photos", "फ़ोटो छिपाएँ", "फोटो लपवा")
+          : t("Review repair photos", "मरम्मत की तस्वीरें", "दुरुस्तीचे फोटो")}
+      </button>
+      {show && error && <p role="alert">{error}</p>}
+      <div className="rv-compare">
+        {photos.map((p) => (
+          <figure key={p.kind}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={"data:image/jpeg;base64," + p.image} alt={p.kind} />
+            <figcaption>
+              {p.kind === "before" ? t("Before", "पहले", "आधी") : t("After", "बाद में", "नंतर")} ·{" "}
+              {date(p.at)} IST
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
   );
 }

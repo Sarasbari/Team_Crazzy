@@ -11,6 +11,7 @@ import { CitizenTrackBar } from "@/components/citizen/track-bar";
 import type { CitizenRecordState, CitizenStep } from "@/components/citizen/types";
 import { useVoiceRecorder } from "@/components/citizen/use-voice-recorder";
 import { PrivateReceipt } from "@/components/resolution/citizen";
+import { Vault, type DraftData } from "@/components/resolution/vault";
 import { SiteInput, type Proof } from "@/components/resolution/site";
 import { api, localize, type Catalog, type Row } from "@/components/resolution/model";
 import { demoFailures, type DemoPreset } from "@/lib/constants/demo-presets";
@@ -39,7 +40,10 @@ export function CitizenFlow({
   const [welcome, setWelcome] = useState(!initialPreset);
   const [lookup, setLookup] = useState(false);
   const [receiptSecret, setReceiptSecret] = useState("");
-  const [site, setSite] = useState<{ proof?: Proof; pending: boolean }>({ pending: false });
+  const [restored, setRestored] = useState<{ proof?: Proof; version: number }>({ version: 0 });
+  const [site, setSite] = useState<{ local?: Proof; proof?: Proof; pending: boolean }>({
+    pending: false,
+  });
   const submission = useRef<{ body: string; key: string; token: string } | null>(null);
 
   const [simulation, setSimulation] = useState(initialPreset?.simulation);
@@ -63,7 +67,7 @@ export function CitizenFlow({
     clarify: boolean;
   } | null>(null);
   const [voiceUndo, setVoiceUndo] = useState<{ before: string; after: string } | null>(null);
-  const protectVoice = useRef(false);
+  const [protectVoice, setProtectVoice] = useState(false);
   const appendSpeech = (text: string) => {
     const next = [complaintText.trimEnd(), text].filter(Boolean).join(" ");
     setVoiceUndo({ before: complaintText, after: next });
@@ -95,7 +99,7 @@ export function CitizenFlow({
     lang,
     errMicDenied: t.errMicDenied,
     onTranscript: (transcript, draft, clarify, protect) => {
-      if (protect) protectVoice.current = true;
+      if (protect) setProtectVoice(true);
       if (draft !== undefined) setSpeech({ original: transcript, draft, clarify: !!clarify });
       else appendSpeech(transcript);
       setStep1Error(null);
@@ -163,7 +167,7 @@ export function CitizenFlow({
             "content-type": "application/json",
             "Idempotency-Key": key,
             "x-receipt-token": token,
-            ...(protectVoice.current ? { "x-protected-dictation": "1" } : {}),
+            ...(protectVoice ? { "x-protected-dictation": "1" } : {}),
           },
           body,
         },
@@ -410,6 +414,7 @@ export function CitizenFlow({
       submission.current = null;
       setCategory("");
       setSite({ pending: false });
+      setRestored({ version: 0 });
       setSiteSaved(undefined);
       setLookup(true);
       setStep(3);
@@ -435,7 +440,7 @@ export function CitizenFlow({
   function resetToNewGrievance() {
     setSpeech(null);
     setVoiceUndo(null);
-    protectVoice.current = false;
+    setProtectVoice(false);
     setLookup(false);
     setTrackInput("");
     setWelcome(true);
@@ -445,6 +450,7 @@ export function CitizenFlow({
     setCategory("");
     setSiteSaved(undefined);
     setSite({ pending: false });
+    setRestored({ version: 0 });
     setPlace(null);
     setSimulation(undefined);
     setSaveWarning("");
@@ -492,6 +498,45 @@ export function CitizenFlow({
           ? `${record.recommended_department_name} (${record.recommended_department_id}) · Pending Review`
           : "District Coordination Triage";
 
+  if (resolution && step === 3 && record && receiptSecret)
+    return (
+      <div className="rv-shell pc-desk">
+        <button className="pc-return" onClick={resetToNewGrievance}>
+          ← {copy("New report", "नई शिकायत", "नवीन तक्रार")}
+        </button>
+        <PrivateReceipt
+          managed
+          siteSaved={lookup ? undefined : siteSaved}
+          report={record.grievance_id}
+          secret={receiptSecret}
+          t={copy}
+          onProgress={(row) =>
+            setRecord((prev) =>
+              prev?.grievance_id === row.report
+                ? {
+                    ...prev,
+                    status: row.status as OfficialStatus,
+                    department_id: row.department ?? null,
+                    department_name: null,
+                  }
+                : prev,
+            )
+          }
+        />
+        <details className="pc-summary-fold">
+          <summary>{copy("Original receipt", "मूल रसीद", "मूळ पावती")}</summary>
+          <CitizenStep3Receipt
+            t={t}
+            record={record}
+            copiedId={copiedId}
+            statusSteps={statusSteps}
+            effectiveDeptDisplay={effectiveDeptDisplay}
+            onCopyId={handleCopyId}
+            onResetNew={resetToNewGrievance}
+          />
+        </details>
+      </div>
+    );
   if (welcome)
     return (
       <Welcome
@@ -748,7 +793,32 @@ export function CitizenFlow({
                 )}
                 <div hidden={step !== 1}>
                   <div className="rv-card">
-                    <SiteInput onChange={setSite} t={copy} />
+                    <SiteInput
+                      key={restored.version}
+                      initial={restored.proof}
+                      onChange={setSite}
+                      t={copy}
+                    />
+                    <Vault<DraftData>
+                      scope="citizen-main"
+                      data={{
+                        text: complaintText,
+                        category,
+                        protect: protectVoice,
+                        taluka: selectedTaluka,
+                        locality: selectedLocality,
+                        proof: site.local,
+                      }}
+                      t={copy}
+                      restore={(d) => {
+                        setProtectVoice((old) => old || !!d.protect);
+                        setComplaintText(d.text);
+                        setCategory(d.category);
+                        setSelectedTaluka(d.taluka ?? "");
+                        setSelectedLocality(d.locality ?? "");
+                        setRestored({ proof: d.proof, version: restored.version + 1 });
+                      }}
+                    />
                     <p>
                       {copy(
                         "Confirmation shares consented site details with assigned staff. Protected reports exclude site details.",
@@ -867,27 +937,6 @@ export function CitizenFlow({
                     )}
                   </button>
                 </form>
-              )}
-              {resolution && step === 3 && record && receiptSecret && (
-                <PrivateReceipt
-                  managed
-                  siteSaved={lookup ? undefined : siteSaved}
-                  report={record.grievance_id}
-                  secret={receiptSecret}
-                  t={copy}
-                  onProgress={(row) =>
-                    setRecord((prev) =>
-                      prev?.grievance_id === row.report
-                        ? {
-                            ...prev,
-                            status: row.status as OfficialStatus,
-                            department_id: row.department ?? null,
-                            department_name: null,
-                          }
-                        : prev,
-                    )
-                  }
-                />
               )}
             </div>
           </>
