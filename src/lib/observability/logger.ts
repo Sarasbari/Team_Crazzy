@@ -4,7 +4,16 @@
  * Emits one JSON object per line so logs stay greppable and machine-readable in
  * serverless environments. Never pass raw complaint text or identity fields in
  * `fields`; this logger also drops known-sensitive keys defensively.
+ *
+ * Events are also mirrored as OpenTelemetry log records (to Loki via the OTLP
+ * collector) and counters (to Prometheus) when OTEL_EXPORTER_OTLP_ENDPOINT is set.
  */
+
+import {
+  emitOtelLog,
+  recordHttpRequestMetric,
+  recordLogEventMetric,
+} from "@/lib/telemetry/otel";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -46,11 +55,12 @@ export function logEvent(
   event: string,
   fields: Record<string, unknown> = {}
 ): void {
+  const safeFields = sanitize(fields);
   const entry = {
     ts: new Date().toISOString(),
     level,
     event,
-    ...sanitize(fields),
+    ...safeFields,
   };
   const line = JSON.stringify(entry);
 
@@ -63,6 +73,9 @@ export function logEvent(
   } else {
     console.log(line);
   }
+
+  emitOtelLog(level, event, safeFields);
+  recordLogEventMetric(level, event);
 }
 
 export function logRequest(params: {
@@ -72,6 +85,12 @@ export function logRequest(params: {
   durationMs: number;
   fields?: Record<string, unknown>;
 }): void {
+  recordHttpRequestMetric({
+    route: params.route,
+    method: params.method,
+    status: params.status,
+    durationMs: params.durationMs,
+  });
   logEvent(params.status >= 500 ? "error" : "info", "http.request", {
     route: params.route,
     method: params.method,

@@ -3,10 +3,23 @@ import { requireOfficerAuth } from "@/lib/auth/officer";
 import { jsonError } from "@/lib/http/responses";
 import { officerQueueQuerySchema } from "@/lib/schemas";
 import { getOfficerQueue } from "@/lib/services/officer-queue";
+import { recordHttpRequestMetric } from "@/lib/telemetry/otel";
 
 export async function GET(request: Request) {
+  const startedAt = Date.now();
+  const record = (status: number) =>
+    recordHttpRequestMetric({
+      route: "/api/v1/officer/queue",
+      method: "GET",
+      status,
+      durationMs: Date.now() - startedAt,
+    });
+
   const authError = requireOfficerAuth(request);
-  if (authError) return authError;
+  if (authError) {
+    record(authError.status);
+    return authError;
+  }
 
   const url = new URL(request.url);
   const parsedQuery = officerQueueQuerySchema.safeParse({
@@ -18,6 +31,7 @@ export async function GET(request: Request) {
   });
 
   if (!parsedQuery.success) {
+    record(400);
     return jsonError(
       parsedQuery.error.issues.map((i) => i.message).join("; "),
       400,
@@ -32,8 +46,10 @@ export async function GET(request: Request) {
       url.searchParams.get("exact") === "1",
       url.searchParams.get("total") === "1"
     );
+    record(200);
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
+    record(500);
     return jsonError(
       err instanceof Error ? err.message : "Officer queue query failed",
       500,
