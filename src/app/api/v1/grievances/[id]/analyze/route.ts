@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { enforceRateLimit } from "@/lib/http/guards";
 import { jsonError, normalizeGrievanceIdParam } from "@/lib/http/responses";
-import { logEvent, logRequest } from "@/lib/observability/logger";
+import { logEvent } from "@/lib/observability/logger";
 import { analyzeGrievancePipeline } from "@/lib/orchestrator/analyze";
 import { scheduleLangfuseFlush } from "@/lib/telemetry/langfuse";
 
@@ -122,18 +122,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       claim,
       simulation,
     });
-    logRequest({
-      route: "/api/v1/grievances/[id]/analyze",
-      method: "POST",
-      status: 200,
-      durationMs: Date.now() - startedAt,
-      fields: {
-        grievance_id: grievanceId,
-        workflow_stage: result.workflow_stage,
-        category_id: result.category_id,
-        department_id: result.department_id,
-        retry,
-      },
+    logEvent("info", "analyze.completed", {
+      grievance_id: grievanceId,
+      workflow_stage: result.workflow_stage,
+      category_id: result.category_id,
+      department_id: result.department_id,
+      retry,
+      duration_ms: Date.now() - startedAt,
     });
     return NextResponse.json(
       {

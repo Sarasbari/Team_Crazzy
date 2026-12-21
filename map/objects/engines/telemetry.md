@@ -23,6 +23,7 @@ Server-side OpenTelemetry instrumentation (`src/instrumentation.ts`, `src/lib/te
 ## Shape
 
 - `ensureLangfuseTelemetry()`: initializes `NodeSDK` + `LangfuseSpanProcessor` once per runtime.
+- `createHttpRequestSpanProcessor()` (`src/lib/telemetry/http-spans.ts`): derives `nivaran_http_requests_total`, duration histograms, and `http.request` logs from Next.js `BaseServer.handleRequest` spans for every page/API request.
 - `buildLangfuseTraceUrl()`: builds Langfuse v3 `/project/<LANGFUSE_PROJECT_ID>/traces/<traceId>` URLs when `LANGFUSE_PROJECT_ID` is configured.
 - `scheduleLangfuseFlush()` & `withTracedSpan()`: registers `after()` flush hook and masks span PII.
 - `logEvent()` / `logRequest()`: emits structured JSON logs without leaking PII.

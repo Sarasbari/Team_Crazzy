@@ -6,6 +6,11 @@ import { connect } from "node:net";
 import { cp, stat, readdir } from "node:fs/promises";
 import { key, seededCity } from "./seed-city";
 import { digest } from "../src/lib/auth/receipt";
+import {
+  ensureGatewayTelemetry,
+  flushGatewayTelemetry,
+  recordGatewayRequest,
+} from "../src/lib/telemetry/gateway";
 
 const host = "127.0.0.1";
 const roles = ["citizen", "officer", "department", "worker", "admin"];
@@ -72,6 +77,38 @@ const procedures = new Map(
     "civic_intelligence",
   ].map((name) => ["/rest/v1/rpc/" + name, name]),
 );
+const gatewayRoutes = new Set([
+  "/",
+  "/resolution",
+  "/my-cases",
+  "/icon",
+  "/apple-icon",
+  "/api/v1/resolution",
+  "/api/v1/intake/voice",
+  "/api/v1/system/health",
+  "/training/news",
+  "/training/cases",
+  "/training/features",
+  "/training/incidents",
+  "/training/review",
+  "/api/v1/citizen/account",
+  "/api/v1/issues",
+  "/api/v1/discovery",
+  "/api/v1/collective",
+  "/api/v1/village",
+  "/api/v1/intelligence",
+]);
+function telemetryRoute(path: string): string {
+  if (gatewayRoutes.has(path)) return path;
+  if (/^\/(?:training|api\/v1)\//.test(path)) {
+    return path.startsWith("/training/") ? "/training/*" : "/api/v1/*";
+  }
+  if (/^\/my-cases\/[^/]+$/.test(path)) return "/my-cases/[id]";
+  if (path.startsWith("/_next/static/")) return "/_next/static/*";
+  if (path.startsWith("/paper/")) return "/paper/*";
+  if (path.startsWith("/fonts/")) return "/fonts/*";
+  return "/*";
+}
 const url = (port: number) => "http://" + host + ":" + port;
 
 async function listen(server: Server, port = 0) {
@@ -112,6 +149,7 @@ async function build() {
 }
 
 async function main() {
+  ensureGatewayTelemetry();
   const controls =
     !dev && ["seed", "reset"].includes(command)
       ? [devControl, control]
@@ -292,7 +330,9 @@ async function main() {
   process.on("exit", () => child.kill());
   child.on("exit", () => process.exit(1));
   for (const signal of ["SIGTERM", "SIGINT"])
-    process.once(signal, () => process.exit(0));
+    process.once(signal, () => {
+      void flushGatewayTelemetry().finally(() => process.exit(0));
+    });
   for (let i = 0; i < 450; i++) {
     const probeResponse = await fetch(url(port), {
       signal: AbortSignal.timeout(10000),
@@ -309,6 +349,19 @@ async function main() {
   function portal(role: string, external: number) {
     const citizen = role === "citizen";
     return createServer(async (req, res) => {
+      const startedAt = performance.now();
+      let forwarded = false;
+      const requestPath = req.url?.split("?")[0] || "/";
+      res.once("finish", () => {
+        if (forwarded) return;
+        recordGatewayRequest({
+          role,
+          method: req.method || "GET",
+          route: telemetryRoute(requestPath),
+          status: res.statusCode,
+          durationMs: performance.now() - startedAt,
+        });
+      });
       try {
         if (
           req.headers.host !== host + ":" + external ||
@@ -366,6 +419,7 @@ async function main() {
             headers: { "content-type": mime },
             body: Buffer.concat(chunks),
           });
+          forwarded = true;
           return res
             .writeHead(voice.status, { "content-type": "application/json" })
             .end(await voice.text());
@@ -487,6 +541,7 @@ async function main() {
           body,
           redirect: "manual",
         });
+        forwarded = true;
         const bytes = Buffer.from(await response.arrayBuffer());
         if (op === "list" && response.ok && !citizen) {
           const desk = JSON.parse(bytes.toString());

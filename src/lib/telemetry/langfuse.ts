@@ -10,6 +10,7 @@ import {
   createOtelExporters,
   getOtelServiceName,
 } from "@/lib/telemetry/otel";
+import { createHttpRequestSpanProcessor } from "@/lib/telemetry/http-spans";
 
 const globalForTelemetry = globalThis as unknown as {
   __nivaranLangfuseProcessor?: LangfuseSpanProcessor | null;
@@ -104,7 +105,12 @@ export function ensureLangfuseTelemetry(): LangfuseSpanProcessor | null {
   const otel = createOtelExporters();
   const spanProcessors: SpanProcessor[] = [];
   if (processor) spanProcessors.push(processor);
-  if (otel.spanProcessor) spanProcessors.push(otel.spanProcessor);
+  if (otel.spanProcessor) {
+    // Derive per-request HTTP metrics and logs from Next.js request spans so
+    // every page and API route is represented in Prometheus and Loki.
+    spanProcessors.push(createHttpRequestSpanProcessor());
+    spanProcessors.push(otel.spanProcessor);
+  }
 
   if (spanProcessors.length === 0 && !otel.logRecordProcessor && !otel.metricReader) {
     globalForTelemetry.__nivaranLangfuseProcessor = null;
