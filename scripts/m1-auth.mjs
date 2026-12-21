@@ -40,7 +40,7 @@ async function main() {
   const project = /^https:\/\/([a-z0-9]{20})\.supabase\.co$/.exec(url || "")?.[1];
   if (!project || !app.NEXT_PUBLIC_SUPABASE_ANON_KEY) throw Error("Check .env.local Supabase URL and anon key.");
   console.log("Project", project, "\nGoogle redirect URI", url + "/auth/v1/callback");
-  console.log("Supabase redirect URL", "http://localhost:3000/citizen/callback");
+  console.log("Supabase redirect URL", "http://127.0.0.1:3200/citizen/callback");
   console.log("Configured locally", { google: !!patch.external_google_enabled, phone: !!patch.external_phone_enabled });
   const options = () => ({ redirect: "error", signal: AbortSignal.timeout(15000) });
   if (args[0] === "--apply") {

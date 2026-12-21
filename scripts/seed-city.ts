@@ -72,9 +72,10 @@ export async function seededCity() {
   `);
   const actor = "11111111-1111-4111-8111-111111111111";
   await db.query(
-    "insert into citizen_profiles values($1,'Aarav','Nanded','CIDCO')",
+    "insert into citizen_profiles(owner_id,display_name,taluka,locality) values($1,'Aarav','Nanded','CIDCO')",
     [actor],
   );
+  await db.query("update citizen_profiles set surname='Patil',phone='9000000000',address='Demo House, CIDCO' where owner_id=$1",[actor]);
   await db.query(
     "insert into citizen_cases(grievance_id,citizen_id) select unnest($1::text[]),$2",
     [[...receipts.keys()], actor],
@@ -86,13 +87,58 @@ export async function seededCity() {
       jsonb_build_object('lang','en','title','Water supply reports in the district',
         'body',count(*)::text || ' reports in the training history belong to the Water Supply Department. Use C003 for a pipeline leak.'),
       now()-interval '1 hour',now()+interval '7 days','published'
-      from grievances where department_id='D002';`);
+      from grievances where department_id='D002' and not sensitive and not identity_hiding;
+    insert into village_items(id,author,taluka,locality,kind,office,content,starts,ends,state)
+    select gen_random_uuid(),gen_random_uuid(),'Nanded','CIDCO','notice','Nanded training office',
+      jsonb_build_object('lang','en','title',title,'body',body),
+      now()-age,now()+interval '7 days','published' from (values
+        ('How to follow a repair in your neighbourhood','Open My Cases and choose your receipt. Review the progress timeline and any approved repair photos. If the issue remains, use the dispute option on the receipt.',interval '10 minutes'),
+        ('Keep your private receipt code safe','Use your private code to track a protected report. Keep it separate from public comments and photographs.',interval '2 hours'),
+        ('Add a useful location to your report','Include a landmark and written address. Check the map pin before sending.',interval '3 hours')
+      ) as notices(title,body,age);`);
+  // Snapshots contain aggregate counts only. Never send individual records to the feed.
+  const edition = (
+    await db.query<{
+      id: string;
+      total: number;
+      closed: number;
+      resolved: number;
+      active: number;
+      submitted: number;
+      first: string;
+      last: string;
+    }>(`
+    select department_id as id, count(*)::int as total,
+      count(*) filter(where status='Closed')::int as closed,
+      count(*) filter(where status='Resolved')::int as resolved,
+      count(*) filter(where status='In Progress')::int as active,
+      count(*) filter(where status='Submitted')::int as submitted,
+      min(submission_date)::text as first, max(submission_date)::text as last
+    from grievances g join category_master c using(category_id)
+    join departments d using(department_id)
+    where c.responsible_department_id=g.department_id
+      and g.data_origin='SYNTHETIC_DEMO' and not g.sensitive and not g.identity_hiding
+      and not c.sensitive and not c.identity_hiding
+    group by department_id having count(*)>=5 order by department_id`)
+  ).rows;
   const reviewer = "22222222-2222-4222-8222-222222222222";
   const publisher = "33333333-3333-4333-8333-333333333333";
-  await db.query("insert into residence_reviewers values($1,'Nanded',now()+interval '1 day')",[reviewer]);
-  await db.query("insert into issue_reviewers values($1,'D002','Nanded',now()+interval '1 day')",[reviewer]);
-  await db.query("insert into village_grants values($1,'Nanded','CIDCO','moderate','Training review office',now()+interval '1 day'),($2,'Nanded','CIDCO','publish','Training district office',now()+interval '1 day')",[reviewer,publisher]);
-  await db.query("insert into collective_staff values($1,'CIDCO','D002','officer',now()+interval '1 day')",[reviewer]);
+  await db.query(
+    "insert into residence_reviewers values($1,'Nanded',now()+interval '1 day')",
+    [reviewer],
+  );
+  await db.query(
+    "insert into issue_reviewers values($1,'D002','Nanded',now()+interval '1 day')",
+    [reviewer],
+  );
+  await db.query(
+    "insert into village_grants values($1,'Nanded','CIDCO','moderate','Training review office',now()+interval '1 day'),($2,'Nanded','CIDCO','publish','Training district office',now()+interval '1 day')",
+    [reviewer, publisher],
+  );
+  await db.query(
+    "insert into collective_staff values($1,'CIDCO','D002','officer',now()+interval '1 day')",
+    [reviewer],
+  );
   const sessions = new Map<string, string>();
   for (const name of ["Mira", "Lead D002", "Crew D002", "Dev"]) {
     const member = members.find((m) => m.person === name)!;
@@ -115,16 +161,33 @@ export async function seededCity() {
   if (receipts.size !== 12) throw Error("Invalid citizen seed");
   console.log("citizen", receipts.size);
   // Training personas are limited to the original fixture members of the listening role.
-  const logins=new Map<string,Promise<string>>();
-  async function sessionFor(role:string,person:string){
-    const member=members.find(m=>m.role===role&&m.person===person);
-    if(!member)throw Error("Unknown training member");
-    const known=logins.get(member.id);
-    if(known)return known;
-    const token=key();
-    const login=rpc(digest(codes[member.id]!),"login",{member:member.id,session:digest(token)}).then(()=>token);
-    logins.set(member.id,login);
-    try{return await login}catch(error){logins.delete(member.id);throw error}
+  const logins = new Map<string, Promise<string>>();
+  async function sessionFor(role: string, person: string) {
+    const member = members.find((m) => m.role === role && m.person === person);
+    if (!member) throw Error("Unknown training member");
+    const known = logins.get(member.id);
+    if (known) return known;
+    const token = key();
+    const login = rpc(digest(codes[member.id]!), "login", {
+      member: member.id,
+      session: digest(token),
+    }).then(() => token);
+    logins.set(member.id, login);
+    try {
+      return await login;
+    } catch (error) {
+      logins.delete(member.id);
+      throw error;
+    }
   }
-  return { ...fixture, sessions, receipts, actor, reviewer,publisher, sessionFor };
+  return {
+    ...fixture,
+    edition,
+    sessions,
+    receipts,
+    actor,
+    reviewer,
+    publisher,
+    sessionFor,
+  };
 }

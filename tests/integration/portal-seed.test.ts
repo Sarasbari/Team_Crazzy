@@ -4,8 +4,17 @@ import { seededCity } from "../../scripts/seed-city";
 import { digest } from "../../src/lib/auth/receipt";
 
 test("Paper City imports all rows, scopes resident history and enforces each training role", async () => {
-  const { db, sessions, receipts, rpc, actor } = await seededCity();
+  const { db, sessions, receipts, rpc, actor, edition } = await seededCity();
   try {
+    const water = edition.find((row) => row.id === "D002")!;
+    assert.equal(water.total, 84);
+    assert.equal(water.closed, 33);
+    assert.equal(water.resolved, 27);
+    assert.ok(edition.every((row) => Number(row.total) >= 5));
+    assert.doesNotMatch(
+      JSON.stringify(edition),
+      /GRV-|complaint_text|locality|receipt/,
+    );
     const result = await db.query(`
       select (select count(*)::int from departments) departments,
         (select count(*)::int from category_master) categories,
@@ -45,11 +54,16 @@ test("Paper City imports all rows, scopes resident history and enforces each tra
         assert.ok(rows.every((r) => r.department === "D002"));
       }
     }
-    const board = await db.query<{ n: number }>(
-      "select jsonb_array_length(village_board($1,$2)->'items') n",
+    const board = await db.query<{ title: string }>(
+      "select item->'content'->>'title' title from jsonb_array_elements(village_board($1,$2)->'items') item",
       [actor, { op: "board", taluka: "Nanded", locality: "CIDCO" }],
     );
-    assert.equal(board.rows[0]?.n, 1);
+    assert.deepEqual(board.rows.map((row) => row.title).sort(), [
+      "Add a useful location to your report",
+      "How to follow a repair in your neighbourhood",
+      "Keep your private receipt code safe",
+      "Water supply reports in the district",
+    ]);
   } finally {
     await db.close();
   }
@@ -60,36 +74,62 @@ import { IncomingMessage } from "node:http";
 import { Socket } from "node:net";
 import { randomUUID } from "node:crypto";
 
-test("Officer analysis preserves separate receipts and rejects protected, cross-role and unrelated links",async()=>{
- const city=await seededCity();
- const {db,sessions,rpc}=city;
- const request=(input:object,role="officer",path="/training/review")=>{
-   const req=new IncomingMessage(new Socket());
-   req.method="POST";
-   req.headers["content-type"]="application/json";
-   req.push(JSON.stringify(input));req.push(null);
-   return deskTool(city,role,sessions.get(role)!,path,req);
- };
- try{
-   const reports=[];
-   for(let i=0;i<2;i++){
-     const {report}=await rpc(digest(randomUUID()),"demo_intake",{key:randomUUID(),description:"Burst pipeline beside the garden gate",category:"C003"});
-     reports.push(report);
-   }
-   const input={report:reports[0],link:reports[1]};
-   const restricted=(await db.query<{id:string}>("select grievance_id id from grievances where sensitive limit 1")).rows[0]!.id;
-   assert.equal((await request({report:restricted})).status,403);
-   assert.equal((await request({...input,link:"GRV-00001"})).status,403);
-   for(const role of ["worker","admin","department"]) assert.equal((await request(input,role)).status,403);
-   await assert.rejects(city.sessionFor("worker","Mira"));
-   for(let i=0;i<2;i++){
-     const review=await request(input);
-     assert.equal(review.status,200);
-     assert.match(JSON.stringify(review.data),/risk_band/);
-   }
-   const incidents=await request({},"officer","/training/incidents");
-   assert.equal((incidents.data as unknown[]).length,1);
-   assert.deepEqual((incidents.data as {reports:string[]}[])[0]!.reports,reports);
-   assert.equal((await db.query("select * from resolution_events where action='INCIDENT_LINK'")).rows.length,2);
- }finally{await db.close()}
+test("Officer analysis preserves separate receipts and rejects protected, cross-role and unrelated links", async () => {
+  const city = await seededCity();
+  const { db, sessions, rpc } = city;
+  const request = (
+    input: object,
+    role = "officer",
+    path = "/training/review",
+  ) => {
+    const req = new IncomingMessage(new Socket());
+    req.method = "POST";
+    req.headers["content-type"] = "application/json";
+    req.push(JSON.stringify(input));
+    req.push(null);
+    return deskTool(city, role, sessions.get(role)!, path, req);
+  };
+  try {
+    const reports = [];
+    for (let i = 0; i < 2; i++) {
+      const { report } = await rpc(digest(randomUUID()), "demo_intake", {
+        key: randomUUID(),
+        description: "Burst pipeline beside the garden gate",
+        category: "C003",
+      });
+      reports.push(report);
+    }
+    const input = { report: reports[0], link: reports[1] };
+    const restricted = (
+      await db.query<{ id: string }>(
+        "select grievance_id id from grievances where sensitive limit 1",
+      )
+    ).rows[0]!.id;
+    assert.equal((await request({ report: restricted })).status, 403);
+    assert.equal((await request({ ...input, link: "GRV-00001" })).status, 403);
+    for (const role of ["worker", "admin", "department"])
+      assert.equal((await request(input, role)).status, 403);
+    await assert.rejects(city.sessionFor("worker", "Mira"));
+    for (let i = 0; i < 2; i++) {
+      const review = await request(input);
+      assert.equal(review.status, 200);
+      assert.match(JSON.stringify(review.data), /risk_band/);
+    }
+    const incidents = await request({}, "officer", "/training/incidents");
+    assert.equal((incidents.data as unknown[]).length, 1);
+    assert.deepEqual(
+      (incidents.data as { reports: string[] }[])[0]!.reports,
+      reports,
+    );
+    assert.equal(
+      (
+        await db.query(
+          "select * from resolution_events where action='INCIDENT_LINK'",
+        )
+      ).rows.length,
+      2,
+    );
+  } finally {
+    await db.close();
+  }
 });
