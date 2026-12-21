@@ -29,12 +29,6 @@ export async function GET() {
 
   const healthy = dbStatus === "ok";
   const latencyMs = Date.now() - startedAt;
-  recordHttpRequestMetric({
-    route: "/api/v1/system/health",
-    method: "GET",
-    status: healthy ? 200 : 503,
-    durationMs: latencyMs,
-  });
 
   return NextResponse.json(
     {

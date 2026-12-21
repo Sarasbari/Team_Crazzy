@@ -83,6 +83,7 @@ export function logRequest(params: {
   method: string;
   status: number;
   durationMs: number;
+  source?: string;
   fields?: Record<string, unknown>;
 }): void {
   recordHttpRequestMetric({
@@ -90,12 +91,14 @@ export function logRequest(params: {
     method: params.method,
     status: params.status,
     durationMs: params.durationMs,
+    source: params.source,
   });
   logEvent(params.status >= 500 ? "error" : "info", "http.request", {
     route: params.route,
     method: params.method,
     status: params.status,
     duration_ms: params.durationMs,
+    ...(params.source ? { source: params.source } : {}),
     ...(params.fields ?? {}),
   });
 }

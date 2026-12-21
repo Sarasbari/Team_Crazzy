@@ -193,6 +193,7 @@ export function recordHttpRequestMetric(params: {
   method: string;
   status: number;
   durationMs: number;
+  source?: string;
 }): void {
   if (!isOtelExportEnabled()) return;
   try {
@@ -201,6 +202,7 @@ export function recordHttpRequestMetric(params: {
       "http.request.method": params.method,
       "http.route": params.route,
       "http.response.status_code": params.status,
+      ...(params.source ? { "http.request.source": params.source } : {}),
     };
     httpRequests.add(1, attributes);
     httpRequestDuration.record(params.durationMs, attributes);
