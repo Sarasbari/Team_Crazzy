@@ -91,7 +91,7 @@ export function PaperNav({
     home: t("Home", "होम", "मुख्यपृष्ठ"),
     news: t("News", "समाचार", "बातम्या"),
     announcements: t("Announcements", "घोषणाएँ", "घोषणा"),
-    nearby: t("Nearby", "आसपास", "जवळपास"),
+    nearby: t("Community", "समुदाय", "समुदाय"),
     cases: t("My Cases", "मेरी शिकायतें", "माझ्या तक्रारी"),
   };
   return (

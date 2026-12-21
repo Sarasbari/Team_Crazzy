@@ -77,9 +77,9 @@ function nextStep(t: Copy, stage: string) {
       );
     case "VERIFY":
       return t(
-        "The supervisor has approved the work. Your officer will verify it next.",
-        "पर्यवेक्षक की मंजूरी मिली। अब अधिकारी जाँच करेंगे।",
-        "पर्यवेक्षकांनी मंजुरी दिली. आता अधिकारी तपासतील.",
+        "The field team submitted its work. Your officer will check the result.",
+        "टीम ने काम प्रस्तुत किया। अब अधिकारी जाँच करेंगे।",
+        "पथकाने काम सादर केले. आता अधिकारी तपासतील.",
       );
     case "RESPONSE":
       return t(

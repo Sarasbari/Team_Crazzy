@@ -6,7 +6,7 @@ import { googleLogin, newCitizenClient, type Account } from "./account-session";
 import { AccountControls } from "./account-controls";
 import { CaseHistory } from "./case-history";
 import { Residence } from "./residence";
-import { PublicationPreview } from "./publication-preview";
+
 import type { Copy } from "@/components/resolution/model";
 import styles from "./my-cases.module.css";
 import {GoogleButton} from "./google-button";
@@ -27,7 +27,7 @@ export function MyCases({trigger,onDismiss,...props}: Props) {
   </div>
 }
 
-export function CaseSession({ t, id, secret, account, track, draft, close, entry, profileOnly }: Props & { close: () => void; entry?:boolean;profileOnly?:boolean }) {
+export function CaseSession({ t, id, secret, account, track, close, entry, profileOnly }: Props & { close: () => void; entry?:boolean;profileOnly?:boolean }) {
   const client = useRef<SupabaseClient | null>(account.session?.db ?? null);
   const active = useRef(true);
   const [phone, setPhone] = useState("");
@@ -169,13 +169,9 @@ export function CaseSession({ t, id, secret, account, track, draft, close, entry
           </label>}
           <button disabled={busy}>{t("Save to my account", "मेरे खाते में जोड़ें", "माझ्या खात्यात जोडा")}</button>
         </form>}
-      {process.env.NEXT_PUBLIC_M2_PREVIEW === "true" &&
-        <PublicationPreview token={account.session!.token} t={t} />}
+
       <AccountControls session={account.session!} t={t} linked={result => accept(account.session!.db, result)} /></details>
     </>}
-    {draft && !entry && <button type="button" disabled={busy} onClick={() => { close(); draft(); }}>
-      {t("Open offline draft","ऑफ़लाइन ड्राफ्ट खोलें","ऑफलाइन मसुदा उघडा")}
-    </button>}
     {!entry&&<details>
       <summary>{t("Recover access","खाता वापस पाएँ","खाते परत मिळवा")}</summary>
       <p>{t("Try your other linked sign-in. For an unsaved receipt, sign in and enter its ID and private code. If you lost both methods or the code, take your receipt to the local grievance office for an ownership check. Never share an OTP.",

@@ -449,7 +449,7 @@ async function main() {
           if (
             ["login", "logout", "switch"].includes(op) ||
             citizen !==
-              ["track", "respond", "comparison", "demo_intake"].includes(op)
+              ["track", "respond", "comparison", "demo_intake","community","interest"].includes(op)
           )
             return res.writeHead(403).end();
           headers.set("content-type", "application/json");

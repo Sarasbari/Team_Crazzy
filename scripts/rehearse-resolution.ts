@@ -206,11 +206,9 @@ async function seedPresentation({
     await step(worker, "START");
     for(const kind of ["before","after"])await step(worker,"PHOTO",{kind,image:"/9j/2Q==",checksum:digest(kind)});
     await step(worker, "SUBMIT", { note: "Replaced worn washer and tested the line." });
-    await step(lead, "QUALITY_OK");
     await step(officer, "VERIFY", {
       note: "Water pressure restored and checked at the reading room.",
     });
-    await step(owner, "READ");
     await step(owner, "CONFIRM");
     await rpc(digest(randomUUID()), "demo_intake", {
       key: randomUUID(),

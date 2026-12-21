@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {Pair} from "../resolution/completion";
+import {api,word} from "../resolution/model";
 import type { Copy } from "@/components/resolution/model";
 import {CaseIcon} from "./casebook";
 import { catalogLabel } from "@/lib/i18n/catalog";
@@ -10,6 +12,16 @@ type Item = { category?:string;label?:string;id: string; status: string; filed: 
 export function CaseHistory({ t, token, onExpired, track }: {
   t: Copy; token: string; onExpired: () => void; track?: (id: string) => void;
 }) {
+  const [expanded,expand]=useState<string>();
+  const [detail,show]=useState<{stage:string;photos?:{kind:string;image:string}[]}>();
+  const [unavailable,fail]=useState(false);
+  useEffect(()=>{
+    if(!expanded)return;
+    const ctrl=new AbortController();
+    api<{stage:string;photos?:{kind:string;image:string}[]}>({op:"mine",report:expanded},undefined,ctrl.signal,undefined,token)
+      .then(x=>{if(!ctrl.signal.aborted)show(x)}).catch(()=>{if(!ctrl.signal.aborted)fail(true)});
+    return ()=>ctrl.abort()
+  },[expanded,token]);
   const [query, setQuery] = useState({ q: "", view: "all", after: "" });
   const [items, setItems] = useState<Item[]>([]);
   const [next, setNext] = useState("");
@@ -18,7 +30,7 @@ export function CaseHistory({ t, token, onExpired, track }: {
     Submitted: t("Submitted","दर्ज","दाखल"),
     "In Progress": t("In progress","कार्य जारी","काम सुरू"),
     Resolved: t("Resolved","हल हुआ","निराकरण झाले"),
-    Closed: t("Closed","बंद","बंद"),
+    Closed: t("Completed","पूर्ण","पूर्ण"),
   };
   useEffect(() => {
     const abort = new AbortController();
@@ -76,6 +88,8 @@ export function CaseHistory({ t, token, onExpired, track }: {
         {item.category&&<h2>{catalogLabel(t,item.category,item.label)}</h2>}
         <div className="pc-flight" aria-hidden><span style={{width:item.status==="Submitted"?"15%":item.status==="In Progress"?"55%":"100%"}}/></div>
         <p>{text.split("\n").slice(3).join(" · ")}</p>
+        <button type="button" aria-expanded={expanded===item.id} onClick={()=>{fail(false);show(undefined);expand(expanded===item.id?undefined:item.id)}}>{t("Progress & proof","स्थिति और प्रमाण","प्रगती व पुरावा")}</button>
+        {expanded===item.id&&(detail?<section><strong>{word(t,detail.stage)}</strong>{detail.photos&&<Pair photos={detail.photos} t={t}/>}</section>:unavailable?<p>{t("Use the private receipt for this report.","निजी रसीद देखें","खासगी पावती पाहा")}</p>:<progress/>)}
         </div>{track && <button type="button" onClick={() => track(item.id)}>{t("Track","देखें","पहा")}</button>}
         <a download={item.id + ".txt"} href={"data:text/plain;charset=utf-8," + encodeURIComponent(text)}>
           {t("Download acknowledgement","पावती डाउनलोड करें","पावती डाउनलोड करा")}
