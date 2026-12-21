@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { Copy } from "@/components/resolution/model";
+import {CaseIcon} from "./casebook";
+import { catalogLabel } from "@/lib/i18n/catalog";
 
-type Item = { id: string; status: string; filed: string; due: string | null; department: string | null };
+type Item = { category?:string;label?:string;id: string; status: string; filed: string; due: string | null; department: string | null };
 
 export function CaseHistory({ t, token, onExpired, track }: {
   t: Copy; token: string; onExpired: () => void; track?: (id: string) => void;
@@ -67,12 +69,14 @@ export function CaseHistory({ t, token, onExpired, track }: {
         : t("No saved cases.","कोई शिकायत नहीं।","तक्रारी नाहीत."))}
     </div>
     <ul>{items.map(item => {
-      const text = ["NivaranOS",item.id,item.filed,status[item.status] ?? item.status,item.department,
-        item.due && t("Due","समय सीमा","मुदत") + " " + new Date(item.due).toLocaleDateString("en-IN")].filter(Boolean).join("\n");
+      const text = ["NivaranOS",item.id,item.filed,status[item.status] ?? item.status,catalogLabel(t,item.department??""),
+        item.due && t("Due","समय सीमा","मुदत") + " " + new Date(item.due).toLocaleDateString(t("en-IN","hi-IN","mr-IN"),{timeZone:"Asia/Kolkata"})].filter(Boolean).join("\n");
       return <li key={item.id}>
-        <strong>{item.id}</strong> · {item.filed}
+        <CaseIcon category={item.category}/><div><strong>{item.id}</strong> · {item.filed}
+        {item.category&&<h2>{catalogLabel(t,item.category,item.label)}</h2>}
+        <div className="pc-flight" aria-hidden><span style={{width:item.status==="Submitted"?"15%":item.status==="In Progress"?"55%":"100%"}}/></div>
         <p>{text.split("\n").slice(3).join(" · ")}</p>
-        {track && <button type="button" onClick={() => track(item.id)}>{t("Track","देखें","पहा")}</button>}
+        </div>{track && <button type="button" onClick={() => track(item.id)}>{t("Track","देखें","पहा")}</button>}
         <a download={item.id + ".txt"} href={"data:text/plain;charset=utf-8," + encodeURIComponent(text)}>
           {t("Download acknowledgement","पावती डाउनलोड करें","पावती डाउनलोड करा")}
         </a>

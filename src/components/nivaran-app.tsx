@@ -30,10 +30,12 @@ const LANG_OPTIONS: ReadonlyArray<{ id: UiLang; label: string }> = [
 ];
 
 export function NivaranApp({
+  isolated = false,
   resolution = false,
   demoCatalog,
   categories,
 }: {
+  isolated?: boolean;
   resolution?: boolean;
   demoCatalog?: Catalog;
   categories?: Catalog["categories"];
@@ -52,9 +54,17 @@ export function NivaranApp({
   }, [lang, mode]);
 
   useEffect(() => {
+    const preferred = new URLSearchParams(location.search).get("lang");
+    if (preferred === "hi" || preferred === "mr")
+      queueMicrotask(() => setLang(preferred));
+    if (isolated) return;
+    if (new URLSearchParams(location.search).get("desk") === "incidents")
+      queueMicrotask(() => setMode("officer"));
     let cancelled = false;
     fetch("/api/v1/officer/session")
-      .then((res) => (res.ok ? (res.json() as Promise<{ authenticated?: boolean }>) : null))
+      .then((res) =>
+        res.ok ? (res.json() as Promise<{ authenticated?: boolean }>) : null,
+      )
       .then((data) => {
         if (!cancelled && data) {
           setOfficerAuthenticated(Boolean(data.authenticated));
@@ -66,7 +76,7 @@ export function NivaranApp({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isolated]);
 
   async function handleOfficerSignOut() {
     await fetch("/api/v1/officer/session", { method: "DELETE" });
@@ -104,69 +114,89 @@ export function NivaranApp({
               </div>
               <div className="truncate text-[11px] font-medium text-[var(--ink-secondary)]">
                 {resolution && !demoCatalog
-                  ? localize(lang)("Nanded · Supabase pilot", "नांदेड़ · पायलट", "नांदेड · पायलट")
+                  ? localize(lang)(
+                      "Nanded · Supabase pilot",
+                      "नांदेड़ · पायलट",
+                      "नांदेड · पायलट",
+                    )
                   : t.districtDemo}
               </div>
             </div>
           </div>
 
-          {/* Center: Citizen | Officer Pill Toggle */}
-          <div
-            role="group"
-            aria-label="Workspace mode"
-            className="order-3 flex w-full items-center justify-center sm:order-2 sm:w-auto"
-          >
-            <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 civic-card-shadow">
-              {(["citizen", "officer"] as const).map((item) => {
-                const active = mode === item;
-                const label = item === "citizen" ? t.modeCitizen : t.modeOfficer;
-                return (
-                  <button
-                    key={item}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      if (
-                        resolution &&
-                        item === "officer" &&
-                        (!demoCatalog || !officerAuthenticated)
-                      ) {
-                        window.open("/resolution?lang=" + lang, "_blank", "noopener");
-                        return;
-                      }
-                      handleModeChange(item);
-                    }}
-                    className={cn(
-                      "relative min-h-11 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors civic-focus",
-                      active
-                        ? "text-[var(--bg-canvas)]"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
-                    )}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="mode-pill"
-                        transition={CIVIC_SPRING}
-                        className="absolute inset-0 rounded-full bg-[var(--ink-primary)]"
-                      />
-                    )}
-                    <span className="relative z-10">{label}</span>
-                  </button>
-                );
-              })}
-              {resolution && (
-                <a
-                  className="rv-entry"
-                  href={"/resolution?lang=" + lang}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {{ en: "Staff", hi: "कर्मचारी", mr: "कर्मचारी" }[lang]} ↗
-                </a>
-              )}
-            </div>
-          </div>
-
+          {isolated ? (
+            <form action="/my-cases" method="get">
+              <input type="hidden" name="lang" value={lang} />
+              <button className="pc-cases-link">
+                {localize(lang)("My Cases", "मेरी शिकायतें", "माझ्या तक्रारी")}
+              </button>
+            </form>
+          ) : (
+            <>
+              {" "}
+              {/* Center: Citizen | Officer Pill Toggle */}
+              <div
+                role="group"
+                aria-label="Workspace mode"
+                className="order-3 flex w-full items-center justify-center sm:order-2 sm:w-auto"
+              >
+                <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 civic-card-shadow">
+                  {(["citizen", "officer"] as const).map((item) => {
+                    const active = mode === item;
+                    const label =
+                      item === "citizen" ? t.modeCitizen : t.modeOfficer;
+                    return (
+                      <button
+                        key={item}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          if (
+                            resolution &&
+                            item === "officer" &&
+                            (!demoCatalog || !officerAuthenticated)
+                          ) {
+                            window.open(
+                              "/resolution?lang=" + lang,
+                              "_blank",
+                              "noopener",
+                            );
+                            return;
+                          }
+                          handleModeChange(item);
+                        }}
+                        className={cn(
+                          "relative min-h-11 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors civic-focus",
+                          active
+                            ? "text-[var(--bg-canvas)]"
+                            : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
+                        )}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="mode-pill"
+                            transition={CIVIC_SPRING}
+                            className="absolute inset-0 rounded-full bg-[var(--ink-primary)]"
+                          />
+                        )}
+                        <span className="relative z-10">{label}</span>
+                      </button>
+                    );
+                  })}
+                  {resolution && (
+                    <a
+                      className="rv-entry"
+                      href={"/resolution?lang=" + lang}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {{ en: "Staff", hi: "कर्मचारी", mr: "कर्मचारी" }[lang]} ↗
+                    </a>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
           {/* Right: Language Pill + Officer Badge + Gear Icon */}
           <div className="order-2 flex items-center gap-1.5 sm:order-3">
             <div
@@ -201,29 +231,32 @@ export function NivaranApp({
                 );
               })}
             </div>
-
-            {officerAuthenticated && (
-              <button
-                type="button"
-                onClick={handleOfficerSignOut}
-                title="Officer session active (click to lock)"
-                aria-label="Lock officer session"
-                className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[oklch(0.84_0.08_152)] bg-[oklch(0.95_0.04_152)] px-3 text-xs font-semibold text-[oklch(0.32_0.13_152)] whitespace-nowrap sm:inline-flex civic-focus"
-              >
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span className="hidden lg:inline">Officer</span>
-                <Lock className="ml-0.5 h-3 w-3 opacity-70" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Open system settings and demo controls"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] civic-focus"
-            >
-              <Settings className="h-4 w-4" />
-            </button>
+            {!isolated && (
+              <>
+                {" "}
+                {officerAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={handleOfficerSignOut}
+                    title="Officer session active (click to lock)"
+                    aria-label="Lock officer session"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[oklch(0.84_0.08_152)] bg-[oklch(0.95_0.04_152)] px-3 text-xs font-semibold text-[oklch(0.32_0.13_152)] whitespace-nowrap sm:inline-flex civic-focus"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span className="hidden lg:inline">Officer</span>
+                    <Lock className="ml-0.5 h-3 w-3 opacity-70" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(true)}
+                  aria-label="Open system settings and demo controls"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] civic-focus"
+                >
+                  <Settings className="h-4 w-4" />
+                </button>
+              </>
+            )}{" "}
           </div>
         </div>
       </header>
@@ -247,7 +280,11 @@ export function NivaranApp({
               )}
             </p>
             <button type="button" onClick={() => handleModeChange("officer")}>
-              {localize(lang)("Legacy reports", "पुरानी शिकायतें", "जुन्या तक्रारी")}
+              {localize(lang)(
+                "Legacy reports",
+                "पुरानी शिकायतें",
+                "जुन्या तक्रारी",
+              )}
             </button>
           </aside>
         )}
@@ -256,12 +293,20 @@ export function NivaranApp({
           mode === "citizen" &&
           process.env.NODE_ENV === "development" && (
             <aside className="rv-handoff">
-              <strong>Main portal · {resolution ? "Managed resolution" : "Officer queue"}</strong>
+              <strong>
+                Main portal ·{" "}
+                {resolution ? "Managed resolution" : "Officer queue"}
+              </strong>
               <p>
                 Reports here stay in this database. To practise with Mira, start{" "}
-                <code>npm run demo:resolution</code> and use the training portal for both roles.
+                <code>npm run demo:resolution</code> and use the training portal
+                for both roles.
               </p>
-              <a href="http://127.0.0.1:3477/" target="_blank" rel="noopener noreferrer">
+              <a
+                href="http://127.0.0.1:3477/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
                 Open training with Mira ↗
               </a>
             </aside>
@@ -276,7 +321,13 @@ export function NivaranApp({
               transition={{ duration: 0.18 }}
             >
               {demoCatalog ? (
-                <CitizenDesk catalog={demoCatalog} t={localize(lang)} demo lang={lang} />
+                <CitizenDesk
+                  isolated={isolated}
+                  catalog={demoCatalog}
+                  t={localize(lang)}
+                  demo
+                  lang={lang}
+                />
               ) : (
                 <CitizenFlow
                   resolution={resolution}

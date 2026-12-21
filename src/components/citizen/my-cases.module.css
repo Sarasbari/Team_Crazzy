@@ -1,3 +1,23 @@
+
+.trigger,.google,.panel .google {display:inline-flex;justify-content:center;align-items:center;gap:.65rem}
+.google,.panel .google {background:white;color:#1f1f1f;border:1px solid #747775;border-radius:24px;padding:.75rem 1.35rem;cursor:pointer;font:500 15px/20px Arial,sans-serif;min-height:46px}
+.google:hover,.panel .google:hover {background:#f7faff;box-shadow:0 2px 5px #243d4420}
+.panel .google,.panel .continue {width:100%}
+.panel .continue {background:#174e43;color:white}
+.panel header {border-bottom:1px solid #e2dbc8;padding-bottom:.65rem}
+.panel header button {background:transparent;border:0;text-decoration:underline}
+.panel h2,.panel h3 {font-family:Georgia,serif;line-height:1.25}
+.panel h2 {font-size:1.65rem}
+.art {height:105px;background:url("/paper/city.webp") center 53%/cover;border-radius:14px;margin:1rem 0}
+.art+h3 {font-size:1.55rem}
+.panel p {line-height:1.55;color:#475f55;font-size:.95rem}
+.divider {display:flex;gap:.75rem;align-items:center;color:#52665c;margin:1rem auto;font-size:.92rem}
+.divider::before,.divider::after {content:"";flex:1;height:1px;background:#dbd2be}
+.panel {overscroll-behavior:contain;scrollbar-width:thin}
+.panel section {background:#f2efdf;padding:.9rem;border-radius:14px;border:0}
+.panel label {font-size:.94rem;font-weight:550}
+.panel li {line-height:1.6}
+.panel button:hover {box-shadow:0 2px 4px #183a3020}
 .entry { text-align: right; margin: 0.5rem 0; }
 .trigger, .panel button {
   color: #154b43;

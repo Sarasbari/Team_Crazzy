@@ -92,7 +92,7 @@ export function CitizenStep3Receipt({
                   className="inline-flex items-center gap-1"
                 >
                   <Copy className="h-4 w-4" />
-                  Copy
+                  {t.copyIdLabel}
                 </motion.span>
               )}
             </AnimatePresence>

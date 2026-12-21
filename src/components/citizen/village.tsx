@@ -1,12 +1,12 @@
 "use client";
 
 import {useEffect,useRef,useState,type FormEvent} from "react";
-import {Bell,Bookmark,CalendarDays,ChevronDown,Landmark,MapPin,Volume2} from "lucide-react";
+import {Bell,Bookmark,CalendarDays,ArrowLeft,Landmark,MapPin,Volume2} from "lucide-react";
 import type {Copy} from "@/components/resolution/model";
 import {NANDED_TALUKAS,TALUKA_LOCALITIES,type NandedTaluka} from "@/lib/constants/nanded";
 import type {Place,VillageEntry as Item,VillageBoard as Board,VillageKind as Kind} from "@/lib/village";
 import s from "./village.module.css";
-import {BrowserAlerts,Intelligence} from "./intelligence";
+import {Intelligence} from "./intelligence";
 
 type Props={token?:string;t:Copy};
 type Action=Record<string,unknown>;
@@ -77,7 +77,11 @@ export function VillageInbox({token,t,revision}:Props & {revision:number}){
 
 function Summary({item,t}:{item:Item;t:Copy}){
   const c=item.content;
-  const [lang,choose]=useState(c.lang);
+  const preferred=t("en","hi","mr") as typeof c.lang;
+  const [manual,setManual]=useState<{item:string;ui:string;language:typeof c.lang}>();
+  const requested=manual?.item===item.id&&manual.ui===preferred?manual.language:preferred;
+  const lang=requested===c.lang||c.translations?.[requested]?requested:c.lang;
+  const choose=(language:typeof c.lang)=>setManual({item:item.id,ui:preferred,language});
   const words=labels(t);
   const [speaking,speak]=useState(false);
   const [noVoice,unavailable]=useState(false);
@@ -87,7 +91,7 @@ function Summary({item,t}:{item:Item;t:Copy}){
     if(speech.current)window.speechSynthesis.cancel();
     speech.current=null;speak(false);
   }
-  useEffect(()=>()=>{if(speech.current)window.speechSynthesis.cancel();},[]);
+  useEffect(()=>()=>{if(speech.current)window.speechSynthesis.cancel();},[current,lang]);
   function listen(){
     if(speaking){stop();return;}
     if(!("speechSynthesis" in window)){unavailable(true);return;}
@@ -108,6 +112,7 @@ function Summary({item,t}:{item:Item;t:Copy}){
     <h3>{c.title}</h3>
     <small>{words[item.kind]} {c.topic && "· "+words[c.topic]} · {fmt(item.starts,t)} – {fmt(item.ends,t)}</small>
     {item.correction && <p className={s.change}>{words.corrected} · {item.correction}</p>}
+    {preferred!==lang&&lang===c.lang&&<small>{t("Showing the original language","मूल भाषा में दिखाया गया है","मूळ भाषेत दाखवले आहे")}</small>}
     <p lang={lang}>{current}</p>
     {c.event && <p><CalendarDays size={16}/> {fmt(c.event,t)} {c.venue && " · "+c.venue}</p>}
     {c.minutes && <p>{t("Minutes","कार्यवृत्त","इतिवृत्त")} · {c.minutes}</p>}
@@ -291,10 +296,10 @@ function Card({t,token,item,board,run,busy,report}:Props & {item:Item;board:Boar
   </article>;
 }
 
-export function Village({token,t,report}:Props & {report:Report}){
-  const [expanded,expand]=useState(false);
-  const [place,select]=useState<Place>();
-  const [tab,view]=useState("all");
+export function Village({token,t,report,initialPlace,ask,entry,back,initialTab="all"}:Props & {report:Report;initialPlace?:Place;ask:boolean;entry?:string;back:()=>void;initialTab?:string}){
+  const [place,select]=useState<Place|undefined>(initialPlace);
+  const target=useRef(entry);
+  const [tab,view]=useState(initialTab);
   const [revision,refresh]=useState(0);
   const [editing,edit]=useState<Item>();
   const [busy,lock]=useState(false);
@@ -303,6 +308,11 @@ export function Village({token,t,report}:Props & {report:Report}){
   const words=labels(t);
   const response=useBoardData<Board>({op:"board",...place},token,revision);
   const data=response?.data;
+  useEffect(()=>{
+    if(!data||!target.current)return;
+    document.getElementById("notice-"+target.current)?.focus();
+    target.current=undefined;
+  },[data]);
   const current=place??(data?.locality?{taluka:data.taluka,locality:data.locality}:undefined);
   const next=()=>refresh(x=>x+1);
   const newest=data?.items.find(x=>x.kind!=="community" && x.state!=="expired");
@@ -334,14 +344,12 @@ export function Village({token,t,report}:Props & {report:Report}){
   const items=data?.items.filter(item=>tab==="archive"?item.state==="expired":
     item.state!=="expired" && (item.kind===tab || tab==="all" && item.kind!=="community"))??[];
   return <section aria-label={title} className={s.shell}>
-    {process.env.NEXT_PUBLIC_M5_INTELLIGENCE==="true"&&token&&<BrowserAlerts token={token}/>}
-    <button className={s.banner} type="button" aria-expanded={expanded} aria-label={title}
-      onClick={()=>{expand(!expanded);if(!expanded)next();}}>
+    <button className={s.banner} type="button" aria-label={t("Back home","होम पर लौटें","मुख्यपृष्ठावर परत")} onClick={back}>
       <Landmark size={25}/><span><strong>{title}</strong>
         <small>{current?.locality||t("Browse local updates","स्थानीय समाचार","स्थानिक बातम्या")}
-        {newest?" · "+newest.content.title:""}</small></span><ChevronDown size={20}/>
+        {newest?" · "+newest.content.title:""}</small></span><ArrowLeft size={20}/>
     </button>
-    {expanded && <div className={s.body}>
+    <div className={s.body}>
       <div className={s.row}>
         <label><MapPin size={16}/>{t("Browse locality","क्षेत्र चुनें","परिसर निवडा")}
           <select aria-label={t("Browse locality","क्षेत्र चुनें","परिसर निवडा")} disabled={busy} value={current?current.taluka+"|"+current.locality:""}
@@ -371,7 +379,7 @@ export function Village({token,t,report}:Props & {report:Report}){
           </button>)}
       </nav>}
       {process.env.NEXT_PUBLIC_M5_INTELLIGENCE==="true"&&current&&tab!=="new"&&tab!=="work"&&
-        <Intelligence key={current.taluka+"|"+current.locality} place={current} token={token} t={t}
+        <Intelligence key={current.taluka+"|"+current.locality} place={current} token={token} t={t} initialOpen={ask}
           publisher={!!data?.office} revision={revision} pin={()=>{if(!place)select(current);}} imported={()=>{switchTo("work");next();}}
           open={id=>{switchTo("all");requestAnimationFrame(()=>document.getElementById("notice-"+id)?.focus());}}/>}
       {(!response || busy) && <p role="status">{t("Loading…","लोड हो रहा है…","लोड होत आहे…")}</p>}
@@ -382,6 +390,6 @@ export function Village({token,t,report}:Props & {report:Report}){
         items.map(item=><Card key={item.id+item.version} item={item} board={data} t={t} token={token} run={run} busy={busy} report={report}/>))}
       {data && (!current || tab!=="new" && !(tab==="work"?data.work:items).length) &&
         <p>{current?t("No entries here yet.","अभी कोई प्रविष्टि नहीं।","अद्याप नोंदी नाहीत."):t("Choose a locality.","क्षेत्र चुनें।","परिसर निवडा.")}</p>}
-    </div>}
+    </div>
   </section>;
 }

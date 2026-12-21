@@ -173,7 +173,7 @@ export function Journey({
             {row?.due && !["RESPONSE", "CLOSED"].includes(row.stage) && (
               <div>
                 <small>{t("Service target", "सेवा की समय सीमा", "सेवेची मुदत")}</small>
-                <strong>{date(row.due)} IST</strong>
+                <strong>{date(row.due,t)} IST</strong>
               </div>
             )}
           </div>

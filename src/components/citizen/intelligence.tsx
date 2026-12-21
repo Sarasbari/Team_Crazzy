@@ -122,9 +122,9 @@ function Settings({token,t,place,initial}:Props & {place:Place;initial:Preferenc
 }
 
 type Panel=Props & {place:Place;publisher:boolean;revision:number;open:(id:string)=>void;imported:()=>void;pin:()=>void};
-export function Intelligence(props:Panel){
-  const [active,set]=useState(false);
-  return <details className={s.card} onToggle={e=>{if(e.currentTarget.open)props.pin();set(e.currentTarget.open);}}>
+export function Intelligence(props:Panel & {initialOpen?:boolean}){
+  const [active,set]=useState(!!props.initialOpen);
+  return <details open={active} className={s.card} onToggle={e=>{if(e.currentTarget.open)props.pin();set(e.currentTarget.open);}}>
     <summary>{props.t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</summary>
     {active&&<Assistant {...props}/>}
   </details>;
@@ -180,9 +180,9 @@ function Assistant({place,token,t:copy,publisher,revision,open,imported}:Panel){
     }finally{lock(false);}
   }
   const n=brief?.trends;
-  return <section aria-label="Civic assistant" lang={lang}>
+  return <section aria-label={copy("Civic assistant","नागरिक सहायक","नागरिक सहाय्यक")} lang={lang}>
     <div className={s.row}><strong>{locality}</strong>
-      <select aria-label="Answer language" disabled={busy} value={lang} onChange={e=>{language(e.target.value as Language);show(undefined);summary(undefined);fail("");}}>
+      <select aria-label={copy("Answer language","उत्तर की भाषा","उत्तराची भाषा")} disabled={busy} value={lang} onChange={e=>{language(e.target.value as Language);show(undefined);summary(undefined);fail("");}}>
         <option value="en">English</option><option value="hi">हिन्दी</option><option value="mr">मराठी</option>
       </select>
     </div>
