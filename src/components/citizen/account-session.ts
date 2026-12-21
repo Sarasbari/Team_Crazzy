@@ -53,7 +53,7 @@ export async function googleLogin(db: SupabaseClient, linkTo?: string) {
 
 export type CitizenSession = {
   db: SupabaseClient; token: string; expires: number; id: string;
-  signedAt: number; google: boolean; phone: boolean;
+  email?: string; signedAt: number; google: boolean; phone: boolean;
 };
 
 export function useCitizenSession() {

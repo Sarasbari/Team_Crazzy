@@ -1,16 +1,15 @@
 "use client";
 
 import { useMemo, useState, useRef } from "react";
-import { Welcome } from "@/components/paper/welcome";
+import { CitizenHome } from "./citizen-home";
 import { PaperSkeleton } from "@/components/paper/skeleton";
 import { AnimatePresence } from "motion/react";
 import { CitizenStep1Describe } from "@/components/citizen/step1-describe";
 import { CitizenStep2QuickCheck } from "@/components/citizen/step2-quick-check";
 import { CitizenStep3Receipt } from "@/components/citizen/step3-receipt";
 import { CitizenTrackBar } from "@/components/citizen/track-bar";
-import { MyCases } from "@/components/citizen/my-cases";
-import { Discovery } from "./discovery";
-import { Village } from "./village";
+import {usePathname} from "next/navigation";
+import { CaseSession, MyCases } from "@/components/citizen/my-cases";
 import { useCitizenSession } from "./account-session";
 import type { CitizenRecordState, CitizenStep } from "@/components/citizen/types";
 import { useVoiceRecorder } from "@/components/citizen/use-voice-recorder";
@@ -18,6 +17,7 @@ import { PrivateReceipt } from "@/components/resolution/citizen";
 import { Vault, type DraftData } from "@/components/resolution/vault";
 import { SiteInput, type Proof } from "@/components/resolution/site";
 import { api, localize, type Catalog, type Row } from "@/components/resolution/model";
+import { catalogLabel } from "@/lib/i18n/catalog";
 import { demoFailures, type DemoPreset } from "@/lib/constants/demo-presets";
 import type { OfficialStatus, WorkflowStage } from "@/lib/constants/enums";
 import { suggestPlace, TALUKA_LOCALITIES, type NandedTaluka } from "@/lib/constants/nanded";
@@ -39,6 +39,7 @@ export function CitizenFlow({
 }: CitizenFlowProps) {
   const copy = useMemo(() => localize(lang), [lang]);
   const account = useCitizenSession();
+  const path = usePathname();
   const receiptAccount = {
     ...account,
     signOut() {
@@ -57,6 +58,7 @@ export function CitizenFlow({
   const [siteSaved, setSiteSaved] = useState<boolean>();
   const t = UI_LABELS[lang];
   const [welcome, setWelcome] = useState(!initialPreset);
+  const openDraftOnMount = useRef(false);
   const [lookup, setLookup] = useState(false);
   const [receiptSecret, setReceiptSecret] = useState("");
   const [restored, setRestored] = useState<{ proof?: Proof; version: number }>({ version: 0 });
@@ -524,13 +526,23 @@ export function CitizenFlow({
   const effectiveDeptDisplay = record?.public_tracking
     ? "—"
     : resolution && record?.department_id && !record.identity_hiding
-      ? record.department_name || record.department_id
+      ? catalogLabel(copy, record.department_id, record.department_name || record.department_id)
       : record?.department_name && record?.department_id
-        ? `${record.department_name} (${record.department_id})`
+        ? `${catalogLabel(copy, record.department_id, record.department_name)} (${record.department_id})`
         : record?.recommended_department_name && record?.recommended_department_id
-          ? `${record.recommended_department_name} (${record.recommended_department_id}) · Pending Review`
-          : "District Coordination Triage";
+          ? `${catalogLabel(copy, record.recommended_department_id, record.recommended_department_name)} (${record.recommended_department_id}) · ${copy("Pending Review","समीक्षा बाकी","तपासणी बाकी")}`
+          : copy("District Coordination Triage","ज़िला समन्वय जाँच","जिल्हा समन्वय तपासणी");
 
+  if(!welcome && path==="/my-cases"){
+    const close=()=>window.history.pushState(null,"","/");
+    return <section className="pc-book">
+      <button type="button" onClick={close}>← {copy("Back","वापस","मागे")}</button>
+      <CaseSession account={receiptAccount} t={copy} close={close}
+        track={id=>{setTrackInput(id);void lookupReceipt(id)}}
+        {...(record && receiptSecret && !record.identity_hiding && !record.sensitive
+          ? {id:record.grievance_id,secret:receiptSecret}: {})}/>
+    </section>;
+  }
   if (resolution && step === 3 && record && receiptSecret)
     return (
       <div className="rv-shell pc-desk">
@@ -574,7 +586,14 @@ export function CitizenFlow({
       </div>
     );
   const draftPanel = !record && !lookup && step === 1 && !submitting && (
-    <div id="citizen-draft">
+    <div id="citizen-draft" ref={(root) => {
+      if (!root || !openDraftOnMount.current) return;
+      const panel = root.querySelector("details");
+      if (!panel) return;
+      openDraftOnMount.current = false;
+      panel.open = true;
+      panel.querySelector("input")?.focus();
+    }}>
       <Vault<DraftData>
         key={account.session?.id ?? "guest"}
         scope={account.session ? "citizen-main:" + account.session.id : "citizen-main"}
@@ -600,8 +619,7 @@ export function CitizenFlow({
   );
   if (welcome)
     return (
-      <>
-      <MyCases account={receiptAccount} t={copy}
+      <CitizenHome account={receiptAccount} t={copy}
         track={id => {
           setWelcome(false);
           setLookup(true);
@@ -609,38 +627,17 @@ export function CitizenFlow({
           void lookupReceipt(id);
         }}
         draft={!record ? () => {
+          openDraftOnMount.current = true;
           setWelcome(false);
           setLookup(false);
           setStep(1);
-          requestAnimationFrame(() => {
-            const panel = document.querySelector<HTMLDetailsElement>("#citizen-draft details");
-            if (panel) {
-              panel.open = true;
-              panel.querySelector("input")?.focus();
-            }
-          });
         } : undefined}
-      />
-      {process.env.NEXT_PUBLIC_M4_VILLAGE==="true" &&
-        <Village key={"village-"+(account.session?.id ?? "guest")} token={account.session?.token} t={copy}
-          report={(place,reference)=>{
+        project={(place,reference)=>{
             setComplaintText(old=>old?old+"\n"+reference:reference);
             setSelectedTaluka(place.taluka);
             setSelectedLocality(place.locality);
             setWelcome(false);setLookup(false);setStep(1);
-          }}/>}
-      {process.env.NEXT_PUBLIC_M2_PREVIEW==="true" &&
-        <Discovery key={account.session?.id ?? "guest"} token={account.session?.token} t={copy}
-          report={()=>{setWelcome(false);setLookup(false);setStep(1);}} />}
-      <Welcome
-        lang={lang}
-        labels={stepperItems.map((item) => item.label)}
-        intro={t.describeSubtitle}
-        district={
-          resolution
-            ? copy("Nanded district · Pilot", "नांदेड़ जिला · पायलट", "नांदेड जिल्हा · पायलट")
-            : t.districtDemo
-        }
+          }}
         start={(choice) => {
           setWelcome(false);
           setLookup(choice === "track");
@@ -653,7 +650,6 @@ export function CitizenFlow({
             );
         }}
       />
-      </>
     );
 
   const speaking = voice.recording || voice.transcribing;
@@ -678,7 +674,7 @@ export function CitizenFlow({
             : t.micTranscribing
           : t.describeTitle;
   return (
-    <section aria-label="Citizen Grievance Intake" className="pc-flow">
+    <section aria-label={copy("Citizen Grievance Intake","नागरिक शिकायत दर्ज करें","नागरिक तक्रार नोंदवा")} className="pc-flow">
       {account.session && step !== 3 && (
         <div className="pc-account-choice">
           {!lookup && <label>
@@ -724,7 +720,7 @@ export function CitizenFlow({
         {(!lookup || step === 3) && (
           <>
             {step === 1 && speech && (
-              <section className="rv-preview" aria-label="Voice review">
+              <section className="rv-preview" aria-label={copy("Voice review","रिकॉर्डिंग जाँचें","ध्वनिमुद्रण तपासा")}>
                 <strong>
                   {{ en: "Review dictation", hi: "आवाज़ की समीक्षा करें", mr: "मजकूर तपासा" }[lang]}
                 </strong>
@@ -740,7 +736,7 @@ export function CitizenFlow({
                   </p>
                 )}
                 <textarea
-                  aria-label="Edit dictation"
+                  aria-label={copy("Edit dictation","बोला गया पाठ सुधारें","बोललेला मजकूर सुधारा")}
                   value={speech.draft}
                   onChange={(e) => setSpeech({ ...speech, draft: e.target.value })}
                 />
@@ -818,7 +814,7 @@ export function CitizenFlow({
             )}
             {simulation && (
               <p role="status" className="rounded-lg border border-amber-600 p-3 text-sm">
-                Demo simulation · {demoFailures[simulation]}
+                {copy("Demo simulation","प्रदर्शन","प्रात्यक्षिक")} · {demoFailures[simulation]}
               </p>
             )}
             {saveWarning && (
@@ -837,7 +833,7 @@ export function CitizenFlow({
             )}
             {!lookup && (
               <nav
-                aria-label="Grievance submission progress"
+                aria-label={copy("Grievance submission progress","शिकायत दर्ज करने की प्रगति","तक्रार नोंदणीची प्रगती")}
                 className="grid grid-cols-3 gap-2 rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 civic-card-shadow"
               >
                 {stepperItems.map((item) => {
@@ -881,7 +877,7 @@ export function CitizenFlow({
                         </option>
                         {categories?.map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.id} · {c.name}
+                            {c.id} · {catalogLabel(copy, c.id, c.name)}
                           </option>
                         ))}
                       </select>
@@ -956,7 +952,8 @@ export function CitizenFlow({
 
                 {step === 2 && record && (
                   <CitizenStep2QuickCheck
-                    manualCategory={category}
+                    manualCategory={category && catalogLabel(copy,category)}
+                    displayCategory={record.category_id ? catalogLabel(copy,record.category_id,record.subcategory??record.category??record.category_id) : undefined}
                     t={t}
                     record={record}
                     analyzing={analyzing}

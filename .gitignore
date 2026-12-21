@@ -54,3 +54,11 @@ __pycache__/
 .idea/
 *.tmp
 *.swp
+
+# Local generated showcase bundle, draft redesign plan, and Playwright QA scripts
+/NivaranOS.html
+/docs/jan-sabha-redesign-plan.md
+/tests/portal_browser.py
+/tests/portal_parity.py
+/tests/integration/portal-pages.py
+/tests/integration/showcase.py

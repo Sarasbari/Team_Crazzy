@@ -12,6 +12,7 @@ export function AccountControls({ session, t, linked }: Props) {
   const [busy, setBusy] = useState(false);
   const [number, setNumber] = useState("");
   const { db, id } = session;
+  const phoneEnabled=process.env.NEXT_PUBLIC_PHONE_OTP==="true"||process.env.NEXT_PUBLIC_SUPABASE_URL==="http://127.0.0.1:38912";
 
   async function update(action: () => Promise<void>) {
     if (busy) return;
@@ -33,15 +34,15 @@ export function AccountControls({ session, t, linked }: Props) {
 
   return <details>
     <summary>{t("Sign-in methods and devices","साइन इन और डिवाइस","साइन इन आणि उपकरणे")}</summary>
-    <p>{t("Add a second way to recover access. Use a number or Google account you control.",
-      "खाता वापस पाने के लिए अपना दूसरा माध्यम जोड़ें।", "खाते परत मिळवण्यासाठी दुसरा पर्याय जोडा.")}</p>
+    {(!session.google||phoneEnabled)&&<p>{t("Add a second way to recover access. Use a number or Google account you control.",
+      "खाता वापस पाने के लिए अपना दूसरा माध्यम जोड़ें।", "खाते परत मिळवण्यासाठी दुसरा पर्याय जोडा.")}</p>}
     {session.google ? <p>Google ✓</p> : <button type="button" disabled={busy} onClick={() => void update(async () => {
       const result = await googleLogin(db, id);
       if (!result.user.identities?.some(i => i.provider === "google")) throw Error();
       linked(result);
     })}>{t("Link Google","Google जोड़ें","Google जोडा")}</button>}
     {session.phone ? <p>{t("Phone verified","फ़ोन सत्यापित","फोन पडताळला")} ✓</p> :
-      <form key={number} onSubmit={e => {
+      phoneEnabled&&<form key={number} onSubmit={e => {
         e.preventDefault();
         const value = String(new FormData(e.currentTarget).get("value"));
         void update(async () => {

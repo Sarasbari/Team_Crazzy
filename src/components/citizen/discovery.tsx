@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Bell, Compass, House, MapPin, PenLine, Star } from "lucide-react";
 import { NANDED_HQ_LOCALITIES } from "@/lib/constants/nanded";
+import { catalogLabel } from "@/lib/i18n/catalog";
 import type { Filters, Page, Issue, Subscription, Point } from "@/lib/discovery";
 import type { Copy } from "@/components/resolution/model";
 import { IssueMap } from "./issue-map";
@@ -40,19 +41,19 @@ function useRead<T>(token:string|undefined,body:string,revision:number){
   return body && snapshot?.key===key?snapshot:undefined;
 }
 
-export function Discovery({token,t,report}:{token?:string;t:Copy;report:()=>void}){
-  const [mode,modeTo]=useState<Mode>("home");
-  const [filter,set]=useState(initial);
+export function Discovery({token,t,report,initialMode,issue,back}:{token?:string;t:Copy;report:()=>void;initialMode:Mode;issue?:string;back:()=>void}){
+  const [mode,modeTo]=useState<Mode>(initialMode);
+  const [filter,set]=useState<Filters>({...initial,view:initialMode==="inbox"?"home":initialMode});
   const [revision,refresh]=useState(0);
   const [map,setMap]=useState(false);
-  const [selected,open]=useState("");
+  const [selected,open]=useState(issue??"");
   const [geo,locate]=useState<{point:Point;located:number}>();
   const [denied,deny]=useState(false);
   const [cursor,page]=useState<Cursor>();
   const [mail,nextMail]=useState<{after:string;event:string}>();
   const [busy,pending]=useState(false);
   const [failed,fail]=useState(false);
-  const [expanded,expand]=useState(false);
+  const [expanded,expand]=useState(true);
   const nearby=mode==="nearby";
   const manual=nearby && !geo && !filter.area;
   const labels={
@@ -158,7 +159,7 @@ export function Discovery({token,t,report}:{token?:string;t:Copy;report:()=>void
       <div className={s.row}>
         <h2>{labels[mode]}</h2>
         <button type="button" onClick={()=>{page(undefined);nextMail(undefined);reload();}}>{t("Refresh","रीफ़्रेश","रीफ्रेश")}</button>
-        <button type="button" onClick={()=>{expand(false);open("");locate(undefined);}}>{t("Hide","छिपाएँ","लपवा")}</button>
+        <button type="button" onClick={back}>{t("Back home","होम पर लौटें","मुख्यपृष्ठावर परत")}</button>
       </div>
       {data?.home && <p>{t("Saved home","घर","घर")} · {data.home}</p>}
       {(failed || feed?.error || detail?.error || messages?.error) && <p role="alert">{t("Unavailable. Refresh or sign in again.","उपलब्ध नहीं। रीफ़्रेश करें या दोबारा साइन इन करें।","उपलब्ध नाही. रीफ्रेश करा किंवा पुन्हा साइन इन करा.")}</p>}
@@ -166,7 +167,7 @@ export function Discovery({token,t,report}:{token?:string;t:Copy;report:()=>void
         <button type="button" onClick={()=>{open("");reload();}}>← {labels[mode]}</button>
         {item && <article>
           <h3>{categories[item.category]}</h3>
-          <p>{item.locality} · {item.department} · {statuses[item.status]}</p>
+          <p>{item.locality} · {catalogLabel(t,item.department)} · {statuses[item.status]}</p>
           <a href={"#issue="+item.id}>{t("Issue link","समस्या का लिंक","समस्येची लिंक")}</a>
           {item.affected!==undefined && <p>{t("Affected","प्रभावित","बाधित")} · {item.affected}</p>}
           {item.confirmations!==undefined && <p>{t("Community confirmations","स्थानीय पुष्टि","स्थानिक पुष्टी")} · {item.confirmations}</p>}
@@ -204,7 +205,7 @@ export function Discovery({token,t,report}:{token?:string;t:Copy;report:()=>void
         {messages?.value?.messages.map(e=><article key={e.event}>
           <small>{date(e.at)}</small>
           <h3>{e.category?categories[e.category]:e.receipt} · {statuses[e.label]}</h3>
-          <p>{e.locality??e.department} {e.due && " · "+t("Due","समय सीमा","मुदत")+" "+date(e.due)}</p>
+          <p>{e.locality??catalogLabel(t,e.department??"")} {e.due && " · "+t("Due","समय सीमा","मुदत")+" "+date(e.due)}</p>
           <div className={s.row}>
             {e.id && <button type="button" onClick={()=>open(e.id!)}>{t("View timeline","घटनाक्रम","घटनाक्रम")}</button>}
             {!e.seen && <button type="button" disabled={busy} onClick={()=>void mutate({op:"seen",event:e.event})}>{t("Mark read","पढ़ा हुआ चिह्नित करें","वाचले म्हणून नोंदवा")}</button>}
@@ -237,7 +238,7 @@ export function Discovery({token,t,report}:{token?:string;t:Copy;report:()=>void
           <div className={s.filters}>
             <label>{t("Area, code or issue ID","क्षेत्र, कोड या आईडी","परिसर, कोड किंवा आयडी")}<input maxLength={80} value={filter.query??""} onChange={e=>change({query:e.target.value})}/></label>
             {select(t("Category","श्रेणी","प्रकार"),filter.category,{"":all,...categories},v=>change({category:v||undefined}))}
-            {select(t("Department","विभाग","विभाग"),filter.department,{"":all,D001:"D001",D002:"D002",D003:"D003"},v=>change({department:v||undefined}))}
+            {select(t("Department","विभाग","विभाग"),filter.department,{"":all,...Object.fromEntries(["D001","D002","D003"].map(id=>[id,catalogLabel(t,id)]))},v=>change({department:v||undefined}))}
             {select(t("Urgency","प्राथमिकता","प्राधान्य"),filter.urgency,{"":all,LOW:t("Low","कम","कमी"),MEDIUM:t("Medium","मध्यम","मध्यम"),HIGH:t("High","उच्च","उच्च"),CRITICAL:t("Critical","अति आवश्यक","तातडीचे")},v=>change({urgency:v||undefined}))}
             {select(t("Status","स्थिति","स्थिती"),filter.status,{"":all,...Object.fromEntries(["Submitted","In Progress","Resolved","Closed"].map(v=>[v,statuses[v]!]))},v=>change({status:v||undefined}))}
             {select(t("Updated within days","दिनों के भीतर अपडेट","दिवसांत अपडेट"),String(filter.days??""),{"":all,1:"1",7:"7",30:"30",90:"90"},v=>change({days:Number(v)||undefined}))}

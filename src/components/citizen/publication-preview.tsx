@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { catalogLabel } from "@/lib/i18n/catalog";
 import type { Copy } from "@/components/resolution/model";
 
 type Card = {
@@ -29,7 +30,7 @@ function IssueCard({card,t}: {card: Card; t: Copy}) {
   return <section>
     <h3>{label[card.category]}</h3>
     {card.locality} · {card.taluka}<br />
-    {card.category} · {card.department} · {status[card.status]}
+    {card.category} · {catalogLabel(t,card.department)} · {status[card.status]}
   </section>;
 }
 

@@ -11,6 +11,14 @@ description: Modular 3-step citizen intake/tracking flow (Describe, Quick Check,
 
 # Citizen Flow
 
+The [Jan Sabha masthead](../../../src/components/showcase/edition.tsx) offers Citizen, Officer, Department, Field worker and Administration. The [paper scenes](../../../src/components/showcase/paper.tsx) and English, Hindi and Marathi controls are shared with the [authenticated desks](../../../src/components/resolution/portal.tsx). The regular citizen entry supports Google sign-in and guest access. Sample roles share an in-memory list of cases and temporary photo previews until reset or refresh. My account returns to the regular app. Live queues retain their own access checks.
+
+The portable edition (`NivaranOS.html`) opens directly in a browser. Run `node scripts/package-showcase.mjs` after editing the shared presentation components to refresh the file. Check the handoffs with `python -B tests/integration/showcase.py`.
+
+The [citizen homepage](../../../src/components/citizen/citizen-home.tsx) combines a guest entrance, locality selector, signed-in case updates, urgent notices and links into the village board and discovery timeline. It shares the [Google button](../../../src/components/citizen/google-button.tsx) with [My Cases](../../../src/components/citizen/my-cases.tsx). The default guest browsing area is CIDCO in Nanded. Changing it does not grant residency. Account changes remount the private overview.
+
+Enable NEXT_PUBLIC_M2_PREVIEW, NEXT_PUBLIC_M3_COLLECTIVE, NEXT_PUBLIC_M4_VILLAGE and NEXT_PUBLIC_M5_INTELLIGENCE before building the citizen app. Optional Gemini summaries use M5_GEMINI_ENABLED on the server. Leave the browser notification flag off until approved. The separate role demo and staff screens use their existing layouts. The [mobile rehearsal](../../../tests/integration/m1-browser.py) exercises both sign-in paths, locality changes and public and private links.
+
 Mobile-first 3-step grievance intake (`step1-describe.tsx`, `step2-quick-check.tsx`, `step3-receipt.tsx`), voice recorder (`use-voice-recorder.ts`), and pinned tracking bar (`track-bar.tsx`).
 
 ## Why this shape
@@ -62,3 +70,4 @@ The [citizen cases route](../../../src/app/api/v1/citizen/cases/route.ts) verifi
 
 - Orchestrator: [citizen-flow.tsx](../../../src/components/citizen/citizen-flow.tsx)
 - Voice Hook: [use-voice-recorder.ts](../../../src/components/citizen/use-voice-recorder.ts)
+- Jan Sabha [screen registry](../../../src/components/showcase/screens.ts), [screen ledger](../../../docs/jan-sabha-screen-coverage.md), and local browser coverage (`tests/integration/portal-pages.py`). The offline edition uses sample records and cannot issue a live receipt.

@@ -1,0 +1,60 @@
+"use client";
+import {useState,useEffect} from "react";
+import {trainingHeaders,type Copy,type Catalog,type Row} from "./model";
+import {Village} from "../citizen/village";
+import {Residence} from "../citizen/residence";
+import {PublicationPreview} from "../citizen/publication-preview";
+import type {Screen} from "../showcase/screens";
+
+type Review={department:string;incident?:string;ai:boolean;suggestion:string|null;
+ sla:{risk_band:string;resolved_sample_size:number;open_backlog:number;p75_resolution_days:number};
+ related:{id:string;daysDiff:number;scoreTotal:number;status:string}[]};
+type Incident={id:string;locality:string;category:string;reports:string[]};
+
+async function tool<T>(name:string,input:object,signal?:AbortSignal):Promise<T>{
+ const response=await fetch("/training/"+name,{method:"POST",headers:{"content-type":"application/json",...trainingHeaders()},body:JSON.stringify(input),signal});
+ if(!response.ok)throw Error();
+ return response.json();
+}
+
+export function RoutingReview({row,t,catalog}:{row:Row;t:Copy;catalog:Catalog}){
+ const [data,set]=useState<Review>();
+ const [error,fail]=useState(false);
+ const [busy,wait]=useState(false);
+ const [ai,generated]=useState(false);
+ async function load(link?:string,model=false){
+   if(busy)return;
+   wait(true);fail(false);
+   try{set(await tool<Review>("review",{report:row.report,link,ai:model}));generated(model)}
+   catch{fail(true)}
+   finally{wait(false)}
+ }
+ return <section className="pc-review">
+ <button type="button" disabled={busy} onClick={()=>load()}>{t("Check routing and SLA","विभाग और समय सीमा जाँचें","विभाग व मुदत तपासा")}</button>
+ {error&&<p role="alert">{t("Review unavailable. Check the case manually.","मैन्युअल जाँच करें।","स्वतः तपासा.")}</p>}
+ {data&&<div>
+ <p><strong>{data.department} · {t("SLA risk","समय सीमा जोखिम","मुदतीचा धोका")} {data.sla.risk_band}</strong> · {data.sla.resolved_sample_size} {t("resolved","हल","निकाली")} · {data.sla.open_backlog} {t("open","खुले","खुल्या")}</p>
+ {data.suggestion&&<p>{ai?"Gemini":t("Closest historical category","मिलती हुई श्रेणी","जुळणारी श्रेणी")} · {catalog.categories.find(c=>c.id===data.suggestion)?.name??data.suggestion}</p>}
+ {data.ai&&<button type="button" disabled={busy} onClick={()=>load(undefined,true)}>{t("Send to Gemini for classification","Gemini से वर्गीकरण","Gemini द्वारे वर्गीकरण")}</button>}
+ <p>{t("Possible repeats in this locality within 90 days. Linking keeps each receipt separate.","90 दिनों के संभावित दोहराव। रसीदें अलग रहेंगी।","९० दिवसांतील संभाव्य पुनरावृत्ती. पावत्या स्वतंत्र राहतील.")}</p>
+ {data.incident&&<strong>{data.incident}</strong>}
+ {data.related.length===0&&<p>{t("No matches","कोई मेल नहीं","जुळणारे अहवाल नाहीत")}</p>}
+ {data.related.map(r=><div className="rv-flex" key={r.id}><code>{r.id}</code><span>{r.status} · {Math.round(100*r.scoreTotal)}% {t("similarity","समानता","साम्य")}</span>
+ <button type="button" disabled={busy} onClick={()=>{if(confirm(t("Link these reports?","जोड़ें?","जोडायचे?")+" "+row.report+" + "+r.id))void load(r.id)}}>{t("Link reports","शिकायतें जोड़ें","तक्रारी जोडा")}</button></div>)}
+ </div>}
+ </section>
+}
+
+function Incidents({t,open}:{t:Copy;open:(id:string)=>void}){
+ const [groups,set]=useState<Incident[]>();
+ const [error,fail]=useState(false);
+ useEffect(()=>{const ctrl=new AbortController();tool<Incident[]>("incidents",{},ctrl.signal).then(set).catch(()=>{if(!ctrl.signal.aborted)fail(true)});return ()=>ctrl.abort()},[]);
+ return <section className="rv-card">{error?<p role="alert">{t("Refresh to retry","फिर प्रयास करें","पुन्हा प्रयत्न करा")}</p>:groups?.length===0?<p>{t("Select a report in the queue and check routing to link possible repeats.","सूची में शिकायत चुनकर दोहराव जाँचें।","यादीत तक्रार निवडून पुनरावृत्ती तपासा.")}</p>:!groups?"…":groups.map(g=><div className="rv-flex" key={g.id}><strong>{g.id} · {g.locality} · {g.category}</strong>{g.reports.map(id=><button key={id} onClick={()=>open(id)}>{id}</button>)}</div>)}</section>
+}
+
+export function StaffDestination({screen,t,back,open}:{screen:Screen;t:Copy;back:()=>void;open:(id:string)=>void}){
+ if(screen==="incidents")return <Incidents t={t} open={open}/>;
+ if(screen==="residence")return <section className="pc-book"><Residence token="training" t={t}/><PublicationPreview token="training" t={t}/></section>;
+ return <Village t={t} token="training" initialPlace={{taluka:"Nanded",locality:"CIDCO"}} ask={false}
+ initialTab={screen==="publish"?"new":screen==="moderation"?"work":"all"} back={back} report={back}/>;
+}

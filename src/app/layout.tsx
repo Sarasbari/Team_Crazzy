@@ -3,6 +3,8 @@ import { Inter, JetBrains_Mono, Noto_Sans_Devanagari } from "next/font/google";
 import "./globals.css";
 import "./paper.css";
 import "./resolution.css";
+import "@/components/showcase/edition.css";
+import "./casebook.css";
 import { Providers } from "@/components/providers";
 import { cn } from "@/lib/utils";
 

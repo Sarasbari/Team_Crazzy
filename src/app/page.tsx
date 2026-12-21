@@ -7,9 +7,12 @@ export default async function HomePage() {
   await connection();
   return (
     <NivaranApp
+      isolated={training() && process.env.PAPER_PORTALS === "1"}
       resolution={resolutionEnabled()}
       categories={
-        resolutionEnabled() && !training() ? (await resolutionCatalog()).categories : undefined
+        resolutionEnabled() && !training()
+          ? (await resolutionCatalog()).categories
+          : undefined
       }
       demoCatalog={training() ? await resolutionCatalog() : undefined}
     />

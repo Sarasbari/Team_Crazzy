@@ -1,9 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
+import {useVoiceRecorder} from "../citizen/use-voice-recorder";
 import { Journey } from "../paper/journey";
+import { catalogLabel } from "@/lib/i18n/catalog";
+import {Village} from "../citizen/village";
+import {Discovery} from "../citizen/discovery";
+import {Residence} from "../citizen/residence";
+import {PublicationPreview} from "../citizen/publication-preview";
 import { Welcome } from "../paper/welcome";
 import type { UiLang } from "@/lib/i18n/ui-labels";
-import { ArrowLeft, ArrowUpRight, Paperclip, Ticket } from "lucide-react";
+import { ArrowLeft, Paperclip, Ticket } from "lucide-react";
 import Link from "next/link";
 import { api, actionLabel, word, date, explain, type Row, type Copy, type Catalog } from "./model";
 import { reviewDictation } from "@/lib/ai/dictation";
@@ -22,7 +28,7 @@ export function Timeline({ row, t, milestones = false }: { row: Row; t: Copy; mi
         {events?.map((event, i) => (
           <li key={i}>
             <span>{word(t, event.stage)}</span>
-            <time>{date(event.at)}</time>
+            <time>{date(event.at,t)}</time>
           </li>
         ))}
       </ol>
@@ -119,9 +125,9 @@ export function PrivateReceipt({
           <strong className="pj-code">{report}</strong>
           {row && (
             <p>
-              {departments?.find((d) => d.id === row.department)?.name ||
-                row.department ||
-                t("District office", "ज़िला कार्यालय", "जिल्हा कार्यालय")}{" "}
+              {row.department
+                ? catalogLabel(t, row.department, departments?.find((d) => d.id === row.department)?.name ?? row.department)
+                : t("District office", "ज़िला कार्यालय", "जिल्हा कार्यालय")}{" "}
               · {row.days} {t("days", "दिन", "दिवस")}
             </p>
           )}
@@ -136,7 +142,7 @@ export function PrivateReceipt({
                   )}
             </p>
           )}
-          {siteProof && !row && <p>Site details will be sent when you join managed resolution.</p>}
+          {siteProof && !row && <p>{t("Site details will be sent when you join managed resolution.","समाधान प्रक्रिया से जुड़ने पर स्थल का विवरण भेजा जाएगा।","निवारण प्रक्रियेत सहभागी झाल्यावर स्थळाची माहिती पाठवली जाईल.")}</p>}
           {(row?.hasSite || siteSaved) && (
             <p className="pj-attachment">
               <Paperclip size={16} />
@@ -144,7 +150,7 @@ export function PrivateReceipt({
             </p>
           )}
           {(siteSaved === false || (siteProof && row && !row.hasSite)) && (
-            <p role="status">The report is saved. Site details were withheld for privacy.</p>
+            <p role="status">{t("The report is saved. Site details were withheld for privacy.","शिकायत सहेजी गई। गोपनीयता के लिए स्थल का विवरण नहीं भेजा गया।","तक्रार जतन केली. गोपनीयतेसाठी स्थळाची माहिती पाठवली नाही.")}</p>
           )}
           <details>
             <summary>
@@ -160,12 +166,6 @@ export function PrivateReceipt({
             <code>{secret}</code>
           </details>
           <div className="rv-flex">
-            {(managed || trainingReceipt) && (
-              <a href="/resolution" target="_blank" rel="noopener noreferrer">
-                {t("Open staff desk", "कर्मचारी पटल खोलें", "कर्मचारी विभाग उघडा")}{" "}
-                <ArrowUpRight size={15} />
-              </a>
-            )}
             {!row && !trainingReceipt && !managed && (
               <button type="button" disabled={busy} onClick={() => setReady("enroll")}>
                 {t("Join managed resolution", "समाधान प्रक्रिया जोड़ें", "निराकरण प्रक्रिया जोडा")}
@@ -202,7 +202,7 @@ export function PrivateReceipt({
               )}
               {row.deadline && row.stage === "RESPONSE" && (
                 <p>
-                  {t("Reply by", "उत्तर की तिथि", "उत्तर द्या")} {date(row.deadline)} IST
+                  {t("Reply by", "उत्तर की तिथि", "उत्तर द्या")} {date(row.deadline,t)} IST
                 </p>
               )}
               {row.outcome && row.stage === "CLOSED" && (
@@ -288,11 +288,13 @@ export function PrivateReceipt({
 }
 
 export function CitizenDesk({
+  isolated=false,
   catalog,
   t,
   demo,
   lang,
 }: {
+  isolated?:boolean;
   lang?: UiLang;
   catalog: Catalog;
   t: Copy;
@@ -319,14 +321,40 @@ export function CitizenDesk({
   const [home, setHome] = useState(!!lang);
   const goHome = () => {
     setRestored({ proof: site.local, version: restored.version + 1 });
+    voice.cancelRecording();
     setHome(true);
     window.scrollTo(0, 0);
   };
+  const [speech,enableSpeech]=useState(false);
+  useEffect(()=>{
+    if(!isolated)return;
+    const ctrl=new AbortController();
+    fetch("/training/features",{signal:ctrl.signal}).then(r=>r.json()).then(x=>enableSpeech(x.speech===true)).catch(()=>{});
+    return ()=>ctrl.abort();
+  },[isolated]);
+  const voice=useVoiceRecorder({lang:lang??"en",errMicDenied:t("Microphone unavailable","माइक्रोफ़ोन उपलब्ध नहीं","मायक्रोफोन उपलब्ध नाही"),onTranscript:(text,_,__,protectedCase)=>{
+    setDraft(old=>[old,text].filter(Boolean).join(" ").slice(0,2000));
+    if(protectedCase)setProtect(true);
+  }});
+  const [section,visit]=useState<"village"|"ask"|"profile"|"nearby"|"inbox">();
+  // The local gateway supplies the actual training identity server-side.
+  const resident="training";
+  const back=()=>visit(undefined);
+  const compose=()=>{back();setMode(true);setHome(false)};
+  if(home&&isolated&&section){
+    if(section==="profile")return <section className="pc-book">
+      <button onClick={back}>← {t("Home","होम","मुख्यपृष्ठ")}</button>
+      <Residence token={resident} t={t}/><PublicationPreview token={resident} t={t}/>
+    </section>;
+    if(section==="village"||section==="ask")return <Village token={resident} t={t} initialPlace={{taluka:"Nanded",locality:"CIDCO"}}
+      ask={section==="ask"} back={back} report={(_,reference)=>{setDraft(reference);compose()}}/>;
+    return <Discovery token={resident} t={t} report={compose} initialMode={section} back={back}/>;
+  }
   if (home && lang)
     return (
-      <Welcome
+      <><Welcome
         lang={lang}
-        training
+        training={!speech}
         district={t(
           "Nanded district · Training",
           "नांदेड़ ज़िला · प्रशिक्षण",
@@ -343,11 +371,19 @@ export function CitizenDesk({
           "तुमच्या भाषेत समस्या नोंदवा आणि प्रगती पाहा.",
         )}
         start={(choice) => {
-          setMode(choice === "edit");
+          setMode(choice !== "track");
+          if(choice==="voice"&&speech)void voice.toggleVoiceRecording();
           setHome(false);
           window.scrollTo(0, 0);
         }}
       />
+      {isolated&&<nav className="pc-extra pc-community">
+        <button onClick={()=>visit("village")}>{t("My Village","मेरा गाँव","माझे गाव")}</button>
+        <button onClick={()=>visit("ask")}>{t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</button>
+        <button onClick={()=>visit("nearby")}>{t("Nearby","आसपास","जवळपास")}</button>
+        <button onClick={()=>visit("inbox")}>{t("Inbox","इनबॉक्स","इनबॉक्स")}</button>
+        <button onClick={()=>visit("profile")}>{t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")}</button>
+      </nav>}</>
     );
   if (receipt)
     return (
@@ -371,6 +407,7 @@ export function CitizenDesk({
           t={t}
           back={() => {
             setReceipt(undefined);
+            voice.cancelRecording();
             setMode(false);
           }}
           again={
@@ -405,6 +442,7 @@ export function CitizenDesk({
           aria-pressed={!mode}
           onClick={() => {
             setRestored({ proof: site.local, version: restored.version + 1 });
+            voice.cancelRecording();
             setMode(false);
           }}
         >
@@ -416,7 +454,7 @@ export function CitizenDesk({
           className="pj-compose"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (site.pending || busy) return;
+            if (site.pending || busy || voice.recording || voice.transcribing) return;
             setBusy(true);
             setError("");
             const secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
@@ -467,7 +505,7 @@ export function CitizenDesk({
             </p>
             <div className="pj-town" aria-hidden="true" />
             <div className="rv-card">
-              {prior && <p>Related to {prior.report}</p>}
+              {prior && <p>{t("Related to","संबंधित शिकायत","संबंधित तक्रार")} {prior.report}</p>}
               <label>
                 {t("Training category", "प्रशिक्षण श्रेणी", "प्रशिक्षण प्रकार")}
                 <select value={cat} onChange={(e) => setCat(e.target.value)}>
@@ -479,7 +517,7 @@ export function CitizenDesk({
                 </select>
               </label>
               <p>
-                {t("Demo routing area", "डेमो क्षेत्र", "डेमो क्षेत्र")} · Vazirabad · Nanded ·{" "}
+                {t("Demo routing area", "डेमो क्षेत्र", "डेमो क्षेत्र")} · {t("Vazirabad · Nanded","वज़ीराबाद · नांदेड़","वजीराबाद · नांदेड")} ·{" "}
                 {catalog.categories.find((c) => c.id === cat)?.days} {t("days", "दिन", "दिवस")}
               </p>
               <label>
@@ -493,6 +531,10 @@ export function CitizenDesk({
                   onChange={(e) => setDraft(e.target.value)}
                 />
               </label>
+              {speech&&<div className="rv-flex">
+                <button type="button" disabled={voice.transcribing} onClick={()=>void voice.toggleVoiceRecording()}>{voice.recording?t("Stop","रोकें","थांबा")+" · "+voice.recordSeconds+"s":t("Dictate with Sarvam","आवाज़ से लिखें","बोलून लिहा")}</button>
+                <small role="status">{voice.voiceError||(voice.transcribing?t("Transcribing…","लिख रहे हैं…","लिहीत आहोत…"):t("Review the transcript before saving.","सहेजने से पहले जाँचें।","जतन करण्यापूर्वी तपासा."))}</small>
+              </div>}
             </div>
           </div>
           <div className="rv-card pj-evidence">
@@ -625,7 +667,7 @@ function Comparison({ report, secret, t }: { report: string; secret: string; t: 
             <img src={"data:image/jpeg;base64," + p.image} alt={p.kind} />
             <figcaption>
               {p.kind === "before" ? t("Before", "पहले", "आधी") : t("After", "बाद में", "नंतर")} ·{" "}
-              {date(p.at)} IST
+              {date(p.at,t)} IST
             </figcaption>
           </figure>
         ))}

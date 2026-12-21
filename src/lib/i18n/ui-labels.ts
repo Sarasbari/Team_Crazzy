@@ -33,6 +33,7 @@ export interface UiLabels {
   backEditBtn: string;
   receiptTitle: string;
   copyIdLabel: string;
+  protectedLabel: string;
   copiedLabel: string;
   statusSubmitted: string;
   statusAssigned: string;
@@ -85,6 +86,7 @@ export const UI_LABELS: Record<UiLang, UiLabels> = {
     backEditBtn: "← मजकूर बदला",
     receiptTitle: "तक्रार सुरक्षितपणे नोंदवली गेली",
     copyIdLabel: "क्रमांक कॉपी करा",
+    protectedLabel: "संरक्षित",
     copiedLabel: "कॉपी केले",
     statusSubmitted: "नोंदवली",
     statusAssigned: "नेमणूक",
@@ -136,6 +138,7 @@ export const UI_LABELS: Record<UiLang, UiLabels> = {
     backEditBtn: "← वापस संपादित करें",
     receiptTitle: "शिकायत सुरक्षित दर्ज हो गई",
     copyIdLabel: "आईडी कॉपी करें",
+    protectedLabel: "सुरक्षित",
     copiedLabel: "कॉपी हो गया",
     statusSubmitted: "दर्ज",
     statusAssigned: "आवंटित",
@@ -187,6 +190,7 @@ export const UI_LABELS: Record<UiLang, UiLabels> = {
     backEditBtn: "← Edit text",
     receiptTitle: "Complaint Recorded Safely",
     copyIdLabel: "Copy complaint ID",
+    protectedLabel: "Protected",
     copiedLabel: "Copied",
     statusSubmitted: "Submitted",
     statusAssigned: "Assigned",

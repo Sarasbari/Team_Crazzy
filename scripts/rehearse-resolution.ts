@@ -35,6 +35,17 @@ async function main() {
   const secret = randomUUID();
   const transport = createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
+    // The application's readiness probe requests only the department count.
+    if (req.method === "HEAD" && req.headers.apikey === secret &&
+        req.url === "/rest/v1/departments?select=department_id") {
+      try {
+        const result = await db.query<{ n: number }>("select count(*)::int as n from departments");
+        res.writeHead(200, { "Content-Range": "*/" + result.rows[0]!.n }).end();
+      } catch {
+        res.writeHead(503).end();
+      }
+      return;
+    }
     if (
       req.method !== "POST" ||
       req.headers.apikey !== secret ||

@@ -93,7 +93,7 @@ export function TaskList({
     </button>
   );
   return (
-    <section className={row ? "rv-subtasks" : "rv-card"} aria-label="Parallel tasks">
+    <section className={row ? "rv-subtasks" : "rv-card"} aria-label={t("Parallel tasks","समानांतर कार्य","समांतर कामे")}>
       <h3>
         {t("Parallel tasks", "समानांतर कार्य", "समांतर कामे")} · {tasks.length}
       </h3>
@@ -321,39 +321,39 @@ export function Outcomes({
     ],
   ];
   const labels: Record<string, string> = {
-    reports: "Reports submitted",
-    open: "Open reports",
-    awaiting: "Awaiting acceptance",
-    accepted: "Accepted",
-    acceptance_hours: "Mean hours to acceptance",
-    verified: "First verifications",
-    resolution_hours: "Mean hours to first verification",
-    overdue: "Open beyond SLA",
-    on_time: "Verified on time",
-    sla_known: "Verified with known deadline",
-    repeat_cycles: "Reopened for work",
-    eligible: "Response windows elapsed",
-    confirmed: "Confirmed in matured cohort",
-    confirmations: "All confirmations",
-    administrative: "Administrative closures",
-    disputes: "Reports disputed",
-    appeals: "Closures appealed",
-    nonresponse: "Expired without reply · pending",
-    undelivered: "Awaiting acknowledgment",
-    escalated: "Escalations",
-    jobs: "Distinct work orders",
-    orders_started: "Orders started",
-    shared: "Additional reports linked",
-    recurrences: "Verified recurrences",
-    due_checks: "Seven-day checks due",
-    clean: "Clean at day seven",
-    missing: "Missed or unknown",
-    suspect: "Challenged orders",
-    misrouted: "Routing returns",
-    rework: "Rework events",
-    tasks: "Subtasks",
-    timed_tasks: "Subtasks with time",
-    staff_minutes: "Recorded subtask minutes",
+    reports: t("Reports submitted", "दर्ज शिकायतें", "नोंदवलेल्या तक्रारी"),
+    open: t("Open reports", "खुली शिकायतें", "खुल्या तक्रारी"),
+    awaiting: t("Awaiting acceptance", "स्वीकृति की प्रतीक्षा", "स्वीकृतीची प्रतीक्षा"),
+    accepted: t("Accepted", "स्वीकृत", "स्वीकारलेल्या"),
+    acceptance_hours: t("Mean hours to acceptance", "स्वीकृति तक औसत घंटे", "स्वीकारण्यासाठी लागलेले सरासरी तास"),
+    verified: t("First verifications", "प्रथम सत्यापन", "पहिल्या पडताळण्या"),
+    resolution_hours: t("Mean hours to first verification", "प्रथम सत्यापन तक औसत घंटे", "पहिल्या पडताळणीपर्यंत सरासरी तास"),
+    overdue: t("Open beyond SLA", "समय सीमा पार कर चुकी खुली शिकायतें", "मुदत संपलेल्या खुल्या तक्रारी"),
+    on_time: t("Verified on time", "समय पर सत्यापित", "वेळेत पडताळलेल्या"),
+    sla_known: t("Verified with known deadline", "ज्ञात समय सीमा वाली सत्यापित शिकायतें", "मुदत माहीत असलेल्या पडताळलेल्या तक्रारी"),
+    repeat_cycles: t("Reopened for work", "काम के लिए दोबारा खोली गईं", "कामासाठी पुन्हा उघडलेल्या"),
+    eligible: t("Response windows elapsed", "उत्तर की अवधि समाप्त", "उत्तराची मुदत संपलेली प्रकरणे"),
+    confirmed: t("Confirmed in matured cohort", "अवधि पूरी होने पर पुष्ट मामले", "मुदत पूर्ण झालेल्या गटातील पुष्टी"),
+    confirmations: t("All confirmations", "सभी पुष्टियाँ", "सर्व पुष्टी"),
+    administrative: t("Administrative closures", "प्रशासन द्वारा बंद", "प्रशासनाने बंद केलेल्या"),
+    disputes: t("Reports disputed", "विवादित शिकायतें", "आक्षेप घेतलेल्या तक्रारी"),
+    appeals: t("Closures appealed", "बंद करने के विरुद्ध अपील", "तक्रार बंद केल्याविरुद्ध अपील"),
+    nonresponse: t("Expired without reply · pending", "बिना उत्तर अवधि समाप्त · लंबित", "उत्तराविना मुदत संपली · प्रलंबित"),
+    undelivered: t("Awaiting acknowledgment", "प्राप्ति की पुष्टि बाकी", "पोच मिळणे बाकी"),
+    escalated: t("Escalations", "उच्च स्तर पर भेजी गईं", "वरिष्ठांकडे पाठवलेल्या"),
+    jobs: t("Distinct work orders", "अलग कार्य आदेश", "स्वतंत्र कार्यादेश"),
+    orders_started: t("Orders started", "शुरू किए गए कार्य आदेश", "सुरू केलेले कार्यादेश"),
+    shared: t("Additional reports linked", "जोड़ी गई अतिरिक्त शिकायतें", "जोडलेल्या अतिरिक्त तक्रारी"),
+    recurrences: t("Verified recurrences", "समस्या फिर होने की पुष्टि", "समस्या पुन्हा उद्भवल्याची पुष्टी"),
+    due_checks: t("Seven-day checks due", "सातवें दिन की देय जाँचें", "सातव्या दिवशी अपेक्षित तपासण्या"),
+    clean: t("Clean at day seven", "सातवें दिन साफ", "सातव्या दिवशी स्वच्छ"),
+    missing: t("Missed or unknown", "छूटी या अज्ञात", "राहून गेलेल्या किंवा अज्ञात"),
+    suspect: t("Challenged orders", "आपत्ति वाले कार्य आदेश", "आक्षेप घेतलेले कार्यादेश"),
+    misrouted: t("Routing returns", "गलत विभाग से लौटाई गईं", "चुकीच्या विभागाकडून परत आलेल्या"),
+    rework: t("Rework events", "दोबारा काम के मामले", "पुन्हा काम करावे लागलेली प्रकरणे"),
+    tasks: t("Subtasks", "उपकार्य", "उपकामे"),
+    timed_tasks: t("Subtasks with time", "समय दर्ज किए गए उपकार्य", "वेळ नोंदवलेली उपकामे"),
+    staff_minutes: t("Recorded subtask minutes", "उपकार्यों के दर्ज मिनट", "उपकामांसाठी नोंदवलेली मिनिटे"),
   };
   return (
     <section className="rv-card rv-outcomes">
@@ -364,7 +364,7 @@ export function Outcomes({
           "इस अवधि की शिकायतें · IST",
           "या कालावधीतील तक्रारी · IST",
         )}{" "}
-        · {filters.source === "LIVE" ? "Live" : "Synthetic"} ·{" "}
+        · {filters.source === "LIVE" ? t("Live","वास्तविक","प्रत्यक्ष") : t("Synthetic","नमूना","नमुना")} ·{" "}
         {t("Resolution records", "समाधान रिकॉर्ड", "निराकरण नोंदी")}
       </p>
       <div className="rv-flex">
@@ -419,8 +419,9 @@ export function Outcomes({
             ))}
           </div>
           <p>
-            Confirmation uses elapsed response windows. Unacknowledged reports are shown separately.
-            Missing checks stay in the seven-day denominator.
+            {t("Confirmation uses elapsed response windows. Unacknowledged reports are shown separately. Missing checks stay in the seven-day denominator.",
+              "पुष्टि में केवल वे मामले गिने जाते हैं जिनकी उत्तर अवधि समाप्त हो चुकी है। बिना पावती की शिकायतें अलग दिखाई जाती हैं। सात दिन की दर में छूटी जाँचें भी कुल में शामिल हैं।",
+              "उत्तराची मुदत संपलेल्या प्रकरणांवरून पुष्टी मोजली जाते. पोच न मिळालेल्या तक्रारी स्वतंत्र दाखवल्या आहेत. सात दिवसांच्या दरासाठी एकूण संख्येत राहून गेलेल्या तपासण्याही धरल्या आहेत.")}
           </p>
           <div className="rv-metrics">
             {groups.map(([name, ...keys]) => (
@@ -439,20 +440,19 @@ export function Outcomes({
           {data.breakdown.map((d) => (
             <div className="rv-rule" key={d.department ?? "unassigned"}>
               <strong>
-                {catalog.departments.find((x) => x.id === d.department)?.name ?? "Routing"}
+                {catalog.departments.find((x) => x.id === d.department)?.name ?? t("Routing","विभाग चयन","विभाग निवड")}
               </strong>
-              <progress aria-label="Closed reports" max={d.reports} value={d.closed} />
-              {d.closed} / {d.reports} closed · {d.waiting} awaiting acceptance · {d.disputed}{" "}
-              disputed
+              <progress aria-label={t("Closed reports","बंद शिकायतें","बंद तक्रारी")} max={d.reports} value={d.closed} />
+              {d.closed} / {d.reports} {t("closed","बंद","बंद")} · {d.waiting} {labels.awaiting} · {d.disputed} {t("disputed","विवादित","विवादित")}
             </div>
           ))}
           <p>
-            Shared jobs count once within each selection. Staff time includes recorded subtasks
-            only. Provider cost, time saved, exact duplicates and confirmed wrong links are
-            unavailable. A dash means there is no measured value.
+            {t("Shared jobs count once within each selection. Staff time includes recorded subtasks only. Provider cost, time saved, exact duplicates and confirmed wrong links are unavailable. A dash means there is no measured value.",
+              "हर चयन में साझा काम एक बार गिना जाता है। समय केवल दर्ज उपकार्यों का है। सेवा लागत, बचा समय, हूबहू दोहराव और गलत जुड़ाव की पुष्टि के आँकड़े उपलब्ध नहीं हैं। डैश का अर्थ है कि माप उपलब्ध नहीं है।",
+              "प्रत्येक निवडीत सामायिक काम एकदाच मोजले जाते. वेळ फक्त नोंदवलेल्या उपकामांची आहे. सेवा खर्च, वाचलेला वेळ, तंतोतंत पुनरावृत्ती आणि निश्चित चुकीच्या जोडण्यांची आकडेवारी उपलब्ध नाही. रेघ म्हणजे मोजमाप उपलब्ध नाही.")}
           </p>
           <small>
-            {new Date(data.as_of).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST
+            {new Date(data.as_of).toLocaleString(t("en-IN","hi-IN","mr-IN"), { timeZone: "Asia/Kolkata" })} IST
           </small>
         </>
       )}

@@ -40,7 +40,7 @@ async function cases(request: Request, save: boolean) {
         return respond({ error: "INVALID_SEARCH" }, 400);
       // Apply ownership and the same protection rules as list_citizen_cases before paging.
       let query = db.from("grievances")
-        .select("grievance_id,status,submission_date,due_at,department_id,citizen_cases!inner(citizen_id)")
+        .select("grievance_id,status,submission_date,due_at,department_id,category_id,subcategory,citizen_cases!inner(citizen_id)")
         .eq("citizen_cases.citizen_id", owner)
         .eq("sensitive", false).eq("identity_hiding", false)
         .not("workflow_stage","in","(ANALYSIS_PENDING,ANALYZING,FAILED_ANALYSIS)");
@@ -53,7 +53,7 @@ async function cases(request: Request, save: boolean) {
       if (result.error || !result.data) throw Error();
       const items = result.data.slice(0,20).map(row => ({
         id: row.grievance_id, status: row.status, filed: row.submission_date,
-        due: row.due_at, department: row.department_id,
+        due: row.due_at, department: row.department_id, category:row.category_id, label:row.subcategory,
       }));
       return respond({items, next: result.data.length > 20 ? items.at(-1)?.id ?? null : null});
     }
