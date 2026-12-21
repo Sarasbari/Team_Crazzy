@@ -1,3 +1,5 @@
+import { citizenId } from "@/lib/auth/citizen";
+import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { digest } from "@/lib/auth/receipt";
@@ -22,12 +24,12 @@ export async function POST(request: NextRequest) {
   )
     return reply({}, 403);
   const blocked =
-    rejectOversizedBody(request, 2500000) ??
+    rejectOversizedBody(request, 21000000) ??
     enforceRateLimit(request, "resolution", { limit: 240, windowMs: 60000 });
   if (blocked) return blocked;
   try {
     const raw = await request.text();
-    if (raw.length > 2500000) return reply({}, 413);
+    if (raw.length > 21000000) return reply({}, 413);
     const parsed = resolutionRequest.safeParse(JSON.parse(raw));
     if (!parsed.success) return reply({}, 422);
     const body = parsed.data;
@@ -91,6 +93,23 @@ export async function POST(request: NextRequest) {
         credential: digest(code),
       });
       return reply({ ...result, code });
+    }
+    if(op==="demo_intake"||op==="enroll"){
+      const actor=local&&op==="demo_intake"&&process.env.RESOLUTION_LOCAL_RESIDENT || await citizenId(getSupabaseAdmin(),request);
+      if(!actor)return reply({},401);
+      params.residentId=actor;
+      if(body.attachments?.length){
+        const sharp=(await import("sharp")).default;
+        try {
+          for(const item of body.attachments){
+            if(!item.src.startsWith("data:image/"))continue;
+            const bytes=Buffer.from(item.src.slice(item.src.indexOf(",")+1),"base64");
+            const cleaned=await sharp(bytes,{limitInputPixels:16000000}).rotate()
+              .resize(1200,1200,{fit:"inside",withoutEnlargement:true}).jpeg({quality:80}).toBuffer();
+            item.src="data:image/jpeg;base64,"+cleaned.toString("base64");
+          }
+        }catch{return reply({},422)}
+      }
     }
     if (op === "demo_intake") {
       if (!local) return reply({}, 404);

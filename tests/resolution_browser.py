@@ -11,6 +11,10 @@ accounts = {name: dict(member=str(uuid.uuid4()), credential=secrets.token_hex(32
 import urllib.request, threading
 external=main and os.environ.get("NIVARAN_ROLLBACK_BROWSER")=="1"
 origin='http://127.0.0.1:3479' if external else 'http://127.0.0.1:3498'
+fixture_live=main and os.environ.get("NIVARAN_LIVE_FIXTURE")=="1" and not external
+if fixture_live:
+    origin="http://127.0.0.1:3200"
+    os.environ["RESOLUTION_PORT"]="3200"
 proc=None
 if external:
     accounts=json.load(sys.stdin)
@@ -37,9 +41,9 @@ try:
         b = pw.chromium.launch(channel='chrome', headless=True, args=['--no-proxy-server'])
         c = b.new_context(viewport=viewport,permissions=['geolocation'], geolocation=dict(latitude=19.123456789, longitude=77.123456789, accuracy=6.375))
         page = c.new_page()
-        page.set_default_timeout(30000)
+        page.set_default_timeout(60000)
         page.on('pageerror', lambda e: print(str(e)[:80]))
-        page.on('response', lambda r: print('status', r.status) if r.status >= 400 else None)
+        page.on('response', lambda r: print('status', r.status,r.url.split('?')[0]) if r.status >= 400 else None)
         page.goto(origin+'/resolution', wait_until='domcontentloaded', timeout=60000)
         loc = page.locator
         click = lambda x: page.get_by_role('button', name=x, exact=True).click()
@@ -57,7 +61,21 @@ try:
         if main:
             staff_login('Mira')
             page.goto(origin+'/')
-            click('Report as guest')
+            click('Type report')
+            if fixture_live:
+                click('Continue with Google')
+                loc('input[name=name]').fill('Sample')
+                loc('input[name=surname]').fill('Resident')
+                loc('input[name=phone]').fill('9000000000')
+                loc('textarea[name=address]').fill('Private home')
+                loc('.pc-profile select').select_option(label='Nanded')
+                loc('[name=locality]').fill('Missing Village')
+                portrait=io.BytesIO()
+                Image.new("RGB",(100,120),"teal").save(portrait,format="PNG")
+                loc('.pc-portrait input[type=file]').set_input_files(dict(name="avatar.png",mimeType="image/png",buffer=portrait.getvalue()))
+                loc('.pc-portrait img').wait_for()
+                click('Save profile')
+                print("signed in with isolated citizen and profile")
             loc('[name=report-category]').select_option('C003')
             loc('#citizen-complaint-text').fill('Water leak beside the old fountain')
         else:
@@ -83,6 +101,9 @@ try:
         page.get_by_text('Device GPS', exact=True).wait_for()
         stream = io.BytesIO()
         Image.new('RGB', (50, 50), 'navy').save(stream, format='PNG')
+        if fixture_live:
+            loc('.pc-media input[type=file]').set_input_files(dict(name="proof.png",mimeType="image/png",buffer=stream.getvalue()))
+            loc('.pc-media input[type=checkbox]').check()
         loc('[name=site-photo]').set_input_files(dict(name='demo.png', mimeType='image/png', buffer=stream.getvalue()))
         loc('img[alt="Selected incident"]').wait_for()
         loc('[name=landmark]').fill('East gate, garden road')
@@ -177,8 +198,13 @@ try:
             loc('.rv-result').filter(has_text=report).click()
             loc('.rv-detail').filter(has_text=report).wait_for()
         select()
+        if fixture_live:
+            assert 'Sample Resident' in loc('.rv-detail').inner_text()
+            assert 'Private home' not in loc('.rv-detail').inner_text()
+            loc('.rv-detail .pc-portrait img').wait_for()
         check_desk('officer')
         click('View citizen evidence')
+        if fixture_live: loc('.rv-site img[alt=Evidence]').wait_for()
         link = loc('.rv-pin a').first
         link.wait_for()
         assert link.get_attribute('href').endswith('19.123456789,77.123456789')

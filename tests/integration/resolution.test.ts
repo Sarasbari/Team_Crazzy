@@ -62,7 +62,10 @@ test("all 30 policies, human handoff, citizen ownership, appeals and departmenta
       relation: "NEW",
     });
     await act(worker, "START");
-    await act(worker, "SUBMIT");
+    if(!category.sensitive&&!category.identity_hiding&&/^C0(01|02|03|06|07|08|09|10|11|12|16|20|21|23|27)$/.test(category.category_id)){
+      for(const kind of ["before","after"])await act(worker,"PHOTO",{kind,image:kind,checksum:kind});
+      await act(worker,"SUBMIT");
+    }else await act(worker,"SUBMIT",{exception:"No physical evidence permitted or applicable"});
     await act(lead, "QUALITY_OK");
     await act(officer, "VERIFY");
     await act(owner, "READ");

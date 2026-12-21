@@ -53,6 +53,7 @@ test("C007 across four independent owners, three physical orders, timed closure 
   await c.allocate("front", "NEW");
   const late = await create("Reported later but observed before clearance", "2025-01-01T00:00:00Z");
   await a.act(worker, "START");
+  for(const kind of ["before","after"])await a.act(worker,"PHOTO",{kind,image:kind,checksum:kind});
   await a.act(worker, "SUBMIT");
   await a.act(lead, "QUALITY_OK");
   assert.equal((await b.track()).stage, "VERIFY");

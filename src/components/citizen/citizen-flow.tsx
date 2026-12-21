@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState, useRef } from "react";
+import {Residence,useProfile} from "./residence";
+import {Evidence,type Attachment} from "./evidence";
 import { CitizenHome } from "./citizen-home";
 import { PaperSkeleton } from "@/components/paper/skeleton";
 import { AnimatePresence } from "motion/react";
@@ -39,6 +41,8 @@ export function CitizenFlow({
 }: CitizenFlowProps) {
   const copy = useMemo(() => localize(lang), [lang]);
   const account = useCitizenSession();
+  const profile=useProfile(account.session?.token);
+  const [attachments,attach]=useState<Attachment[]>([]);
   const path = usePathname();
   const receiptAccount = {
     ...account,
@@ -186,7 +190,7 @@ export function CitizenFlow({
           method: editing ? "PATCH" : "POST",
           headers: {
             "content-type": "application/json",
-            "Idempotency-Key": key,
+            "Idempotency-Key": key, authorization:"Bearer "+account.session?.token,
             "x-receipt-token": token,
             ...(protectVoice ? { "x-protected-dictation": "1" } : {}),
           },
@@ -379,9 +383,9 @@ export function CitizenFlow({
             op: "enroll",
             report: record.grievance_id,
             category: category || undefined,
-            siteProof: site.proof,
+            siteProof: site.proof, attachments,
           },
-          receiptSecret,
+          receiptSecret,undefined,undefined,account.session?.token,
         );
         if (result.report !== record.grievance_id) throw Error();
         setSiteSaved(result.siteSaved);
@@ -471,6 +475,7 @@ export function CitizenFlow({
   }
 
   function resetToNewGrievance() {
+    attach([]);
     account.setOutcome(null);
     account.setAutoSave(true);
     setSpeech(null);
@@ -641,7 +646,7 @@ export function CitizenFlow({
         start={(choice) => {
           setWelcome(false);
           setLookup(choice === "track");
-          if (choice === "voice") void voice.toggleVoiceRecording();
+          if (choice === "voice" && profile?.complete) void voice.toggleVoiceRecording();
           else
             requestAnimationFrame(() =>
               document
@@ -652,6 +657,11 @@ export function CitizenFlow({
       />
     );
 
+  if(!lookup && !record && !profile?.complete)return <main className="pc-book">
+    <button onClick={()=>setWelcome(true)}>← {copy("Home","होम","मुख्यपृष्ठ")}</button>
+    <h2>{copy("Complete your profile to report","शिकायत से पहले प्रोफ़ाइल भरें","तक्रारीपूर्वी प्रोफाइल भरा")}</h2>
+    {account.session?profile===undefined?<progress/>:<Residence token={account.session.token} picture={account.session.picture} t={copy}/>:<CaseSession account={receiptAccount} t={copy} close={()=>setWelcome(true)} profileOnly/>}
+  </main>;
   const speaking = voice.recording || voice.transcribing;
   const art = lookup
     ? "track"
@@ -895,6 +905,7 @@ export function CitizenFlow({
                 )}
                 <div hidden={step !== 1}>
                   <div className="rv-card">
+                    <Evidence t={copy} items={attachments} change={attach}/>
                     <SiteInput
                       key={restored.version}
                       initial={restored.proof}

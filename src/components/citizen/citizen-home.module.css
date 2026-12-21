@@ -38,8 +38,7 @@
 .shell :is(article,details,input,textarea,select,button){scroll-margin-block:5rem 7rem}
 @media(min-width:1220px){.tools:lang(en){margin-top:-57px;margin-bottom:13px;width:fit-content;margin-left:auto}}
 .hero figure{max-width:100%}
-.hero figure>div{display:flex;align-items:center;max-height:210px}
-.hero figure>div>div{width:100%}
+.hero .story{display:block;min-width:0;border-radius:16px;overflow:hidden}
 @media(max-width:760px){
  .nav{position:fixed;z-index:35;inset:auto 0 0;justify-content:space-evenly;background:var(--paper);border-top:1px solid var(--line);padding:6px 3px calc(6px + env(safe-area-inset-bottom));box-shadow:0 -3px 16px #291f170a;gap:1px}
  .nav>button,.nav>div{flex:1;min-width:0}

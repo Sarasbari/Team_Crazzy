@@ -5,8 +5,10 @@ import { Journey } from "../paper/journey";
 import { catalogLabel } from "@/lib/i18n/catalog";
 import {Village} from "../citizen/village";
 import {Discovery} from "../citizen/discovery";
-import {Residence} from "../citizen/residence";
+import {Evidence,type Attachment} from "../citizen/evidence";
+import {Residence,useProfile,Badge} from "../citizen/residence";
 import {PublicationPreview} from "../citizen/publication-preview";
+import {PaperNav,Edition,useEdition} from "../citizen/edition";
 import { Welcome } from "../paper/welcome";
 import type { UiLang } from "@/lib/i18n/ui-labels";
 import { ArrowLeft, Paperclip, Ticket } from "lucide-react";
@@ -288,6 +290,7 @@ export function PrivateReceipt({
 }
 
 export function CitizenDesk({
+  language,
   isolated=false,
   catalog,
   t,
@@ -295,6 +298,7 @@ export function CitizenDesk({
   lang,
 }: {
   isolated?:boolean;
+  language?:(l:UiLang)=>void;
   lang?: UiLang;
   catalog: Catalog;
   t: Copy;
@@ -339,20 +343,51 @@ export function CitizenDesk({
   const [section,visit]=useState<"village"|"ask"|"profile"|"nearby"|"inbox">();
   // The local gateway supplies the actual training identity server-side.
   const resident="training";
-  const back=()=>visit(undefined);
+  const profile=useProfile(isolated?resident:undefined);
+  const [attachments,attach]=useState<Attachment[]>([]);
+  const edition=useEdition();
+  useEffect(()=>{
+    if(!isolated||new URLSearchParams(location.search).get("section")!=="report")return;
+    const frame=requestAnimationFrame(()=>{
+      history.replaceState(null,"","/?lang="+lang);
+      setMode(true);setHome(false);
+    });
+    return ()=>cancelAnimationFrame(frame)
+  },[isolated,lang]);
+  const back=()=>{visit(undefined);edition.open("home")};
   const compose=()=>{back();setMode(true);setHome(false)};
-  if(home&&isolated&&section){
-    if(section==="profile")return <section className="pc-book">
+  function show(place:typeof section){edition.open("home");visit(place)}
+  const active=edition.tab==="nearby"?"nearby":section;
+  const bar=isolated&&<PaperNav t={t} casebook="entry" current={active??edition.tab} report={compose} visit={tab=>{
+    visit(undefined);edition.open(tab);
+  }}>
+    <button className="ed-person" aria-label={t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")} onClick={()=>show("profile")}><Badge profile={profile}/></button>
+    <select className="ed-lang" aria-label="Language" value={lang} onChange={e=>language?.(e.target.value as UiLang)}>
+      <option value="en">EN</option><option value="hi">हिंदी</option><option value="mr">मराठी</option>
+    </select>
+  </PaperNav>;
+  if(home&&isolated&&(edition.tab==="news"||edition.tab==="announcements"))return <>{bar}<Edition demo t={t} token={resident} manage={()=>show("village")}/></>;
+  if(home&&isolated&&active){
+    if(active==="profile")return <>{bar}<section className="pc-book">
       <button onClick={back}>← {t("Home","होम","मुख्यपृष्ठ")}</button>
       <Residence token={resident} t={t}/><PublicationPreview token={resident} t={t}/>
-    </section>;
-    if(section==="village"||section==="ask")return <Village token={resident} t={t} initialPlace={{taluka:"Nanded",locality:"CIDCO"}}
-      ask={section==="ask"} back={back} report={(_,reference)=>{setDraft(reference);compose()}}/>;
-    return <Discovery token={resident} t={t} report={compose} initialMode={section} back={back}/>;
+    </section></>;
+    if(active==="village"||active==="ask")return <>{bar}<Village token={resident} t={t} initialPlace={{taluka:"Nanded",locality:"CIDCO"}}
+      ask={active==="ask"} back={back} report={(_,reference)=>{setDraft(reference);compose()}}/></>;
+    return <>{bar}<Discovery key={active} token={resident} t={t} report={compose} initialMode={active} back={back}/></>;
   }
+  if(isolated&&!home&&!receipt&&mode&&!profile?.complete)return <>{bar}<section className="pc-book">
+    <button onClick={()=>setHome(true)}>← {t("Home","होम","मुख्यपृष्ठ")}</button>
+    {profile===undefined?<progress/>:<Residence token={resident} t={t}/>}</section></>;
   if (home && lang)
     return (
-      <><Welcome
+      <>{bar}
+      {isolated&&<div className="ed-tools"><span>{t("Demo edition","नमूना संस्करण","नमुना आवृत्ती")}</span>
+        <button onClick={()=>show("village")}>{t("My Village","मेरा गाँव","माझे गाव")}</button>
+        <button onClick={()=>show("ask")}>{t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</button>
+        <button onClick={()=>show("inbox")}>{t("Inbox","इनबॉक्स","इनबॉक्स")}</button>
+      </div>}
+      <Welcome
         lang={lang}
         training={!speech}
         district={t(
@@ -377,13 +412,7 @@ export function CitizenDesk({
           window.scrollTo(0, 0);
         }}
       />
-      {isolated&&<nav className="pc-extra pc-community">
-        <button onClick={()=>visit("village")}>{t("My Village","मेरा गाँव","माझे गाव")}</button>
-        <button onClick={()=>visit("ask")}>{t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</button>
-        <button onClick={()=>visit("nearby")}>{t("Nearby","आसपास","जवळपास")}</button>
-        <button onClick={()=>visit("inbox")}>{t("Inbox","इनबॉक्स","इनबॉक्स")}</button>
-        <button onClick={()=>visit("profile")}>{t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")}</button>
-      </nav>}</>
+      {isolated&&<Edition home demo t={t} token={resident} manage={()=>show("village")}/>}</>
     );
   if (receipt)
     return (
@@ -466,7 +495,7 @@ export function CitizenDesk({
                   op: "demo_intake",
                   description: draft,
                   category: cat,
-                  siteProof: site.proof,
+                  siteProof: site.proof, attachments,
                   key: crypto.randomUUID(),
                   origin: prior?.report,
                   protect,
@@ -481,7 +510,7 @@ export function CitizenDesk({
                 trainingReceipt: true,
                 siteSaved: result.siteSaved,
               });
-              setSite({ pending: false });
+              attach([]);setSite({ pending: false });
               setRestored({ version: 0 });
               setDraft("");
               setOriginal("");
@@ -538,6 +567,7 @@ export function CitizenDesk({
             </div>
           </div>
           <div className="rv-card pj-evidence">
+            <Evidence t={t} items={attachments} change={attach}/>
             <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={t} />
             <Vault<DraftData>
               scope="citizen-demo"

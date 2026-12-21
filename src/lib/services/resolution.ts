@@ -49,7 +49,18 @@ const siteProof = z
       (v.longitude !== undefined) === !!v.source &&
       (v.source !== "photo" || !!v.photo),
   );
+const clip=z.string().max(4000100).regex(/^data:video\/(mp4|webm);base64,[A-Za-z0-9+/]+=*$/).refine(src=>{
+ const bytes=Buffer.from(src.slice(src.indexOf(",")+1),"base64");
+ if(bytes.length<32||bytes.length>3000000)return false;
+ return src.startsWith("data:video/mp4")?bytes.toString("ascii",4,8)==="ftyp":
+   bytes.readUInt32BE(0)===0x1a45dfa3&&bytes.subarray(0,128).includes("webm");
+});
+const attachments=z.array(z.strictObject({src:z.union([clip,z.string().max(2000000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)]),share:z.boolean()})).max(7).refine(a=>{
+ const n=a.filter(i=>i.src.startsWith("data:video")).length;
+ return n<=2&&a.length-n<=5;
+});
 const enroll = {
+  attachments:attachments.optional(),
   observed: z.iso.datetime({ offset: true }).optional(),
   origin: report.optional(),
   siteProof: siteProof.optional(),
@@ -150,6 +161,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("image"), report, image: z.uuid() }),
   z.strictObject({
     op: z.literal("command"),
+    clip:clip.optional(),exception:z.string().trim().min(5).max(200).optional(),
     ...common,
     action: z.enum([
       "CHECK",

@@ -7,7 +7,7 @@ The app already uses hosted Supabase Auth. Use one configuration method below. T
 1. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), choose a project you manage. Set the app name to NivaranOS, use your team's support and developer contact addresses, choose External and keep the audience in Testing. Add the intended Gmail accounts under Audience → Test users.
 2. Create a **Web application** OAuth client. Set the authorised redirect URI to **https://fjtoasgaqswgcnbzeous.supabase.co/auth/v1/callback**. The Supabase callback must match exactly. Use only the standard identity scopes openid, email and profile.
 3. Copy the client ID and newly issued secret directly into Supabase or the private file below. Do not reuse the previous project's disabled secret. Never send credentials in chat, screenshots, commits or a shared document.
-4. Under [Supabase URL Configuration](https://supabase.com/dashboard/project/fjtoasgaqswgcnbzeous/auth/url-configuration) verify the existing allowed redirect **http://localhost:3000/citizen/callback**. This second redirect returns to the app. Use localhost consistently. Add the exact HTTPS callback separately for any deployed origin.
+4. Under [Supabase URL Configuration](https://supabase.com/dashboard/project/fjtoasgaqswgcnbzeous/auth/url-configuration) allow the live development redirect **http://127.0.0.1:3200/citizen/callback**. This second redirect returns to the app. Use 127.0.0.1 consistently. Add the exact HTTPS callback separately for any deployed origin.
 5. After successful sign-in, an owner of the previous Google project can retire its unused credentials. No billing or publication is required for this test.
 
 ## Option A · Direct dashboard entry
@@ -41,6 +41,6 @@ The check is read-only. Apply patches only supplied provider groups through the 
 
 ## Acceptance check
 
-Open [My Cases on localhost](http://localhost:3000) using npm run dev. Allow the Google popup. Verify the account can save a profile and reload history after signing back in. If adding a second method, use Sign-in methods and devices within five minutes of signing in, before creating a separate account with that method. Independent existing accounts are never merged by the app. For the two-user reviewer rehearsal keep the two identities separate. Follow the [pilot checklist](m1-pilot.md) for reviewer setup and the remaining live tests.
+Run `npm run dev:live` and open [My Cases](http://127.0.0.1:3200/my-cases). Allow the Google popup. Verify the account can save a profile and reload history after signing back in. If adding a second method, use Sign-in methods and devices within five minutes of signing in, before creating a separate account with that method. Independent existing accounts are never merged by the app. For the two-user reviewer rehearsal keep the two identities separate. Follow the [pilot checklist](m1-pilot.md) for reviewer setup and the remaining live tests.
 
 An enabled provider flag does not verify a secret, consent, SMS delivery or ownership. Complete a real login with each enabled provider before rollout.

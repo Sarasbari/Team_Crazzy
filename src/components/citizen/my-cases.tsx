@@ -47,7 +47,7 @@ export function CaseSession({ t, id, secret, account, track, draft, close, entry
     if (!active.current) return;
     setPhone("");
     setSession({ db, token: session.access_token, expires: (session.expires_at ?? 0) * 1000,
-      id: session.user.id, email:session.user.email, signedAt: account.session?.signedAt ?? Date.now(),
+      picture:session.user.identities?.find(i=>i.provider==="google")?.identity_data?.picture, id: session.user.id, email:session.user.email, signedAt: account.session?.signedAt ?? Date.now(),
       google: !!session.user.identities?.some(identity => identity.provider === "google"),
       phone: !!session.user.phone_confirmed_at,
     });
@@ -88,7 +88,7 @@ export function CaseSession({ t, id, secret, account, track, draft, close, entry
     <div className="js-identity"><b aria-hidden>{(account.session.email||"N")[0]?.toUpperCase()}</b>
       <div><strong dir="auto">{account.session.email||t("Citizen","नागरिक","नागरिक")}</strong>
         <div>{account.session.google?"Google":t("Mobile","मोबाइल","मोबाईल")} ✓</div></div></div>
-    <Residence token={account.session.token} t={t}/>
+    <Residence picture={account.session.picture} token={account.session.token} t={t}/>
     <AccountControls session={account.session} t={t} linked={result=>accept(account.session!.db,result)}/>
     <button type="button" onClick={()=>{account.signOut();close()}}>{t("Sign out","साइन आउट","साइन आउट")}</button>
   </>;
@@ -146,7 +146,7 @@ export function CaseSession({ t, id, secret, account, track, draft, close, entry
         <div className="nv-kicker">{t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")}</div>
         <strong>{account.session!.google?"Google":t("Mobile","मोबाइल","मोबाईल")} · {t("Signed in","साइन इन किया","साइन इन केले")}</strong>
         {account.session!.email&&<p dir="auto">{account.session!.email}</p>}
-      <Residence token={account.session!.token} t={t} />
+      <Residence picture={account.session!.picture} token={account.session!.token} t={t} />
       </section>
       <h3>{t("Private history", "निजी सूची", "खाजगी यादी")}</h3>
       <p>{t("Only save your own receipts. Protected cases stay separate. Keep your private code for updates.",
