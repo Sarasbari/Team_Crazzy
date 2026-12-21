@@ -109,25 +109,7 @@ try:
         loc('[name=landmark]').fill('East gate, garden road')
         page.on('dialog', lambda d: d.accept())
 
-        def offline(check):
-            c.set_offline(True)
-            loc('.rv-vault summary').click()
-
-            def vault(action, expect, pin='87923451'):
-                loc('.rv-vault input').fill(pin)
-                click(action)
-                page.get_by_text(expect, exact=False).first.wait_for()
-            vault('Save draft', 'Encrypted draft saved')
-            if check:
-                loc('[name=landmark]').fill('changed')
-            vault('Unlock', 'Check the PIN', '12345678')
-            vault('Unlock', 'Review your draft')
-            if check:
-                assert loc('[name=landmark]').input_value() == 'East gate, garden road'
-            vault('Delete', 'Deleted')
-            c.set_offline(False)
-            print('offline pass')
-        offline(True)
+        assert not loc('.rv-vault').count()
         loc('[name=site-consent]').check()
         if main:
             click('Save & Check Details →')
@@ -236,7 +218,7 @@ try:
                 loc('.rv-confirm input[type=file]').set_input_files(dict(name='work.png', mimeType='image/png', buffer=stream.getvalue()))
                 loc('[alt="Review evidence"]').wait_for()
                 if kind == 'before':
-                    offline(False)
+                    assert not loc('.rv-vault').count()
             if loc('textarea[name=note]').count():
                 loc('textarea[name=note]').fill('Pipe repair checked on site.')
             click('Confirm')
@@ -256,19 +238,21 @@ try:
         action('PHOTO', 'after')
         action('SUBMIT')
         citizen.get_by_role('button',name='View progress').click()
-        citizen.locator('.pj-hero h1').filter(has_text='Quality review').wait_for()
+        citizen.locator('.pj-hero h1').filter(has_text='Work submitted').wait_for()
         assert citizen.locator('.pj-path [aria-current=step]').inner_text()=='Review'
         stages = citizen.locator('.rv-time li span').all_text_contents()
-        assert stages[0] == 'Quality review' and stages.count('In progress') == 1
+        assert stages[0] == 'Work submitted' and stages.count('In progress') == 1
         citizen.set_viewport_size(dict(width=390,height=844))
         assert citizen.evaluate('document.documentElement.scrollWidth')==390
         citizen.set_viewport_size(viewport)
         page.set_viewport_size(viewport)
-        role('Lead D002')
-        action('QUALITY_OK')
+        loc('.p9-stamp').first.wait_for()
         role('Mira')
         for kind in ['before', 'after']:
             loc('.rv-detail button').filter(has_text=re.compile('^' + kind + ' ·')).click()
+            if kind=='before':
+                loc('.p9-mask img').click()
+                loc('.p9-mask i').wait_for()
             loc('.rv-detail input[type=checkbox]').check()
             loc('.rv-detail button').filter(has_text='× Close').click()
         action('VERIFY')
@@ -276,7 +260,7 @@ try:
         citizen.get_by_role('button', name='Review repair photos').click()
         citizen.locator('.rv-compare img').nth(1).wait_for()
         print('comparison ok')
-        for a in ['READ', 'CONFIRM', 'APPEAL']:
+        for a in ['CONFIRM', 'APPEAL']:
             if a == 'APPEAL':
                 citizen.locator('.rv-card textarea').fill('The pipe leaks again. Please inspect.')
             citizen.locator('[data-action=' + a + ']').click()

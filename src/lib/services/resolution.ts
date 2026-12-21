@@ -66,6 +66,10 @@ const enroll = {
   siteProof: siteProof.optional(),
 };
 export const resolutionRequest = z.discriminatedUnion("op", [
+  z.strictObject({op:z.literal("mine"),report}),
+  z.strictObject({op:z.literal("interest"),id:z.uuid(),kind:z.enum(["follow","affected"]),enabled:z.boolean()}),
+  z.strictObject({op:z.literal("community"),offset:z.int().nonnegative(),search:z.string().max(80),view:z.enum(["all","resolved","active","following"])}),
+  z.strictObject({op:z.literal("dashboard")}),
   z.strictObject({ op: z.literal("site_view"), report }),
   z.strictObject({
     op: z.literal("export"),
@@ -155,6 +159,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("track"), report }),
   z.strictObject({
     op: z.literal("respond"),
+    attachments:attachments.optional(),
     ...common,
     action: z.enum(["READ", "CONFIRM", "DISPUTE", "APPEAL", "CLARIFY"]),
   }),
@@ -167,7 +172,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
       "CHECK",
       "ASK",
       "ASSIGN",
-      "VERIFY",
+      "VERIFY","UPHOLD",
       "REWORK",
       "REINSPECT",
       "ADMIN_CLOSE",
@@ -180,7 +185,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
       "BLOCK",
       "SUBMIT",
       "ESCALATE",
-      "PHOTO",
+      "PHOTO","REMOVE_PHOTO",
     ]),
     hours: z.union([z.literal(48), z.literal(168)]).optional(),
     outcome: z.enum(["CLEAN", "DIRTY", "UNKNOWN", "MISSED"]).optional(),
@@ -191,6 +196,9 @@ export const resolutionRequest = z.discriminatedUnion("op", [
     worker: membership.optional(),
     site: z.string().trim().min(2).max(100).optional(),
     relation: z.enum(["NEW", "SHARE", "RECUR", "REINSPECT"]).optional(),
+    masks:z.record(z.uuid(),z.array(z.tuple([z.number().min(0).max(1),z.number().min(0).max(1)])).max(40)).optional(),
+    proofId:z.uuid().optional(),
+    publish:z.boolean().optional(),
     release: z.array(z.uuid()).max(2).optional(),
     capturedAt: z.iso.datetime().optional(),
     kind: z.enum(["before", "after"]).optional(),

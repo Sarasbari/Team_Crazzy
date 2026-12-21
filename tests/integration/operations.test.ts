@@ -86,9 +86,7 @@ test("parallel evidence, scoped task access, stale retries, independent review a
   await task(relief, 3, "START");
   await task(relief, 4, "SUBMIT");
   await task(lead, 5, "APPROVE");
-  await command(lead, "QUALITY_OK");
   await command(officer, "VERIFY");
-  await command(owner, "READ");
   await command(owner, "CONFIRM");
   const query = { from: "2020-01-01", to: "2099-12-31", source: "SYNTHETIC_DEMO" };
   await assert.rejects(rpc(worker, "outcomes", query), { code: "42501" });

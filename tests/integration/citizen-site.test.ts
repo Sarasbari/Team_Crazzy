@@ -74,7 +74,6 @@ test("citizen site consent, restricted referrals, scoped photos and worker remov
   await act(water,"PHOTO",4,{kind:"before",image:"before",checksum:"before"});
   await act(water,"PHOTO",5,{kind:"after",image:"after",checksum:"after"});
   await act(water,"SUBMIT",6,{note:"Pipe fixed"});
-  await act(lead, "QUALITY_OK", 7);
   await assert.rejects(view(water));
   assert.ok(!JSON.stringify(await rpc(owner, "track", { report })).includes("East gate"));
   assert.equal((await db.query("select * from resolution_site_reports")).rows.length, 1);

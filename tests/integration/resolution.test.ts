@@ -66,9 +66,7 @@ test("all 30 policies, human handoff, citizen ownership, appeals and departmenta
       for(const kind of ["before","after"])await act(worker,"PHOTO",{kind,image:kind,checksum:kind});
       await act(worker,"SUBMIT");
     }else await act(worker,"SUBMIT",{exception:"No physical evidence permitted or applicable"});
-    await act(lead, "QUALITY_OK");
     await act(officer, "VERIFY");
-    await act(owner, "READ");
     await act(owner, "CONFIRM");
     const tracked = await rpc(owner, "track", { report });
     assert.equal(tracked.status, "Closed");
