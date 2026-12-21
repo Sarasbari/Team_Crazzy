@@ -14,6 +14,7 @@ import {
 } from "./model";
 import { Vault } from "./vault";
 import { Timeline } from "./citizen";
+import { Evidence,type Attachment } from "../citizen/evidence";
 import { SiteView } from "./site";
 import { TaskList } from "./operations";
 
@@ -53,7 +54,7 @@ export function actions(d: Desk, r: Row): string[] {
       STARTED: [
         "SUBMIT",
         "BLOCK",
-        ...(!r.protected && /^C0(01|02|03|06|07|08|09|16|23)$/.test(r.category) ? ["PHOTO"] : []),
+        ...(!r.protected ? ["PHOTO"] : []),
       ],
     },
   };
@@ -82,6 +83,10 @@ export function CaseActions({
   const [note, setNote] = useState("");
   const def = catalog.categories.find((c) => c.id === row.category)?.department;
   const [dept, setDept] = useState(def);
+  const [clips,saveClips]=useState<Attachment[]>([]);
+  const [exception,setException]=useState("");
+  const repair=!row.protected && /^C0(01|02|03|06|07|08|09|10|11|12|16|20|21|23|27)$/.test(row.category);
+  const missing=["before","after"].filter(stage=>!row.photos?.some(x=>x.kind===stage));
   const [worker, setWorker] = useState("");
   const [site, setSite] = useState("");
   const [relation, setRelation] = useState("NEW");
@@ -134,7 +139,7 @@ export function CaseActions({
     !row.protected;
   function begin(a: string) {
     setError("");
-    setAction(a);
+    saveClips([]);setException("");setAction(a);
     dirty(!!a);
     setNote("");
     setKey(crypto.randomUUID());
@@ -163,6 +168,7 @@ export function CaseActions({
         ...(action === "ASSIGN" ? { department: dept } : {}),
         ...(action === "ALLOCATE" ? { worker } : {}),
         ...(needSite ? { site, relation } : {}),
+        ...(action==="SUBMIT"?{clip:clips[0]?.src,exception:repair||!missing.length?undefined:exception}:{}),
         ...(action === "PHOTO" ? { image, kind, capturedAt: capture || undefined } : {}),
       });
       begin("");
@@ -221,6 +227,10 @@ export function CaseActions({
         </div>
       )}
       {desk.trainingPeople&&desk.role==="officer"&&!row.protected&&<RoutingReview key={row.report} t={t} row={row} catalog={catalog}/>}
+      {row.reporter&&desk.role==="officer"&&!row.protected&&<div className="pc-portrait">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {row.portrait?<img width="52" height="52" alt="" src={row.portrait}/>:<strong>{row.reporter.split(" ").map(n=>n[0]).join("")}</strong>}
+        {t("Reported by","शिकायतकर्ता","तक्रारदार")} · {row.reporter}</div>}
       {row.description && <blockquote>{row.description}</blockquote>}
       {row.hasSite && !row.protected && desk.role !== "admin" && (
         <SiteView report={row.report} t={t} />
@@ -370,6 +380,11 @@ export function CaseActions({
           <img src={"data:image/jpeg;base64," + view} alt={t("Private task evidence","निजी कार्य प्रमाण","खाजगी पुरावा")} />
         </div>
       )}
+      {desk.role==="worker"&&!action&&!row.protected&&<section className="pc-portrait">
+        {(["before","after"] as const).map(stage=><button key={stage} type="button" disabled={!list.includes("PHOTO")} onClick={()=>{begin("PHOTO");setKind(stage)}}>
+          {missing.includes(stage)?"+ ":"✓ "}{stage==="before"?t("Before photo","पहले का फोटो","पूर्वीचा फोटो"):t("After photo","बाद का फोटो","नंतरचा फोटो")}</button>)}
+        {list.includes("START")&&<small>{t("Start work to add photos","फोटो के लिए काम शुरू करें","फोटोसाठी काम सुरू करा")}</small>}
+      </section>}
       {!action ? (
         <div className="rv-flex">
           {list.map((a, i) => (
@@ -496,6 +511,11 @@ export function CaseActions({
               </label>
             </>
           )}
+          {action==="SUBMIT"&&<>
+            {repair&&missing.length>0&&<p role="alert">{t("Add both before and after photos first.","पहले और बाद के फोटो दें","पूर्वीचा आणि नंतरचा फोटो द्या")}</p>}
+            {!repair&&missing.length>0&&<label>{t("Why are photos not applicable?","फ़ोटो क्यों लागू नहीं हैं?","फोटो का लागू नाहीत?")}<input required minLength={5} maxLength={200} value={exception} onChange={e=>setException(e.target.value)}/></label>}
+            {!row.protected&&<Evidence t={t} items={clips} change={saveClips} videoOnly/>}
+          </>}
           {action === "PHOTO" ? (
             <>
               <label>
@@ -577,7 +597,7 @@ export function CaseActions({
           <div className="rv-flex">
             <button
               className="rv-primary"
-              disabled={busy || (action === "PHOTO" && !image) || (mustNote && !note.trim())}
+              disabled={busy || (action==="SUBMIT"&&repair&&missing.length>0) || (action === "PHOTO" && !image) || (mustNote && !note.trim())}
             >
               {t("Confirm", "पुष्टि करें", "पुष्टी करा")}
             </button>

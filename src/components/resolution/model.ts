@@ -28,6 +28,7 @@ export type Row = {
   status: string;
   job: string | null;
   title: string;
+  reporter?:string; portrait?:string;
   description: string;
   category: string;
   site: string;
@@ -154,6 +155,7 @@ export async function api<T = unknown>(
   token?: string,
   signal?: AbortSignal,
   prior?: string,
+  access?:string,
 ): Promise<T> {
   const response = await fetch("/api/v1/resolution", {
     method: "POST",
@@ -161,6 +163,7 @@ export async function api<T = unknown>(
     headers: {
       "content-type": "application/json",
       ...trainingHeaders(),
+        ...(access?{authorization:"Bearer "+access}:{}),
       ...(token ? { "x-receipt-token": token } : {}),
       ...(prior ? { "x-prior-receipt": prior } : {}),
     },
