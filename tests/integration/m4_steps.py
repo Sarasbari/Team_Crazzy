@@ -7,6 +7,9 @@ from playwright.sync_api import expect
 
 def village_journey(page, login, logout, click, ctx, base):
     village = page.get_by_role("region", name="My Village", exact=True)
+    nav=page.get_by_role("navigation",name="Citizen navigation")
+    def show_board():
+        nav.get_by_role("button",name="My Village").click()
     def button(title):
         return village.get_by_role("button", name=title, exact=True)
     def press(title):
@@ -14,14 +17,14 @@ def village_journey(page, login, logout, click, ctx, base):
     def item(title):
         return village.locator("article").filter(has_text=title).first
     def choose():
-        press("My Village")
+        show_board()
         village.get_by_label("Browse locality").select_option("Nanded|CIDCO")
         village.get_by_text("This month · public issues", exact=True).wait_for()
     def enter(google):
         login(google)
-        click("Continue signed in")
+        click("\u2190 Home")
         if google:
-            press("My Village")
+            show_board()
             expect(village.get_by_label("Browse locality")).to_have_value("Nanded|CIDCO")
         else:
             choose()
@@ -195,7 +198,7 @@ def village_journey(page, login, logout, click, ctx, base):
     expect(item("Water service")).to_contain_text("New work schedule")
     leave()
     enter(True)
-    page.get_by_role("region",name="Community issues").get_by_role("button",name=re.compile("^Inbox")).click()
+    page.get_by_role("button",name="Inbox",exact=True).first.click()
     page.get_by_role("region",name="Community issues").get_by_text("New work schedule",exact=True).wait_for()
     if m5:
         alerts=page.get_by_role("region",name="Community issues").get_by_role("button",name="Mark alert read",exact=True)
@@ -204,6 +207,7 @@ def village_journey(page, login, logout, click, ctx, base):
         alerts.first.click()
         expect(alerts).to_have_count(count-1)
         print("M5 local subscriptions and inbox read state passed")
+    show_board()
     press("My submissions")
     expect(item("Clean river")).to_contain_text("Add date")
     item("Clean river").get_by_role("button",name="Edit",exact=True).click()
@@ -215,6 +219,7 @@ def village_journey(page, login, logout, click, ctx, base):
     review("published")
     leave()
 
+    click("Explore your locality")
     choose()
     press("Community")
     expect(item("Clean river")).to_contain_text("Resident post")
@@ -232,5 +237,5 @@ def village_journey(page, login, logout, click, ctx, base):
     press("Projects")
     item("Park repairs").get_by_role("button",name="Report a related issue").click()
     expect(page.locator("#citizen-complaint-text")).to_have_value(re.compile("Project .*Park repairs"))
-    page.reload()
+    page.reload(wait_until="networkidle")
     print("M4 publishing, schemes, cancellation, meetings, project intake, translations, reminders, corrections, verified voting, moderation and guest isolation passed")

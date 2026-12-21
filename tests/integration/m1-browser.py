@@ -5,8 +5,9 @@ import subprocess
 from playwright.sync_api import expect, sync_playwright
 
 base = "http://127.0.0.1:38913"
+test_width=int(os.environ.get("NIVARAN_WIDTH","390"))
 fixture = "http://127.0.0.1:38912"
-env = dict(os.environ, NIVARAN_QA_BUILD="true", RESOLUTION_ENABLED="false",
+env = dict(os.environ, NIVARAN_QA_BUILD=os.environ.get("NIVARAN_QA_BUILD","true"), RESOLUTION_ENABLED="false",
            NEXT_PUBLIC_SUPABASE_URL=fixture, NEXT_PUBLIC_SUPABASE_ANON_KEY="isolated",
            SUPABASE_SERVICE_ROLE_KEY="isolated")
 db = subprocess.Popen(["node", "--import", "tsx", "tests/integration/m1-fixture.ts"],
@@ -17,7 +18,7 @@ try:
     assert db.stdout.readline().strip() == "Ready"
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
-        ctx = browser.new_context(viewport={"width":390, "height":844})
+        ctx = browser.new_context(viewport={"width":test_width, "height":844})
         protected = False
         def network(route):
             url = route.request.url
@@ -36,28 +37,66 @@ try:
         page.on("response", lambda r: print(r.status,r.url.split("?")[0]) if r.status>=400 else None)
         # Wait for the initial client-side requests before interacting with the server-rendered button.
         page.goto(base, wait_until="networkidle", timeout=45000)
-        d = page.get_by_role("dialog")
+        d = page.locator(".pc-book")
+        nav=page.get_by_role("navigation",name="Citizen navigation")
+        home=page.get_by_role("region",name="Citizen home")
+        def destination(name):
+            nav.get_by_role("button",name=name,exact=True).click()
         def click(text):
-            page.get_by_text(text,exact=True).first.click()
+            if text=="Type report":
+                destination("Report")
+            if text=="My Cases":
+                page.get_by_role("button",name=text,exact=True).first.click()
+                return
+            page.get_by_text(text,exact=True).filter(visible=True).first.click()
         def login(google):
-            click("My Cases")
+            if nav.is_visible():
+                click("Sign in")
+            elif not d.is_visible():
+                click("My Cases")
+            entry=d
             if google:
-                click("Continue with Google")
+                entry.get_by_role("button",name="Continue with Google").click()
             else:
-                d.locator('input').first.fill("9000000000")
+                if env.get("PAPER_PREVIEW")=="true":
+                    page.screenshot(path=".next/signin.png")
+                entry.locator('input').first.fill("9000000000")
                 click("Send code")
-                d.locator("[autocomplete=one-time-code]").fill("123456")
+                entry.locator("[autocomplete=one-time-code]").fill("123456")
                 click("Verify")
+            d.locator("[name=view]").wait_for()
+            manage()
+        def manage():
+            summary=d.get_by_text("Link a receipt or manage account",exact=True)
+            if not summary.evaluate("e=>e.parentElement.open"):
+                summary.click()
             d.locator('[name=name]').wait_for()
         def logout():
             d.get_by_text("Sign out",exact=True).click()
             d.wait_for(state="hidden")
+        if env.get("NEXT_PUBLIC_M4_VILLAGE")=="true":
+            if env.get("PAPER_PREVIEW")=="true":
+                page.set_viewport_size({"width":1280,"height":900})
+                page.screenshot(path=".next/welcome.png")
+                page.set_viewport_size({"width":test_width,"height":844})
+            for lang in ("हिंदी","मराठी","EN"):
+                page.get_by_role("button",name=lang,exact=True).click()
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),lang
+            click("Explore your locality")
+            expect(home.get_by_role("heading",name="Village news")).to_be_visible()
+            expect(home.get_by_role("heading",name="Nearby issues")).to_be_visible()
+            for width in (390,1280,320):
+                page.set_viewport_size({"width":width,"height":850})
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+                if env.get("PAPER_PREVIEW")=="true":
+                    page.screenshot(path=f".next/guest-{width}.png",full_page=True)
+            page.set_viewport_size({"width":test_width,"height":844})
         login(True)
         d.locator("[name=name]").fill("Test Resident")
-        d.locator("select").first.select_option("Nanded")
+        d.locator('form:has(input[name=name]) select:not([name])').select_option("Nanded")
         d.locator("[name=locality]").select_option("CIDCO")
         click("Save profile")
-        d.get_by_role("checkbox").check()
+        d.locator("form").filter(has_text="Request verification").get_by_role("checkbox").check()
         click("Request verification")
         d.get_by_text(re.compile("Pending review")).wait_for()
         assert d.evaluate("e=>e.scrollWidth<=e.clientWidth")
@@ -76,7 +115,23 @@ try:
             village_journey(page,login,logout,click,ctx,base)
         login(True)
         d.get_by_text(re.compile("Verified resident")).wait_for()
-        click("Continue signed in")
+        click("\u2190 Home")
+        if env.get("NEXT_PUBLIC_M4_VILLAGE")=="true":
+            expect(home.get_by_role("heading",name=re.compile("^Namaste,"))).to_be_visible()
+            expect(home.get_by_label("Home news locality")).to_have_value("Nanded|CIDCO")
+            if env.get("PAPER_PREVIEW")=="true":
+                page.evaluate("window.scrollTo(0,0)")
+                page.screenshot(path=".next/resident.png")
+                page.set_viewport_size({"width":1280,"height":1100})
+                page.screenshot(path=".next/home-news.png",full_page=True)
+                page.set_viewport_size({"width":test_width,"height":844})
+            home.get_by_role("button").filter(has_text="Water service").first.click()
+            expect(page.locator("article").filter(has_text="Water service").first).to_be_focused()
+            destination("Home")
+            if env.get("NEXT_PUBLIC_M5_INTELLIGENCE")=="true":
+                home.get_by_text("Ask Nivaran & weekly brief",exact=True).click()
+                expect(page.get_by_role("region",name="Civic assistant")).to_be_visible()
+                destination("Home")
         click("Type report")
         page.locator("#citizen-complaint-text").fill("Leaking pipe near the public library")
         page.locator('button[type=submit]').filter(visible=True).first.click()
@@ -93,11 +148,12 @@ try:
         with page.expect_download() as downloadable:
             click("Download acknowledgement")
         assert downloadable.value.suggested_filename.startswith("GRV-")
+        manage()
         click("Sign-in methods and devices")
         click("Sign out other devices")
         d.get_by_text(re.compile("Other sessions revoked")).wait_for()
         logout()
-        page.get_by_text("Type report",exact=True).wait_for()
+        page.get_by_text("Explore your locality",exact=True).wait_for()
         assert not page.get_by_text(re.compile("^GRV-")).count()
         print("Automatic association and status history passed")
         page.reload()
@@ -156,9 +212,24 @@ try:
                 assert any(r["type"]=="notice" and r["correction"]=="New work schedule" for r in sources)
                 print("M5 corrected notice with current public issue passed")
             assert "no-store" in public.headers["cache-control"]
-            click("Continue signed in")
+            click("\u2190 Home")
             community = page.get_by_role("region",name="Community issues")
+            if env.get("NEXT_PUBLIC_M4_VILLAGE")=="true":
+                expect(home.get_by_text(receipt,exact=True)).to_be_visible()
+                expect(home.get_by_label("Home news locality")).to_have_value("Nanded|Taroda")
+                home.get_by_label("Home news locality").select_option("Nanded|CIDCO")
+                if env.get("PAPER_PREVIEW")=="true":
+                    home.get_by_text("Pipeline leak",exact=True).first.wait_for()
+                    page.set_viewport_size({"width":1280,"height":1280})
+                    page.evaluate("window.scrollTo(0,0)")
+                    page.screenshot(path=".next/personalised.png",full_page=True)
+                    page.set_viewport_size({"width":test_width,"height":844})
+                home.get_by_role("button").filter(has_text="Pipeline leak").first.click()
+                community.get_by_text("Official timeline").wait_for()
+                print("Personalised case history, locality switch and Home issue link passed")
             def press(label):
+                if label=="Home" and not community.is_visible():
+                    destination("Nearby")
                 community.get_by_role("button",name=label,exact=True).first.click()
             press("Home")
             card = community.locator('[data-issue="'+key+'"]')
@@ -230,6 +301,7 @@ try:
             assert community.evaluate("el=>el.scrollWidth<=el.clientWidth")
             logout_button = page.get_by_text("Sign out",exact=True).first
             logout_button.click()
+            click("Explore your locality")
             press("Home")
             card.wait_for()
             press("View timeline")
@@ -238,7 +310,8 @@ try:
             if collective:
                 assert not community.get_by_role("button",name="I am affected").count()
                 login(False)
-                click("Continue signed in")
+                click("\u2190 Home")
+                destination("Nearby")
                 community.get_by_role("button",name=re.compile("^Inbox")).click()
                 press("Review worklist")
                 def review(kind,decision):
@@ -254,6 +327,7 @@ try:
                 review("Water near the bus stop","approve")
                 expect(community.locator("form").filter(has_text="Water near the bus stop").locator("strong")).to_contain_text("Reviewed")
                 page.get_by_text("Sign out",exact=True).first.click()
+                click("Explore your locality")
                 press("Home")
                 card.wait_for()
                 press("View timeline")
@@ -270,7 +344,7 @@ try:
                 assert ctx.request.post(base+"/api/v1/collective",data=public_read).status == 404
             unavailable = ctx.request.post(base+"/api/v1/discovery",data={"op":"detail","id":key})
             assert unavailable.status == 404 and "no-store" in unavailable.headers["cache-control"]
-            click("Continue signed in")
+            click("\u2190 Home")
             press("Home")
             community.get_by_text("No matching public updates.").wait_for()
             community.get_by_role("button",name=re.compile("^Inbox")).click()
@@ -283,7 +357,7 @@ try:
         for protected in (False, True):
             page.reload()
             login(True)
-            click("Continue signed in")
+            click("\u2190 Home")
             click("Type report")
             if not protected:
                 page.locator(".pc-account-choice input").uncheck()
@@ -300,6 +374,7 @@ try:
         print("Opt-out and protected intake excluded from history")
         page.reload()
         login(True)
+        manage()
         click("Sign-in methods and devices")
         d.get_by_label("Link mobile (+91)").fill("9000000001")
         click("Send linking code")
@@ -326,8 +401,9 @@ try:
         vault.get_by_text("Deleted",exact=True).wait_for()
         ctx.set_offline(False)
         click("Sign out")
-        page.get_by_text("Type report",exact=True).wait_for()
+        page.get_by_text("Explore your locality",exact=True).wait_for()
         login(False)
+        manage()
         click("Sign-in methods and devices")
         click("Link Google")
         d.get_by_text("Google ✓").wait_for()
