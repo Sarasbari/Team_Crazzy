@@ -8,7 +8,9 @@ description: How to run the isolated five-role pilot, verify individual outcomes
 
 ## Paper City in five tabs
 
-Run `npm run demo:all` from the repository root. Keep its terminal open. The first launch builds the app and requires access to Google Fonts. Each portal runs on loopback and opens in your default browser. Set `$env:PAPER_NO_OPEN="1"` before launching to print the URLs without opening browser windows.
+Run `npm run dev` from the repository root. Keep its terminal open. All five tabs share one local training database and Next development server. When any default port is occupied, use the printed addresses on 3100–3104. Set `$env:PAPER_NO_OPEN="1"` before launching to print the URLs without opening browser windows. The separate `npm run demo:all` command builds a standalone rehearsal on the default ports.
+
+Use `npm run dev:live` for the signed-in app at [127.0.0.1:3200](http://127.0.0.1:3200/). Include that origin's citizen callback in the OAuth redirect allowlist when testing real sign-in. The real feed uses approved village publications. Only the local training feed includes CSV status summaries and the fictional collector. In development, the citizen tab offers News, Announcements, Nearby and My Cases. Use My Village for the full community board.
 
 | Portal | Start independently | Address | Initial scope |
 |---|---|---|---|
@@ -18,7 +20,7 @@ Run `npm run demo:all` from the repository root. Keep its terminal open. The fir
 | Field worker | `npm run dev:worker` | [Crew D002](http://127.0.0.1:3003/) | 10 assigned jobs |
 | Administrator | `npm run dev:admin` | [Dev](http://127.0.0.1:3004/) | 800 district records and aggregate outcomes |
 
-The first command owns the shared in-memory database and coordinator on port 3496. Later commands join that process. Use the exact 127.0.0.1 addresses. The regular app also uses port 3000, so stop it before starting the citizen demo. Do not expose these automatic logins on a public interface. Use fictional reports and images only.
+The first development command owns the shared in-memory database and coordinator on port 3497. Later development commands join that process. The standalone coordinator uses 3496. When both run, `demo:reset` targets development first. Use the exact 127.0.0.1 addresses. Do not expose these automatic logins on a public interface. Use fictional reports and images only.
 
 1. Start a C003 pipeline report with site evidence and consent. Copy its receipt number. My Cases lists the new non-protected report automatically. Keep the private code separately for protected reports.
 2. In the officer tab search for the receipt, review evidence and assign it to D002. In the department tab accept and allocate to Crew D002.
