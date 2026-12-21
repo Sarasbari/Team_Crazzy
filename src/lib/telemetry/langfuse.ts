@@ -1,12 +1,23 @@
 import { after } from "next/server";
 import { context, trace, SpanStatusCode, type Span, type Tracer } from "@opentelemetry/api";
 import { NodeSDK } from "@opentelemetry/sdk-node";
+import type { SpanProcessor } from "@opentelemetry/sdk-trace-base";
+import type { LogRecordProcessor } from "@opentelemetry/sdk-logs";
+import type { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { LangfuseSpanProcessor } from "@langfuse/otel";
 import { REDACTED_COMPLAINT_PLACEHOLDER } from "@/lib/constants/enums";
+import {
+  createOtelExporters,
+  getOtelServiceName,
+} from "@/lib/telemetry/otel";
+import { createHttpRequestSpanProcessor } from "@/lib/telemetry/http-spans";
 
 const globalForTelemetry = globalThis as unknown as {
   __nivaranLangfuseProcessor?: LangfuseSpanProcessor | null;
   __nivaranOtelSdk?: NodeSDK | null;
+  __nivaranOtelSpanProcessor?: SpanProcessor | null;
+  __nivaranOtelLogProcessor?: LogRecordProcessor | null;
+  __nivaranOtelMetricReader?: PeriodicExportingMetricReader | null;
   __nivaranTelemetryInit?: boolean;
 };
 
@@ -77,28 +88,48 @@ export function ensureLangfuseTelemetry(): LangfuseSpanProcessor | null {
 
   const publicKey = process.env.LANGFUSE_PUBLIC_KEY?.trim();
   const secretKey = process.env.LANGFUSE_SECRET_KEY?.trim();
-  if (!publicKey || !secretKey) {
+
+  let processor: LangfuseSpanProcessor | null = null;
+  if (publicKey && secretKey) {
+    processor = new LangfuseSpanProcessor({
+      publicKey,
+      secretKey,
+      baseUrl: getLangfuseBaseUrl(),
+      environment: process.env.NODE_ENV || "development",
+      exportMode: "immediate",
+      mask: ({ data }) => maskSpanValue(data),
+      shouldExportSpan: ({ otelSpan }) => otelSpan.instrumentationScope.name === "langfuse-sdk",
+    });
+  }
+
+  const otel = createOtelExporters();
+  const spanProcessors: SpanProcessor[] = [];
+  if (processor) spanProcessors.push(processor);
+  if (otel.spanProcessor) {
+    // Derive per-request HTTP metrics and logs from Next.js request spans so
+    // every page and API route is represented in Prometheus and Loki.
+    spanProcessors.push(createHttpRequestSpanProcessor());
+    spanProcessors.push(otel.spanProcessor);
+  }
+
+  if (spanProcessors.length === 0 && !otel.logRecordProcessor && !otel.metricReader) {
     globalForTelemetry.__nivaranLangfuseProcessor = null;
     globalForTelemetry.__nivaranOtelSdk = null;
     return null;
   }
 
-  const processor = new LangfuseSpanProcessor({
-    publicKey,
-    secretKey,
-    baseUrl: getLangfuseBaseUrl(),
-    environment: process.env.NODE_ENV || "development",
-    exportMode: "immediate",
-    mask: ({ data }) => maskSpanValue(data),
-    shouldExportSpan: ({ otelSpan }) => otelSpan.instrumentationScope.name === "langfuse-sdk",
-  });
-
   const sdk = new NodeSDK({
-    spanProcessors: [processor],
+    ...(spanProcessors.length > 0 ? { spanProcessors } : {}),
+    ...(otel.logRecordProcessor ? { logRecordProcessors: [otel.logRecordProcessor] } : {}),
+    ...(otel.metricReader ? { metricReaders: [otel.metricReader] } : {}),
+    serviceName: getOtelServiceName(),
   });
   sdk.start();
 
   globalForTelemetry.__nivaranLangfuseProcessor = processor;
+  globalForTelemetry.__nivaranOtelSpanProcessor = otel.spanProcessor;
+  globalForTelemetry.__nivaranOtelLogProcessor = otel.logRecordProcessor;
+  globalForTelemetry.__nivaranOtelMetricReader = otel.metricReader;
   globalForTelemetry.__nivaranOtelSdk = sdk;
   return processor;
 }
@@ -108,13 +139,29 @@ export function getLangfuseSpanProcessor(): LangfuseSpanProcessor | null {
 }
 
 export async function flushLangfuse(): Promise<void> {
-  const processor = ensureLangfuseTelemetry();
-  if (!processor) return;
-  try {
-    await processor.forceFlush();
-  } catch (err) {
-    console.warn("[Langfuse] forceFlush failed", err instanceof Error ? err.name : "unknown");
+  const pending: Promise<unknown>[] = [];
+  const enqueue = (label: string, promise: Promise<void>) => {
+    pending.push(
+      promise.catch((err) => {
+        console.warn(`[Telemetry] ${label} forceFlush failed`, err instanceof Error ? err.name : "unknown");
+      })
+    );
+  };
+
+  if (globalForTelemetry.__nivaranLangfuseProcessor) {
+    enqueue("langfuse", globalForTelemetry.__nivaranLangfuseProcessor.forceFlush());
   }
+  if (globalForTelemetry.__nivaranOtelSpanProcessor) {
+    enqueue("otlp-traces", globalForTelemetry.__nivaranOtelSpanProcessor.forceFlush());
+  }
+  if (globalForTelemetry.__nivaranOtelLogProcessor) {
+    enqueue("otlp-logs", globalForTelemetry.__nivaranOtelLogProcessor.forceFlush());
+  }
+  if (globalForTelemetry.__nivaranOtelMetricReader) {
+    enqueue("otlp-metrics", globalForTelemetry.__nivaranOtelMetricReader.forceFlush());
+  }
+
+  if (pending.length > 0) await Promise.allSettled(pending);
 }
 
 export function scheduleLangfuseFlush(): void {

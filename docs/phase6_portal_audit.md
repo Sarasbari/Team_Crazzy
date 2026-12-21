@@ -16,10 +16,10 @@ Chrome verified playback of the original Paper City film, pause on reduced motio
 
 ## Repeat the checks
 
-1. Run `npm run typecheck`, `npm run lint`, `npm test` and `npm run test:db`.
+1. Run `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:portals` and `npm run test:db`.
 2. In a separate PowerShell terminal set `$env:PAPER_QA="1"` and `$env:PAPER_NO_OPEN="1"`, then run `npm run demo:all`. This uses ports 3600 through 3604 and coordinator 3596.
-3. In a second terminal set `$env:PAPER_QA="1"` and run `python -X utf8 tests/portal_browser.py` against the fresh QA instance. It adds a report and checks the complete handoff.
-4. With that same QA flag set, run `npm run demo:reset` to discard the QA changes. Run `python -X utf8 tests/portal_parity.py`. This opens 68 staff destinations at mobile width, checks role boundaries and exercises the policy and notice workflows. Opening each page does not cover every possible action.
+3. In a second terminal set `$env:PAPER_QA="1"` and `$env:PORTAL_BASE="3600"`, then run `npm run test:portals:smoke` against the fresh QA instance. It checks all five role portals, injected sessions, persona isolation and gateway boundaries without writing data.
+4. With that same QA flag set, run `npm run demo:reset` to discard QA changes. Run `PORTAL_BASE=3600 PROFILE=smoke npm run loadtest` to verify the k6 wiring, then `PORTAL_BASE=3600 npm run loadtest` for the read-only load profile. See [tests/portals/README.md](../tests/portals/README.md) for profiles, write opt-in and tuning. Opening each page does not cover every possible action.
 5. After stopping the QA launcher, set `$env:NIVARAN_QA_BUILD="staff"` and run `python -X utf8 tests/resolution_browser.py` for offline drafts, repair comparison, appeals and rework. Use a fresh terminal for the [regular five-tab demo](resolution_runbook.md).
 
 ## Evidence limits

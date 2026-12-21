@@ -32,7 +32,7 @@ The source files are `data/department_directory.csv`, `data/grievance_category_m
 
 The staff identity menu stays within the current role. Try Lead D003 and Crew D003 together. For policy changes, propose as Dev and approve as Asha. See the [Phase 6 audit](phase6_portal_audit.md) for verification steps.
 
-For automated verification start a fresh demo and run `python -X utf8 tests/portal_browser.py` with Chrome, Playwright and Pillow installed. This adds one disposable report. `npm run test:db` includes the CSV and access assertions.
+For automated verification start a fresh demo and run `npm run test:portals:smoke`; it is read-only and checks all five role portals, injected training sessions, persona scoping and gateway boundaries. `npm run test:portals` covers seeded scopes and role operation boundaries offline, and `PROFILE=smoke npm run loadtest` verifies the k6 portal load script. See [tests/portals/README.md](../tests/portals/README.md). `npm run test:db` also runs the portal contract tests.
 
 ## Main application on Supabase
 
