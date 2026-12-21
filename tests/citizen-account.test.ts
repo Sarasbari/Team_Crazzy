@@ -29,7 +29,7 @@ test("account actions require verified identities, valid home pairs and explicit
   }));
   try {
     const home = { taluka: "Nanded", locality: "CIDCO" };
-    const profile = { op: "profile", name: "Resident", ...home };
+    const profile = { op: "profile", name: "Resident",surname:"Test",avatar:null,address:"Example street",phone:"9000000000", ...home };
     assert.equal((await send(profile, "unverified")).status, 401);
     assert.equal((await send({ ...profile, owner: "other" })).status, 400);
     assert.equal((await send({ ...profile, state: "verified" })).status, 400);

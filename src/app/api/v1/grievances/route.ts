@@ -1,3 +1,4 @@
+import { citizenId } from "@/lib/auth/citizen";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import {
@@ -67,10 +68,15 @@ export async function POST(request: Request) {
 
   const supabase = getSupabaseAdmin();
 
+  const actor=await citizenId(supabase,request);
+  if(!actor)return jsonError("Sign in to report.",401,"SIGN_IN");
+  const {data:profile,error:failure}=await supabase.rpc("citizen_account",{p_actor:actor,p_input:{op:"read"}});
+  if(failure)return jsonError("Profile unavailable.",503,"PROFILE_UNAVAILABLE");
+  if(!profile?.complete)return jsonError("Complete your profile first.",422,"PROFILE_REQUIRED");
   const receipt = newReceipt(request);
   const screen = runPreLlmSafetyScreen(complaint_text);
   const { data, error } = await supabase.rpc("create_intake", {
-    p_key: idempotencyKey ? "intake:" + digest(idempotencyKey) : null,
+    p_key: idempotencyKey ? "intake:" + digest(actor+":"+idempotencyKey) : null,
     p_hash: digest(JSON.stringify(parsed.data)),
     p_row: {
       complaint_text,
