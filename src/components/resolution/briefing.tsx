@@ -84,7 +84,7 @@ export function Briefing({
             <tbody>
               {desk.performance?.map((d) => (
                 <tr key={d.unit}>
-                  <th>{catalog.departments.find((x) => x.id === d.unit)?.name ?? d.unit}</th>
+                  <th>{catalog.departments.find((x) => x.id === d.unit)?.name ?? (d.unit==="Routing"?t("Routing","विभाग चयन","विभाग निवड"):d.unit)}</th>
                   <td>
                     {d.closed} / {d.total}
                     <span className="sd-meter">
@@ -107,7 +107,12 @@ export function Briefing({
           <div className="rv-scroll">
             {desk.access?.map((a, i) => (
               <p key={i}>
-                <code>{a.report}</code> · {a.actor} · {a.activity} · {date(a.happened)} IST
+                <code>{a.report}</code> · {a.actor==="Citizen"?word(t,"citizen"):a.actor} · {({
+                  SITE_VIEW:t("SITE_VIEW","स्थल देखा","स्थळ पाहिले"),
+                  IMAGE:t("IMAGE","फ़ोटो देखी","फोटो पाहिला"),
+                  RELEASE:t("RELEASE","प्रमाण साझा किया","पुरावा उपलब्ध केला"),
+                  COMPARISON:t("COMPARISON","तुलना देखी","तुलना पाहिली")
+                } as Record<string,string>)[a.activity]??a.activity} · {date(a.happened,t)} IST
               </p>
             ))}
           </div>
@@ -162,7 +167,7 @@ export function Briefing({
             </span>
             <span>
               <strong>{reasons[x.urgency]}</strong>
-              <small>{x.due ? date(x.due) + " IST" : "—"}</small>
+              <small>{x.due ? date(x.due,t) + " IST" : "—"}</small>
             </span>
           </button>
         ))}

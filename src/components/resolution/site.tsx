@@ -362,7 +362,7 @@ export function SiteView({ report, t }: { report: string; t: Copy }) {
       </button>
       {open &&
         (failed ? (
-          <p role="alert">Evidence unavailable</p>
+          <p role="alert">{t("Evidence unavailable","प्रमाण उपलब्ध नहीं है","पुरावा उपलब्ध नाही")}</p>
         ) : !site ? (
           <p>…</p>
         ) : (

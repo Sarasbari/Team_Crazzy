@@ -1,4 +1,5 @@
 "use client";
+import { caseHeading, catalogLabel } from "@/lib/i18n/catalog";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -16,7 +17,8 @@ import { Timeline } from "./citizen";
 import { SiteView } from "./site";
 import { TaskList } from "./operations";
 
-function actions(d: Desk, r: Row): string[] {
+import {RoutingReview} from "./staff-tools";
+export function actions(d: Desk, r: Row): string[] {
   if (d.role === "admin") return r.stage === "CLOSED" ? [] : ["ESCALATE"];
   const workflow: Record<string, Record<string, string[]>> = {
     officer: {
@@ -64,7 +66,9 @@ export function CaseActions({
   catalog,
   reload,
   dirty,
+  initial,
 }: {
+  initial?: string;
   desk: Desk;
   row: Row;
   t: Copy;
@@ -72,7 +76,7 @@ export function CaseActions({
   reload: () => void;
   dirty: (flag: boolean) => void;
 }) {
-  const [action, setAction] = useState("");
+  const [action, setAction] = useState(()=>initial&&actions(desk,row).includes(initial)?initial:"");
   const [hours, setHours] = useState(48);
   const [outcome, setOutcome] = useState("UNKNOWN");
   const [note, setNote] = useState("");
@@ -105,7 +109,7 @@ export function CaseActions({
   }, [view]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [key, setKey] = useState("");
+  const [key, setKey] = useState(()=>initial?String(crypto.randomUUID()):"");
   const mustNote =
     [
       "CHECK",
@@ -171,16 +175,16 @@ export function CaseActions({
   }
   const list = actions(desk, row);
   return (
-    <section className="rv-card rv-detail" aria-label="Case detail">
+    <section className="rv-card rv-detail" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
       <div className="rv-flex">
         <code>{row.report}</code>
         <span className="rv-status">{word(t, row.stage)}</span>
       </div>
-      <h2>{row.title}</h2>
+      <h2>{caseHeading(t,row)}</h2>
       <p>
         {[
           row.category,
-          row.department,
+          catalogLabel(t,row.department??""),
           row.location && t("Routing area", "क्षेत्र", "क्षेत्र") + " · " + row.location,
         ]
           .filter(Boolean)
@@ -216,6 +220,7 @@ export function CaseActions({
           </small>
         </div>
       )}
+      {desk.trainingPeople&&desk.role==="officer"&&!row.protected&&<RoutingReview key={row.report} t={t} row={row} catalog={catalog}/>}
       {row.description && <blockquote>{row.description}</blockquote>}
       {row.hasSite && !row.protected && desk.role !== "admin" && (
         <SiteView report={row.report} t={t} />
@@ -231,9 +236,9 @@ export function CaseActions({
       )}
       <dl>
         <dt>{t("Observed", "घटना", "घटना")}</dt>
-        <dd>{date(row.observed)} IST</dd>
+        <dd>{date(row.observed,t)} IST</dd>
         <dt>{t("Due", "अंतिम तिथि", "अंतिम मुदत")}</dt>
-        <dd>{date(row.due)}</dd>
+        <dd>{date(row.due,t)}</dd>
         {row.job && (
           <>
             <dt>{t("Work order", "कार्य आदेश", "कामाचा आदेश")}</dt>
@@ -263,13 +268,13 @@ export function CaseActions({
         {row.deadline && (
           <>
             <dt>{t("Reply by", "उत्तर तिथि", "उत्तर मुदत")}</dt>
-            <dd>{date(row.deadline)}</dd>
+            <dd>{date(row.deadline,t)}</dd>
           </>
         )}
       </dl>
       {row.checks?.map((check) => (
         <p key={check.hours}>
-          {check.hours} h · {date(check.due)} IST{" "}
+          {check.hours} h · {date(check.due,t)} IST{" "}
           {check.outcome
             ? word(t, check.outcome)
             : check.mine &&
@@ -327,14 +332,14 @@ export function CaseActions({
             }
           }}
         >
-          {p.kind} · {i + 1}
+          {p.kind==="before"?t("before","पहले","पूर्वी"):p.kind==="after"?t("after","बाद","नंतर"):p.kind} · {i + 1}
         </button>
       ))}
       {view && (
         <div>
           {preview && (
             <p>
-              {date(preview.capturedAt)} IST · SHA-256 {preview.checksum.slice(0, 16)}…
+              {date(preview.capturedAt,t)} IST · SHA-256 {preview.checksum.slice(0, 16)}…
             </p>
           )}
           {preview?.shareable &&
@@ -362,7 +367,7 @@ export function CaseActions({
             )}
           <button onClick={() => setView("")}>× {t("Close", "बंद", "बंद")}</button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={"data:image/jpeg;base64," + view} alt="Private task evidence" />
+          <img src={"data:image/jpeg;base64," + view} alt={t("Private task evidence","निजी कार्य प्रमाण","खाजगी पुरावा")} />
         </div>
       )}
       {!action ? (
@@ -386,7 +391,7 @@ export function CaseActions({
             e.preventDefault();
             void submit();
           }}
-          onChange={() => setKey(crypto.randomUUID())}
+          onChange={() => {dirty(true);setKey(crypto.randomUUID())}}
         >
           <strong>
             {actionLabel(t, action)} · {row.report}
@@ -496,8 +501,8 @@ export function CaseActions({
               <label>
                 {t("Evidence stage", "प्रमाण प्रकार", "पुरावा प्रकार")}
                 <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                  <option value="before">Before</option>
-                  <option value="after">After</option>
+                  <option value="before">{t("Before","पहले","पूर्वी")}</option>
+                  <option value="after">{t("After","बाद","नंतर")}</option>
                 </select>
               </label>
               <label>

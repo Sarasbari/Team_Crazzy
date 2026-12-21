@@ -9,6 +9,7 @@ export default async function ResolutionPage() {
   const { categories, departments } = await resolutionCatalog();
   return (
     <ResolutionPortal
+      isolated={local && process.env.PAPER_PORTALS === "1"}
       enabled={resolutionEnabled()}
       categories={categories}
       departments={departments}
