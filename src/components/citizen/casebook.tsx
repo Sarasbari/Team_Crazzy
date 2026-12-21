@@ -36,6 +36,7 @@ import {
   Plane,
   Search,
 } from "lucide-react";
+import {PaperNav} from "./edition";
 import { PrivateReceipt } from "../resolution/citizen";
 import { localize, word } from "../resolution/model";
 import type { UiLang } from "@/lib/i18n/ui-labels";
@@ -136,7 +137,8 @@ export function Casebook({ id }: { id?: string }) {
   if (recent) visible?.sort((a, b) => b.filed.localeCompare(a.filed));
   const heading = t("My Cases", "मेरी शिकायतें", "माझ्या तक्रारी");
   return (
-    <main className="pc-app pc-book rv-shell">
+    <div className="pc-app"><PaperNav t={t} current="cases" casebook="page"/>
+    <main className="pc-book rv-shell">
       <header>
         <a href={(id ? "/my-cases" : "/") + "?lang=" + lang}>
           ← {id ? heading : "NivaranOS"}
@@ -287,6 +289,6 @@ export function Casebook({ id }: { id?: string }) {
           </ul>
         </>
       )}
-    </main>
+    </main></div>
   );
 }

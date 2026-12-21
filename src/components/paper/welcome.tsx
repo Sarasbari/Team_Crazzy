@@ -71,7 +71,7 @@ const copy = {
   },
 };
 
-function Story({ lang }: { lang: UiLang }) {
+export function Story({ lang }: { lang: UiLang }) {
   const video = useRef<HTMLVideoElement>(null);
   const [chapter, setChapter] = useState(0);
   const [playing, setPlaying] = useState(false);
