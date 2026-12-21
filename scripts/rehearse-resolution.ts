@@ -16,8 +16,9 @@ async function main() {
         : process.env.NIVARAN_QA_BUILD === "true" || !existsSync(".next/standalone/server.js")
           ? ".next/site"
           : ".next";
-  await cp(dist + "/static", dist + "/standalone/" + dist + "/static", { recursive: true });
-  await cp("public/paper", dist + "/standalone/public/paper", { recursive: true });
+  const devLive=process.env.NIVARAN_LIVE_FIXTURE==="1"&&process.env.RESOLUTION_TEST==="1";
+  if(!devLive)await cp(dist + "/static", dist + "/standalone/" + dist + "/static", { recursive: true });
+  if(!devLive)await cp("public/paper", dist + "/standalone/public/paper", { recursive: true });
   const { db, rpc, members, codes } = await resolutionFixture();
   // Only the test runner supplies these ephemeral credentials to its own PGlite database.
   const testAccounts = process.env.RESOLUTION_TEST === "1" && process.env.NIVARAN_BROWSER_FIXTURE;
@@ -32,13 +33,35 @@ async function main() {
       ]);
     }
   } else await seedPresentation({ rpc, members, codes });
+  const citizen=randomUUID(), bearer=randomUUID();
+  if(!testAccounts)await db.query("insert into citizen_profiles(owner_id,display_name,surname,taluka,locality,address,phone) values($1,'Aarav','Patil','Nanded','CIDCO','Demo site','9000000000')",[citizen]);
   const secret = randomUUID();
   const transport = createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
+    const user={id:citizen,email_confirmed_at:"2026-01-01",identities:[{provider:"google",identity_data:{email_verified:true}}]};
+    if(req.url==="/auth/v1/user"&&req.headers.authorization==="Bearer "+bearer)return void res.end(JSON.stringify(user));
+    if(devLive&&req.url?.startsWith("/auth/v1/")){
+      res.setHeader("Access-Control-Allow-Origin","http://127.0.0.1:3200");
+      res.setHeader("Access-Control-Allow-Headers","*");
+      if(req.method==="OPTIONS")return void res.end();
+      if(req.url.startsWith("/auth/v1/authorize"))return void res.writeHead(302,{location:"http://127.0.0.1:3200/citizen/callback?code=fixture"}).end();
+      if(req.url.startsWith("/auth/v1/token"))return void res.end(JSON.stringify({user,access_token:bearer,refresh_token:"fixture",expires_in:3600,token_type:"bearer"}));
+    }
+    // The application's readiness probe requests only the department count.
+    if (req.method === "HEAD" && req.headers.apikey === secret &&
+        req.url === "/rest/v1/departments?select=department_id") {
+      try {
+        const result = await db.query<{ n: number }>("select count(*)::int as n from departments");
+        res.writeHead(200, { "Content-Range": "*/" + result.rows[0]!.n }).end();
+      } catch {
+        res.writeHead(503).end();
+      }
+      return;
+    }
     if (
       req.method !== "POST" ||
       req.headers.apikey !== secret ||
-      (req.url !== "/rest/v1/rpc/resolution_workspace" &&
+      (req.url !== "/rest/v1/rpc/resolution_workspace" && req.url!=="/rest/v1/rpc/save_citizen_case" && req.url!=="/rest/v1/rpc/citizen_account" &&
         !(testAccounts && req.url === "/rest/v1/rpc/create_intake"))
     ) {
       res.writeHead(403).end("{}");
@@ -47,6 +70,16 @@ async function main() {
     try {
       let raw = "";
       for await (const chunk of req) raw += chunk;
+      if(req.url==="/rest/v1/rpc/save_citizen_case"){
+        const {p_owner,p_case,p_digest}=JSON.parse(raw);
+        const q=await db.query<{v:unknown}>("select save_citizen_case($1,$2,$3) v",[p_owner,p_case,p_digest]);
+        res.end(JSON.stringify(q.rows[0]!.v));return;
+      }
+      if(req.url==="/rest/v1/rpc/citizen_account"){
+        const {p_actor,p_input}=JSON.parse(raw);
+        const q=await db.query<{v:unknown}>("select citizen_account($1,$2) v",[p_actor,JSON.stringify(p_input)]);
+        res.end(JSON.stringify(q.rows[0]!.v));return;
+      }
       if (testAccounts && req.url === "/rest/v1/rpc/create_intake") {
         const { p_key, p_hash, p_row } = JSON.parse(raw);
         const q = await db.query<{ result: unknown }>("select create_intake($1,$2,$3) result", [
@@ -71,9 +104,9 @@ async function main() {
   if (!addr || typeof addr === "string") throw Error();
   const port = String(Number(process.env.RESOLUTION_PORT ?? 3477));
   const access = String(randomInt(10000000, 100000000));
-  const child = spawn(process.execPath, [dist + "/standalone/server.js"], {
+  const child = spawn(devLive?(process.platform==="win32"?"cmd.exe":"npm"):process.execPath, devLive?(process.platform==="win32"?["/d","/c","npm run dev:live"]:["run","dev:live"]):[dist + "/standalone/server.js"], {
     windowsHide: true,
-    stdio: "inherit",
+    stdio: ["ignore","inherit","inherit"],
     env: {
       ...process.env,
       HOSTNAME: "127.0.0.1",
@@ -81,7 +114,7 @@ async function main() {
       NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:" + addr.port,
       SUPABASE_SERVICE_ROLE_KEY: secret,
       OFFICER_DEMO_TOKEN: "",
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: "",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "fixture", RESOLUTION_LOCAL_RESIDENT:testAccounts?"":citizen,
       LANGFUSE_SECRET_KEY: "",
       LANGFUSE_PUBLIC_KEY: "",
       SARVAM_API_KEY: "",
@@ -99,7 +132,10 @@ async function main() {
   const host = process.env.NIVARAN_QA_BUILD === "staff" ? "localhost" : "127.0.0.1";
   console.log("Disposable five-role training · http://" + host + ":" + port + "/resolution");
   console.log("Presenter sign-in code for this local demo:", access);
-  const stop = () => child.kill();
+  const stop = () => {
+    if(devLive&&process.platform==="win32"&&child.pid)spawn("taskkill",["/pid",String(child.pid),"/t","/f"],{windowsHide:true});
+    else child.kill();
+  };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   if (process.env.RESOLUTION_TEST === "1") {
@@ -107,6 +143,7 @@ async function main() {
     process.stdin.resume();
   }
   const [code] = await once(child, "exit");
+  process.stdin.pause();
   transport.close();
   await db.close();
   process.exitCode = code ?? 0;
@@ -167,6 +204,7 @@ async function seedPresentation({
     await step(lead, "ALLOCATE", { worker: member("Crew D002") });
     if (index === 2) continue;
     await step(worker, "START");
+    for(const kind of ["before","after"])await step(worker,"PHOTO",{kind,image:"/9j/2Q==",checksum:digest(kind)});
     await step(worker, "SUBMIT", { note: "Replaced worn washer and tested the line." });
     await step(lead, "QUALITY_OK");
     await step(officer, "VERIFY", {

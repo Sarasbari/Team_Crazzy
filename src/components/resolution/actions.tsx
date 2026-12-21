@@ -1,4 +1,5 @@
 "use client";
+import { caseHeading, catalogLabel } from "@/lib/i18n/catalog";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -13,10 +14,12 @@ import {
 } from "./model";
 import { Vault } from "./vault";
 import { Timeline } from "./citizen";
+import { Evidence,type Attachment } from "../citizen/evidence";
 import { SiteView } from "./site";
 import { TaskList } from "./operations";
 
-function actions(d: Desk, r: Row): string[] {
+import {RoutingReview} from "./staff-tools";
+export function actions(d: Desk, r: Row): string[] {
   if (d.role === "admin") return r.stage === "CLOSED" ? [] : ["ESCALATE"];
   const workflow: Record<string, Record<string, string[]>> = {
     officer: {
@@ -51,7 +54,7 @@ function actions(d: Desk, r: Row): string[] {
       STARTED: [
         "SUBMIT",
         "BLOCK",
-        ...(!r.protected && /^C0(01|02|03|06|07|08|09|16|23)$/.test(r.category) ? ["PHOTO"] : []),
+        ...(!r.protected ? ["PHOTO"] : []),
       ],
     },
   };
@@ -64,7 +67,9 @@ export function CaseActions({
   catalog,
   reload,
   dirty,
+  initial,
 }: {
+  initial?: string;
   desk: Desk;
   row: Row;
   t: Copy;
@@ -72,12 +77,16 @@ export function CaseActions({
   reload: () => void;
   dirty: (flag: boolean) => void;
 }) {
-  const [action, setAction] = useState("");
+  const [action, setAction] = useState(()=>initial&&actions(desk,row).includes(initial)?initial:"");
   const [hours, setHours] = useState(48);
   const [outcome, setOutcome] = useState("UNKNOWN");
   const [note, setNote] = useState("");
   const def = catalog.categories.find((c) => c.id === row.category)?.department;
   const [dept, setDept] = useState(def);
+  const [clips,saveClips]=useState<Attachment[]>([]);
+  const [exception,setException]=useState("");
+  const repair=!row.protected && /^C0(01|02|03|06|07|08|09|10|11|12|16|20|21|23|27)$/.test(row.category);
+  const missing=["before","after"].filter(stage=>!row.photos?.some(x=>x.kind===stage));
   const [worker, setWorker] = useState("");
   const [site, setSite] = useState("");
   const [relation, setRelation] = useState("NEW");
@@ -105,7 +114,7 @@ export function CaseActions({
   }, [view]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [key, setKey] = useState("");
+  const [key, setKey] = useState(()=>initial?String(crypto.randomUUID()):"");
   const mustNote =
     [
       "CHECK",
@@ -130,7 +139,7 @@ export function CaseActions({
     !row.protected;
   function begin(a: string) {
     setError("");
-    setAction(a);
+    saveClips([]);setException("");setAction(a);
     dirty(!!a);
     setNote("");
     setKey(crypto.randomUUID());
@@ -159,6 +168,7 @@ export function CaseActions({
         ...(action === "ASSIGN" ? { department: dept } : {}),
         ...(action === "ALLOCATE" ? { worker } : {}),
         ...(needSite ? { site, relation } : {}),
+        ...(action==="SUBMIT"?{clip:clips[0]?.src,exception:repair||!missing.length?undefined:exception}:{}),
         ...(action === "PHOTO" ? { image, kind, capturedAt: capture || undefined } : {}),
       });
       begin("");
@@ -171,16 +181,16 @@ export function CaseActions({
   }
   const list = actions(desk, row);
   return (
-    <section className="rv-card rv-detail" aria-label="Case detail">
+    <section className="rv-card rv-detail" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
       <div className="rv-flex">
         <code>{row.report}</code>
         <span className="rv-status">{word(t, row.stage)}</span>
       </div>
-      <h2>{row.title}</h2>
+      <h2>{caseHeading(t,row)}</h2>
       <p>
         {[
           row.category,
-          row.department,
+          catalogLabel(t,row.department??""),
           row.location && t("Routing area", "क्षेत्र", "क्षेत्र") + " · " + row.location,
         ]
           .filter(Boolean)
@@ -216,6 +226,11 @@ export function CaseActions({
           </small>
         </div>
       )}
+      {desk.trainingPeople&&desk.role==="officer"&&!row.protected&&<RoutingReview key={row.report} t={t} row={row} catalog={catalog}/>}
+      {row.reporter&&desk.role==="officer"&&!row.protected&&<div className="pc-portrait">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {row.portrait?<img width="52" height="52" alt="" src={row.portrait}/>:<strong>{row.reporter.split(" ").map(n=>n[0]).join("")}</strong>}
+        {t("Reported by","शिकायतकर्ता","तक्रारदार")} · {row.reporter}</div>}
       {row.description && <blockquote>{row.description}</blockquote>}
       {row.hasSite && !row.protected && desk.role !== "admin" && (
         <SiteView report={row.report} t={t} />
@@ -231,9 +246,9 @@ export function CaseActions({
       )}
       <dl>
         <dt>{t("Observed", "घटना", "घटना")}</dt>
-        <dd>{date(row.observed)} IST</dd>
+        <dd>{date(row.observed,t)} IST</dd>
         <dt>{t("Due", "अंतिम तिथि", "अंतिम मुदत")}</dt>
-        <dd>{date(row.due)}</dd>
+        <dd>{date(row.due,t)}</dd>
         {row.job && (
           <>
             <dt>{t("Work order", "कार्य आदेश", "कामाचा आदेश")}</dt>
@@ -263,13 +278,13 @@ export function CaseActions({
         {row.deadline && (
           <>
             <dt>{t("Reply by", "उत्तर तिथि", "उत्तर मुदत")}</dt>
-            <dd>{date(row.deadline)}</dd>
+            <dd>{date(row.deadline,t)}</dd>
           </>
         )}
       </dl>
       {row.checks?.map((check) => (
         <p key={check.hours}>
-          {check.hours} h · {date(check.due)} IST{" "}
+          {check.hours} h · {date(check.due,t)} IST{" "}
           {check.outcome
             ? word(t, check.outcome)
             : check.mine &&
@@ -327,14 +342,14 @@ export function CaseActions({
             }
           }}
         >
-          {p.kind} · {i + 1}
+          {p.kind==="before"?t("before","पहले","पूर्वी"):p.kind==="after"?t("after","बाद","नंतर"):p.kind} · {i + 1}
         </button>
       ))}
       {view && (
         <div>
           {preview && (
             <p>
-              {date(preview.capturedAt)} IST · SHA-256 {preview.checksum.slice(0, 16)}…
+              {date(preview.capturedAt,t)} IST · SHA-256 {preview.checksum.slice(0, 16)}…
             </p>
           )}
           {preview?.shareable &&
@@ -362,9 +377,14 @@ export function CaseActions({
             )}
           <button onClick={() => setView("")}>× {t("Close", "बंद", "बंद")}</button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={"data:image/jpeg;base64," + view} alt="Private task evidence" />
+          <img src={"data:image/jpeg;base64," + view} alt={t("Private task evidence","निजी कार्य प्रमाण","खाजगी पुरावा")} />
         </div>
       )}
+      {desk.role==="worker"&&!action&&!row.protected&&<section className="pc-portrait">
+        {(["before","after"] as const).map(stage=><button key={stage} type="button" disabled={!list.includes("PHOTO")} onClick={()=>{begin("PHOTO");setKind(stage)}}>
+          {missing.includes(stage)?"+ ":"✓ "}{stage==="before"?t("Before photo","पहले का फोटो","पूर्वीचा फोटो"):t("After photo","बाद का फोटो","नंतरचा फोटो")}</button>)}
+        {list.includes("START")&&<small>{t("Start work to add photos","फोटो के लिए काम शुरू करें","फोटोसाठी काम सुरू करा")}</small>}
+      </section>}
       {!action ? (
         <div className="rv-flex">
           {list.map((a, i) => (
@@ -386,7 +406,7 @@ export function CaseActions({
             e.preventDefault();
             void submit();
           }}
-          onChange={() => setKey(crypto.randomUUID())}
+          onChange={() => {dirty(true);setKey(crypto.randomUUID())}}
         >
           <strong>
             {actionLabel(t, action)} · {row.report}
@@ -491,13 +511,18 @@ export function CaseActions({
               </label>
             </>
           )}
+          {action==="SUBMIT"&&<>
+            {repair&&missing.length>0&&<p role="alert">{t("Add both before and after photos first.","पहले और बाद के फोटो दें","पूर्वीचा आणि नंतरचा फोटो द्या")}</p>}
+            {!repair&&missing.length>0&&<label>{t("Why are photos not applicable?","फ़ोटो क्यों लागू नहीं हैं?","फोटो का लागू नाहीत?")}<input required minLength={5} maxLength={200} value={exception} onChange={e=>setException(e.target.value)}/></label>}
+            {!row.protected&&<Evidence t={t} items={clips} change={saveClips} videoOnly/>}
+          </>}
           {action === "PHOTO" ? (
             <>
               <label>
                 {t("Evidence stage", "प्रमाण प्रकार", "पुरावा प्रकार")}
                 <select value={kind} onChange={(e) => setKind(e.target.value)}>
-                  <option value="before">Before</option>
-                  <option value="after">After</option>
+                  <option value="before">{t("Before","पहले","पूर्वी")}</option>
+                  <option value="after">{t("After","बाद","नंतर")}</option>
                 </select>
               </label>
               <label>
@@ -572,7 +597,7 @@ export function CaseActions({
           <div className="rv-flex">
             <button
               className="rv-primary"
-              disabled={busy || (action === "PHOTO" && !image) || (mustNote && !note.trim())}
+              disabled={busy || (action==="SUBMIT"&&repair&&missing.length>0) || (action === "PHOTO" && !image) || (mustNote && !note.trim())}
             >
               {t("Confirm", "पुष्टि करें", "पुष्टी करा")}
             </button>

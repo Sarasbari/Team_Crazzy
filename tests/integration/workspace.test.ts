@@ -19,7 +19,12 @@ test("intake through photo review, confirmation and reopening with scoped eviden
     admin = await login("Dev");
   const owner = digest(randomUUID()),
     capturedAt = new Date().toISOString();
+  const residentId=randomUUID();
+  await assert.rejects(rpc(owner,"demo_intake",{residentId,key:randomUUID(),category:"C003",description:"Test water leak"}),{code:"23514"});
+  const profile={op:"profile",name:"Sample",surname:"Resident",taluka:"Nanded",locality:"New village",address:"Private house",phone:"9000000000"};
+  await db.query("select citizen_account($1,$2)",[residentId,JSON.stringify(profile)]);
   const input = {
+    residentId,attachments:[{src:"private",share:false},{src:"work",share:true}],
     category: "C003",
     description: "Broken water main near east gate",
     siteProof: { consent: true, latitude: 19.14, longitude: 77.31, source: "device", capturedAt },
@@ -30,6 +35,14 @@ test("intake through photo review, confirmation and reopening with scoped eviden
   assert.equal((inbox.hotspots as unknown[]).length, 1);
   assert.equal((inbox.cases as { nearby: unknown[] }[])[0]!.nearby.length, 1);
   const evidence = await rpc(officer, "site_view", { report });
+  assert.deepEqual(evidence.attachments,["private","work"]);
+  assert.match(JSON.stringify(inbox),/Sample Resident/);
+  assert.doesNotMatch(JSON.stringify(inbox),/Private house|9000000000/);
+  const other=await login("Inspector");
+  assert.doesNotMatch(JSON.stringify(await rpc(other,"list",{})),/Sample Resident/);
+  assert.deepEqual((await rpc(other,"site_view",{report})).attachments,["work"]);
+  const restricted=await rpc(digest(randomUUID()),"demo_intake",{...input,protect:true,key:randomUUID()});
+  assert.equal((await db.query("select report from case_intake_private where report=$1",[restricted.report])).rows.length,0);
   assert.equal(Date.parse(String(evidence.capturedAt)), Date.parse(capturedAt));
   const act = async (auth: string, action: string, params = {}) => {
     const { revision } = await rpc(owner, "track", { report });
@@ -47,10 +60,14 @@ test("intake through photo review, confirmation and reopening with scoped eviden
   const worker = members.find((m) => m.person === "Crew D002")!.id;
   await act(lead, "ALLOCATE", { worker });
   assert.equal(((await rpc(lead, "list", {})).loads as Record<string, number>)[worker], 1);
+  assert.doesNotMatch(JSON.stringify(await rpc(crew,"list",{})),/Sample Resident/);
+  assert.deepEqual((await rpc(crew,"site_view",{report})).attachments,["work"]);
   await act(crew, "START");
+  await assert.rejects(act(crew,"SUBMIT",{exception:"attempted bypass"}),{code:"23514"});
   for (const kind of ["before", "after"])
     await act(crew, "PHOTO", { kind, image: kind, checksum: digest(kind), capturedAt });
-  await act(crew, "SUBMIT");
+  await act(crew, "SUBMIT",{clip:"video"});
+  assert.deepEqual((await rpc(lead,"site_view",{report})).clips,["video"]);
   await act(lead, "QUALITY_OK");
   const ids = (await db.query<{ id: string }>("select id from resolution_proof")).rows.map(
     (p) => p.id,

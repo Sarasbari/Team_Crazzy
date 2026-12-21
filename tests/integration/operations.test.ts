@@ -76,6 +76,7 @@ test("parallel evidence, scoped task access, stale retries, independent review a
   await assert.rejects(task(worker, 0, "START"), { code: "42501" });
   await task(relief, 0, "START");
   await command(worker, "START");
+  await command(worker,"PHOTO",{kind:"before",image:"synthetic-before",checksum:"before"});
   await command(worker, "PHOTO", { kind: "after", image: "synthetic", checksum: "test-only" });
   await command(worker, "SUBMIT");
   await assert.rejects(command(lead, "QUALITY_OK"), { code: "23514" });
@@ -114,10 +115,10 @@ test("parallel evidence, scoped task access, stale retries, independent review a
   );
   assert.equal(await eligible(true), 0);
   await db.exec("update resolution_orders set evidence_hold=false");
-  assert.equal(await eligible(), 1);
-  assert.equal(await eligible(true), 1);
+  assert.equal(await eligible(), 2);
+  assert.equal(await eligible(true), 2);
   assert.equal(await eligible(true), 0);
-  assert.equal((await db.query("select * from resolution_erasure_log")).rows.length, 1);
+  assert.equal((await db.query("select * from resolution_erasure_log")).rows.length, 2);
   const masked = (await rpc(admin, "export", {
     from: query.from,
     to: query.to,

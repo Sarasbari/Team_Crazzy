@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --turbopack",
+    "auth:check": "node scripts/m1-auth.mjs",
+    "auth:apply": "node scripts/m1-auth.mjs --apply",
+    "dev": "tsx scripts/portals.ts all --dev",
+    "dev:live": "next dev --turbopack -H 127.0.0.1 -p 3200",
     "build": "next build",
     "start": "next start",
     "demo:cleanup": "tsx scripts/rehearse-cleanup.ts",
@@ -17,6 +20,14 @@
     "test:db": "tsx --test --test-concurrency=2 tests/integration/*.test.ts",
     "test:smoke": "tsx --test tests/smoke-m2.test.ts",
     "test:verify": "tsx --test tests/verify-m4.test.ts",
+    "dev:citizen": "tsx scripts/portals.ts citizen --dev",
+    "dev:officer": "tsx scripts/portals.ts officer --dev",
+    "dev:department": "tsx scripts/portals.ts department --dev",
+    "dev:worker": "tsx scripts/portals.ts worker --dev",
+    "dev:admin": "tsx scripts/portals.ts admin --dev",
+    "demo:all": "tsx scripts/portals.ts all",
+    "demo:seed": "tsx scripts/portals.ts seed",
+    "demo:reset": "tsx scripts/portals.ts reset",
     "loadtest": "k6 run scripts/loadtest.js"
   },
   "dependencies": {

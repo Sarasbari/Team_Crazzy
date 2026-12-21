@@ -759,3 +759,39 @@ html:not(:lang(en)) .sd-heading h1 {
     display: none;
   }
 }
+
+.sd-motion{transform-box:fill-box;transform-origin:center;filter:drop-shadow(2px 4px 2px #6e40182b)}
+@media(prefers-reduced-motion:no-preference){
+.sd-motion.sd-rush{animation:paper-rush 1.6s ease-in-out 2}
+@keyframes paper-rush{40%{transform:translateX(-85px)}}
+.sd-motion.sd-stamp{animation:paper-stamp 2.0s ease-in-out 2}
+@keyframes paper-stamp{40%{transform:translateY(-16px) rotate(-12deg)}}
+.sd-motion.sd-grow{animation:paper-grow 2.4s ease-in-out 2}
+@keyframes paper-grow{40%{transform:scale(.45) translateY(45px)}}
+.sd-motion.sd-sway{animation:paper-sway 2.8s ease-in-out 2}
+@keyframes paper-sway{40%{transform:rotate(9deg)}}
+.sd-motion.sd-beat{animation:paper-beat 1.6s ease-in-out 2}
+@keyframes paper-beat{40%{transform:scale(1.13)}}
+.sd-motion.sd-climb{animation:paper-climb 2.0s ease-in-out 2}
+@keyframes paper-climb{40%{transform:translate(-45px,14px) rotate(-30deg)}}
+.sd-motion.sd-ring{animation:paper-ring 2.4s ease-in-out 2}
+@keyframes paper-ring{40%{transform:rotate(-23deg)}}
+.sd-motion.sd-ride{animation:paper-ride 2.8s ease-in-out 2}
+@keyframes paper-ride{40%{transform:translate(75px,6px)}}
+.sd-motion.sd-plough{animation:paper-plough 1.6s ease-in-out 2}
+@keyframes paper-plough{40%{transform:translate(48px,-5px) rotate(6deg)}}
+.sd-motion.sd-step{animation:paper-step 2.0s ease-in-out 2}
+@keyframes paper-step{40%{transform:translate(-24px,8px) rotate(-16deg)}}
+.sd-motion.sd-balance{animation:paper-balance 2.4s ease-in-out 2}
+@keyframes paper-balance{40%{transform:rotate(-7deg)}}
+.sd-motion.sd-guard{animation:paper-guard 2.8s ease-in-out 2}
+@keyframes paper-guard{40%{transform:scale(.84) rotateY(50deg)}}
+.sd-motion.sd-open{animation:paper-open 1.6s ease-in-out 2}
+@keyframes paper-open{40%{transform:scaleX(.26)}}
+.sd-motion.sd-fly{animation:paper-fly 2.0s ease-in-out 2}
+@keyframes paper-fly{40%{transform:translate(38px,-8px) rotate(18deg)}}
+.sd-motion.sd-float{animation:paper-float 2.4s ease-in-out 2}
+@keyframes paper-float{40%{transform:translateY(13px) rotate(32deg)}}
+.sd-motion.sd-send{animation:paper-send 2.8s ease-in-out 2}
+@keyframes paper-send{40%{transform:translate(84px,-30px) scale(.65)}}
+}

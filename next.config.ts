@@ -19,6 +19,7 @@ const nextConfig: NextConfig = {
   ...(process.env.NIVARAN_QA_BUILD === "staff" ? { distDir: ".next/staff" } : {}),
   ...(process.env.NIVARAN_QA_BUILD === "main" ? { distDir: ".next/main-qa" } : {}),
   ...(process.env.NIVARAN_QA_BUILD === "true" ? { distDir: ".next/site" } : {}),
+  ...(process.env.PAPER_DEV === "1" ? {distDir: ".next/paper", devIndicators: false as const} : {}),
   output: "standalone",
   images: {
     unoptimized: true,

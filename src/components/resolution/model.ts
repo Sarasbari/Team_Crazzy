@@ -28,6 +28,7 @@ export type Row = {
   status: string;
   job: string | null;
   title: string;
+  reporter?:string; portrait?:string;
   description: string;
   category: string;
   site: string;
@@ -50,6 +51,7 @@ export type Row = {
   timeline: { action?: string; stage: string; at: string }[];
 };
 export type Desk = {
+  trainingPeople?: string[];
   focus?:{report:string;stage:string;due:string;urgency:number;priority:string}[];
   loads?:Record<string,number>;
   hotspots?:{lat:number;lng:number;n:number}[];
@@ -134,9 +136,9 @@ export function word(t: Copy, key: string) {
 }
 export const actionLabel = (t: Copy, key: string) =>
   word(t, ["APPEAL", "VERIFY"].includes(key) ? key + "_ACTION" : key);
-export const date = (s: string) =>
+export const date = (s: string, t?:Copy) =>
   s
-    ? new Date(s).toLocaleString("en-IN", {
+    ? new Date(s).toLocaleString(t?t("en-IN","hi-IN","mr-IN"):"en-IN", {
         timeZone: "Asia/Kolkata",
         day: "numeric",
         month: "short",
@@ -144,17 +146,24 @@ export const date = (s: string) =>
         minute: "2-digit",
       })
     : "—";
+export function trainingHeaders():Record<string,string>{
+  const name=typeof window==="undefined"?null:new URLSearchParams(location.search).get("persona");
+  return name&&/^[A-Za-z0-9 ]{1,50}$/.test(name)?{"x-training-person":name}:{};
+}
 export async function api<T = unknown>(
   body: Record<string, unknown>,
   token?: string,
   signal?: AbortSignal,
   prior?: string,
+  access?:string,
 ): Promise<T> {
   const response = await fetch("/api/v1/resolution", {
     method: "POST",
     signal,
     headers: {
       "content-type": "application/json",
+      ...trainingHeaders(),
+        ...(access?{authorization:"Bearer "+access}:{}),
       ...(token ? { "x-receipt-token": token } : {}),
       ...(prior ? { "x-prior-receipt": prior } : {}),
     },

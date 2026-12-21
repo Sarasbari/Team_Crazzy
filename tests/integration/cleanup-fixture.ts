@@ -59,7 +59,9 @@ export async function rehearsal(classify?: (text: string) => Promise<CategoryFix
     for (const d of csv<DepartmentFixture>("department_directory")) await insertDepartment(db, d);
     for (const c of categories) await insertCategory(db, c);
     // Run the application's create handler with the real intake RPC on disposable PostgreSQL.
+    await db.query("insert into citizen_profiles(owner_id,display_name,surname,taluka,locality,address,phone) values($1,'Test','Resident','Nanded','CIDCO','Test site','9000000000')",[scope]);
     setSupabaseAdminForTest({
+      auth:{getUser:async()=>({data:{user:{id:scope,phone_confirmed_at:"2026-01-01",phone:"+919000000000"}}})},
       from: (table: string) => ({
         select: () => ({
           eq: (column: string, value: string) => ({
@@ -78,6 +80,7 @@ export async function rehearsal(classify?: (text: string) => Promise<CategoryFix
         }),
       }),
       rpc: async (name: string, args: Record<string, unknown>) => {
+        if(name==="citizen_account")return {data:(await db.query<{v:unknown}>("select citizen_account($1,$2) v",[args.p_actor,JSON.stringify(args.p_input)])).rows[0]!.v,error:null};
         assert.equal(name, "create_intake");
         const result = await db.query<{ result: unknown }>(
           "select create_intake($1,$2,$3) result",
@@ -100,7 +103,7 @@ export async function rehearsal(classify?: (text: string) => Promise<CategoryFix
       const response = await submit(
         new Request("http://localhost/api/v1/grievances", {
           method: "POST",
-          headers: { "Idempotency-Key": randomUUID() },
+          headers: { authorization:"Bearer fixture", "Idempotency-Key": randomUUID() },
           body: JSON.stringify({
             complaint_text: fixture.text,
             language: fixture.language,

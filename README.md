@@ -57,7 +57,8 @@ The public Supabase settings and `NEXT_PUBLIC_BASE_URL` are embedded in the brow
 
 ## Commands
 ```bash
-npm run dev          # Local dev server (Next.js Turbopack)
+npm run dev          # Five seeded Paper City tabs with hot reload
+npm run dev:live     # Signed-in app with the configured database on 127.0.0.1:3200
 npm run typecheck    # TypeScript check
 npm run lint         # ESLint check
 npm test             # Run all tests (tests/*.test.ts)

@@ -12,6 +12,7 @@ import type { UiLabels } from "@/lib/i18n/ui-labels";
 
 interface CitizenStep2QuickCheckProps {
   manualCategory?: string;
+  displayCategory?: string;
   t: UiLabels;
   record: CitizenRecordState;
   analyzing: boolean;
@@ -27,6 +28,7 @@ interface CitizenStep2QuickCheckProps {
 
 export function CitizenStep2QuickCheck({
   manualCategory,
+  displayCategory,
   t,
   record,
   analyzing,
@@ -57,7 +59,7 @@ export function CitizenStep2QuickCheck({
         {record.identity_hiding && !manualCategory && (
           <span className="inline-flex items-center gap-1 rounded-full bg-[oklch(0.94_0.05_25)] px-2.5 py-1 text-xs font-medium text-[oklch(0.42_0.16_25)] whitespace-nowrap">
             <Lock className="h-3 w-3" />
-            Protected
+            {t.protectedLabel}
           </span>
         )}
       </div>
@@ -102,7 +104,7 @@ export function CitizenStep2QuickCheck({
               <span className="civic-mono inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)]">
                 {manualCategory ||
                   (record.category_id
-                    ? `${record.category_id} · ${record.subcategory ?? record.category}`
+                    ? `${record.category_id} · ${displayCategory ?? record.subcategory ?? record.category}`
                     : record.workflow_stage)}
               </span>
               <span className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)]">

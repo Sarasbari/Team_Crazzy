@@ -92,11 +92,11 @@ export function AccessTools({
         {audit ? (
           <div className="rv-flex">
             <label>
-              From · IST
+              {t("From","से","पासून")} · IST
               <input name="from" type="date" required />
             </label>
             <label>
-              Through · IST
+              {t("Through","तक","पर्यंत")} · IST
               <input name="to" type="date" required />
             </label>
           </div>
@@ -173,12 +173,12 @@ export function AccessTools({
       </form>
       {credential && (
         <section role="status">
-          <p>Private · save securely within one minute</p>
+          <p>{t("Private · save securely within one minute","निजी · एक मिनट के भीतर सुरक्षित रखें","खाजगी · एका मिनिटात सुरक्षित जतन करा")}</p>
           <code>{credential.member}</code>
           <p>
             <code>{credential.code}</code>
           </p>
-          <button onClick={() => setCredential(undefined)}>Hide</button>
+          <button onClick={() => setCredential(undefined)}>{t("Hide","छिपाएँ","लपवा")}</button>
         </section>
       )}
       {error && <p role="alert">{error}</p>}

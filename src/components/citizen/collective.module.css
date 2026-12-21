@@ -1,0 +1,13 @@
+.panel { margin: 1rem 0; padding: clamp(.7rem,2vw,1.25rem); border: 1px solid #cec7ad; border-radius: 1rem; background:#f6f2e5; overflow-wrap:anywhere; }
+.row,.stats { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; margin-block:.65rem; }
+.stats span { padding:.35rem .6rem; border-radius:.6rem; color:#174838; background:#dcebdc; }
+.panel form { display:grid; grid-template-columns:minmax(0,1fr); gap:.8rem; border-top:1px solid #d1cab7; margin-top:1rem; padding-top:.85rem; }
+.panel form label:not(:has([type=checkbox])) { display:grid; grid-template-columns:minmax(0,1fr); align-items:stretch; }
+.panel textarea { display:block; border:1px solid #789787; border-radius:.65rem; background:#fffdf6; padding:.7rem; min-height:6rem; font:inherit; color:inherit; resize:vertical; }
+.panel :is(textarea,input):focus-visible { outline:3px solid #9d4a14; outline-offset:3px; }
+.panel img { max-height:24rem; max-width:100%; object-fit:contain; border-radius:.6rem; }
+.panel button { margin:.15rem 0; }
+.panel form > button:last-child { background:#165949; color:white; }
+.panel fieldset { margin-block:1rem; border:1px solid #c7bfa5; padding:.5rem; min-width:0; }
+.panel p { white-space:pre-wrap; }
+.panel [role=alert] { color:#8e3215; }

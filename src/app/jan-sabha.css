@@ -1,0 +1,71 @@
+.nv-edition .pc-app{background:var(--paper);color:var(--text);min-height:auto}
+.nv-edition .nv-content{padding-top:0}
+.nv-edition .nv-auth .nv-primary,.nv-auth form button:first-of-type{width:100%;background:var(--text);color:#fff;border-radius:6px;min-height:46px;font-weight:650}
+.nv-auth form button+button{min-height:44px;text-decoration:underline;color:var(--brick)}
+.nv-auth label{font-size:14px;font-weight:600}
+.nv-auth input{margin-top:6px}
+.nv-auth [role=status]{color:var(--brick)}
+.nv-auth>button:disabled,.nv-auth form button:disabled{opacity:.55;cursor:wait}
+.nv-edition .pc-nav,.nv-staff .rv-top{border-block:1px solid var(--line);background:var(--paper);padding-block:14px}
+.nv-staff .rv-top{border-bottom:5px double var(--text)}
+.nv-staff .rv-brand{font:900 30px/1 var(--serif);letter-spacing:-1px}
+.nv-staff .rv-brand span{color:var(--brick)}
+.nv-staff .rv-mast{border-bottom:1px solid var(--line);padding-bottom:22px}
+.nv-staff .rv-eyebrow{color:var(--brick);letter-spacing:.12em}
+.nv-staff :is(.rv-card,.rv-preview,.rv-stats button),.nv-edition :is(.pc-case,.pc-queue article,.rv-card,.rv-preview){border-radius:8px;border:1px solid var(--line);background:#fffdf7;box-shadow:none}
+.nv-edition .pc-nav button[aria-current=page],.nv-staff :is(button[aria-pressed=true],.rv-primary){background:var(--text);color:#fffdf7;border-color:var(--text)}
+.nv-staff .rv-stats button[aria-pressed=true]{box-shadow:inset 0 -4px var(--brick);background:#f6e9d8;color:var(--text)}
+.nv-edition .pc-app :is(h1,h2,h3),.nv-staff :is(h1,h2,h3){font-family:var(--serif);letter-spacing:-.025em}
+.nv-staff button,.nv-edition .pc-nav button{min-height:44px}
+.nv-staff :is(input,textarea,select){border-radius:6px;min-width:0;max-width:100%}
+.nv-staff .rv-narrow{max-width:590px}
+.nv-staff .rv-narrow .rv-scene{display:none}
+.nv-staff .rv-narrow .rv-mast{display:block}
+.nv-staff .nv-byline a{margin-left:auto}
+.nv-staff .rv-top nav{flex-wrap:wrap}
+.nv-edition .pc-app dialog{background:var(--paper);border-radius:10px}
+.nv-edition .pc-app dialog header{background:transparent}
+.nv-edition .pc-app dialog section{background:#f2ecde;border-radius:6px}
+.nv-edition .pc-app section[aria-label="Officer Triage Console"]{padding-top:8px}
+.nv-edition .pc-app section[aria-label="Officer Triage Console"] .pc-nav{border-radius:0;padding:10px 0}
+@media(max-width:760px){.nv-staff .rv-top{gap:12px}.nv-staff .rv-top nav{order:3;width:100%}.nv-staff .rv-top nav button{flex:1}.nv-staff main{width:92%}.nv-staff .rv-card{padding:14px}.nv-staff .rv-mast h1{font-size:34px}}
+.js-identity{display:flex;align-items:center;gap:14px;margin:18px 0;overflow-wrap:anywhere}
+.js-identity b{display:grid;place-items:center;flex:none;width:62px;height:62px;background:#214e37;color:white;font:700 30px Georgia;border-radius:50%}
+.nv-edition dialog[open]{border-radius:10px}
+.nv-edition dialog[open] :is(input,select,textarea){max-width:100%;min-width:0}
+.nv-staff[data-desk] .sd-heading h1,.nv-staff .rv-card h2{font-family:var(--serif);letter-spacing:-.025em}
+.nv-staff[data-desk] .sd-tools button{border-radius:6px}
+.nv-staff .rv-top .rv-brand .sd-mark{background:none;border:2px solid var(--brick);border-radius:3px;transform:none;box-shadow:inset 0 0 0 3px var(--paper),inset 0 5px var(--brick),-4px 3px var(--brick)}
+.nv-staff[data-desk] .sd-banner .sd-scene{max-width:470px}
+.nv-staff[data-desk] .sd-banner{padding-block:12px;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr)}
+.js-health{margin:14px 0;padding:12px 0;border-block:1px solid var(--line)}
+.js-health summary{cursor:pointer;font-weight:600}
+.js-worknav{display:flex;gap:20px;align-items:center;justify-content:space-between}
+.nv-staff .js-worknav button{background:transparent;color:var(--text);border:0;font-weight:600}
+.js-connected{animation:js-arrive .26s ease-out;margin:10px 0 30px}
+.js-connected h1{font:700 clamp(30px,4.5vw,50px)/1.2 var(--serif);border-block:1px solid var(--line);padding:12px 0;margin-bottom:18px}
+.js-connected .rv-layout{margin-top:15px}
+.js-connected .js-profile label{display:flex;gap:10px;align-items:center;min-height:44px}
+.js-connected .js-profile progress{display:block;accent-color:var(--leaf);width:100%}
+.js-connected .js-profile input[type=checkbox]{width:20px}
+.js-focused{min-width:0;scroll-margin:15px}
+.js-connected .nv-link{display:inline-flex;align-items:center;min-height:44px}
+.js-connected .js-bars{max-width:760px}
+.js-connected :is(.rv-detail,.rv-card){overflow-wrap:anywhere;min-width:0}
+.nv-staff .js-sheet button[data-page],.nv-edition .js-sheet button[data-page]{display:flex;gap:10px;flex-direction:row;text-align:left;justify-content:flex-start;min-height:46px}
+@media(min-width:760px){.nv-edition [aria-label="Citizen home"] .js-window{max-height:210px;display:flex;align-items:center}.nv-edition [aria-label="Citizen home"] .js-scene{width:100%}}
+@media(prefers-reduced-motion:reduce){.js-connected{animation:none}}
+.nv-staff .sd-art .sd-pin{left:73%;top:25%;height:20%}
+.nv-staff .sd-art .sd-orders{height:23%;right:4%}
+.nv-staff .sd-art .sd-ledger{left:74%;height:25%;width:16%}
+.nv-staff[data-desk] .sd-banner .sd-heading h1{font-family:var(--serif);line-height:1.17}
+.nv-staff[data-desk] .rv-top nav{background:none;border-radius:0}
+.nv-staff[data-desk] .rv-top nav button[aria-pressed=true]{background:none;color:var(--brick);border:0;border-bottom:3px solid var(--brick);border-radius:0}
+html:is(:lang(hi),:lang(mr)) :is(.nv-staff,.nv-edition){font-family:var(--font-devanagari),sans-serif}
+@media(max-width:820px){
+ .nv-staff[data-desk] .sd-banner{grid-template-columns:minmax(0,1fr)}
+ .nv-staff[data-desk] .sd-banner .sd-scene{max-width:325px}
+ .nv-staff[data-desk] .sd-heading h1{min-height:0}
+ .nv-staff[data-desk] .rv-top{position:static}
+}
+

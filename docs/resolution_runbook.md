@@ -6,6 +6,34 @@ description: How to run the isolated five-role pilot, verify individual outcomes
 
 # Run a grievance from intake to closure
 
+## Paper City in five tabs
+
+Run `npm run dev` from the repository root. Keep its terminal open. All five tabs share one local training database and Next development server. When any default port is occupied, use the printed addresses on 3100–3104. Set `$env:PAPER_NO_OPEN="1"` before launching to print the URLs without opening browser windows. The separate `npm run demo:all` command builds a standalone rehearsal on the default ports.
+
+Use `npm run dev:live` for the signed-in app at [127.0.0.1:3200](http://127.0.0.1:3200/). Include that origin's citizen callback in the OAuth redirect allowlist when testing real sign-in. The real feed uses approved village publications. Only the local training feed includes CSV status summaries and the fictional collector. In development, the citizen tab offers News, Announcements, Nearby and My Cases. Use My Village for the full community board.
+
+| Portal | Start independently | Address | Initial scope |
+|---|---|---|---|
+| Citizen | `npm run dev:citizen` | [Citizen](http://127.0.0.1:3000/) | 12 non-protected reports in [My Cases](http://127.0.0.1:3000/my-cases) |
+| Officer | `npm run dev:officer` | [Mira](http://127.0.0.1:3001/) | 800 district cases |
+| Department | `npm run dev:department` | [Lead D002](http://127.0.0.1:3002/) | 79 Water Supply cases |
+| Field worker | `npm run dev:worker` | [Crew D002](http://127.0.0.1:3003/) | 10 assigned jobs |
+| Administrator | `npm run dev:admin` | [Dev](http://127.0.0.1:3004/) | 800 district records and aggregate outcomes |
+
+The first development command owns the shared in-memory database and coordinator on port 3497. Later development commands join that process. The standalone coordinator uses 3496. When both run, `demo:reset` targets development first. Use the exact 127.0.0.1 addresses. Do not expose these automatic logins on a public interface. Use fictional reports and images only.
+
+1. Start a C003 pipeline report with site evidence and consent. Copy its receipt number. My Cases lists the new non-protected report automatically. Keep the private code separately for protected reports.
+2. In the officer tab search for the receipt, review evidence and assign it to D002. In the department tab accept and allocate to Crew D002.
+3. In the worker tab start the job, attach before and after photos and submit. The lead approves quality. Mira reviews each photo, releases safe evidence and verifies the repair.
+4. In My Cases open the report, select **View progress**, review the photographs, acknowledge and confirm or dispute. Check district totals in the admin tab. Focus or refresh each tab when changing roles.
+5. Run `npm run demo:reset` in a second terminal to discard training changes, then refresh the tabs. Ctrl+C in the original terminal ends the session. `npm run demo:seed` validates the seed when stopped and leaves an active session intact.
+
+The source files are `data/department_directory.csv`, `data/grievance_category_master.csv` and `data/mock_grievance_history.csv`. The loader preserves 800 historical IDs, dates and statuses. Resident links, work orders, stage assignments and a CIDCO training notice are derived for this demonstration. No resident or staff authentication from the main database is used. Import history does not include repair photos. Demonstrate evidence with a fresh report. Pilot publication rules still exclude synthetic history from the public feed. Google and phone sign-in remain in the main application. Training signs in automatically. Local training uses text intake and local routing suggestions by default. To enable external services for fictional data, set PAPER_PROVIDERS=1 and supply SARVAM_API_KEY for speech or GEMINI_API_KEY for classification in the launcher environment before starting the coordinator. Provider requests may incur charges. The QA launcher disables both.
+
+The staff identity menu stays within the current role. Try Lead D003 and Crew D003 together. For policy changes, propose as Dev and approve as Asha. See the [Phase 6 audit](phase6_portal_audit.md) for verification steps.
+
+For automated verification start a fresh demo and run `python -X utf8 tests/portal_browser.py` with Chrome, Playwright and Pillow installed. This adds one disposable report. `npm run test:db` includes the CSV and access assertions.
+
 ## Main application on Supabase
 
 Run `npm run dev` from the repository root when port 3000 is stopped. Keep all five roles on [localhost:3000](http://localhost:3000/). Use separate browser profiles or sign out before changing staff accounts. Training credentials from port 3477 do not work here.
@@ -20,7 +48,7 @@ The main application writes to the configured Supabase database. Use only author
 
 ## Isolated training
 
-**Use one server for the whole demonstration.** Start `npm run demo:resolution` and open [Citizen](http://127.0.0.1:3477/) for submission. Follow **Open staff desk** from the receipt to reach Mira on that server. Enter the eight-digit presenter code shown in the launcher window once. Use **Switch demo role** for subsequent handoffs. Use Refresh in the inbox after each handoff. The desk also reloads on focus and at 30-second intervals when idle. The original portal on port 3000 uses its configured database. Its real receipts never appear in the disposable training database, even if the two issue similar GRV numbers.
+**Use one server for the whole demonstration.** Start `npm run demo:resolution` and open [Citizen](http://127.0.0.1:3477/) for submission. Open [the training desk](http://127.0.0.1:3477/resolution) in a second tab to reach Mira. Enter the eight-digit presenter code shown in the launcher window once. Use **Switch demo role** for subsequent handoffs. Use Refresh in the inbox after each handoff. The desk also reloads on focus and at 30-second intervals when idle. The original portal on port 3000 uses its configured database. Its real receipts never appear in the disposable training database, even if the two issue similar GRV numbers.
 
 For a leaking pipe select **C003 · Pipeline leakage**. Take or choose a synthetic JPEG, PNG or WebP image up to 12 MB. Check the photo GPS suggestion or request current location only when standing at the incident site. Drag a pin or enter coordinates if necessary. Loading online tiles sends the displayed area to OpenStreetMap. Directions opens Google Maps with the chosen destination. Check the consent box and save. Mira → Approve & assign → D002 → Lead D002 → Accept case → Allocate task → Crew D002. Use **View citizen evidence** to inspect the site and optionally open the coordinates in Google Maps. The supplied context helps locate the problem and still needs field verification. Return to the lead for quality review, Mira for verification, then the original receipt for confirmation or dispute.
 

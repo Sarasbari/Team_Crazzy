@@ -1,4 +1,5 @@
 "use client";
+import {Preview} from "../citizen/evidence";
 import { useEffect, useRef, useState } from "react";
 import { Camera, MapPin, LocateFixed, ImagePlus } from "lucide-react";
 import { GeoMap } from "./geo";
@@ -11,6 +12,7 @@ type Position = {
   accuracy?: number;
 };
 export type Proof = Partial<Position> & {
+  attachments?:string[]; clips?:string[];
   capturedAt?: string;
   checksum?: string;
   created?: string;
@@ -362,7 +364,7 @@ export function SiteView({ report, t }: { report: string; t: Copy }) {
       </button>
       {open &&
         (failed ? (
-          <p role="alert">Evidence unavailable</p>
+          <p role="alert">{t("Evidence unavailable","प्रमाण उपलब्ध नहीं है","पुरावा उपलब्ध नाही")}</p>
         ) : !site ? (
           <p>…</p>
         ) : (
@@ -374,6 +376,8 @@ export function SiteView({ report, t }: { report: string; t: Copy }) {
                 "स्थळी पडताळणी करा",
               )}
             </p>
+            {site.attachments?.map((src,i)=><Preview key={i} src={src}/>)}
+            {site.clips?.map((src,i)=><div key={i}>{t("Work video","कार्य वीडियो","कामाचा व्हिडिओ")}<Preview src={src}/></div>)}
             {site.photo && (
               <>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
