@@ -3,7 +3,7 @@ import {useState,useEffect} from "react";
 import {trainingHeaders,type Copy,type Catalog,type Row} from "./model";
 import {Village} from "../citizen/village";
 import {Residence} from "../citizen/residence";
-import {PublicationPreview} from "../citizen/publication-preview";
+
 import type {Screen} from "../showcase/screens";
 
 type Review={department:string;incident?:string;ai:boolean;suggestion:string|null;
@@ -54,7 +54,7 @@ function Incidents({t,open}:{t:Copy;open:(id:string)=>void}){
 
 export function StaffDestination({screen,t,back,open}:{screen:Screen;t:Copy;back:()=>void;open:(id:string)=>void}){
  if(screen==="incidents")return <Incidents t={t} open={open}/>;
- if(screen==="residence")return <section className="pc-book"><Residence token="training" t={t}/><PublicationPreview token="training" t={t}/></section>;
+ if(screen==="residence")return <section className="pc-book"><Residence token="training" t={t}/></section>;
  return <Village t={t} token="training" initialPlace={{taluka:"Nanded",locality:"CIDCO"}} ask={false}
  initialTab={screen==="publish"?"new":screen==="moderation"?"work":"all"} back={back} report={back}/>;
 }

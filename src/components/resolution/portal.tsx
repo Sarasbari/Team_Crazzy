@@ -28,6 +28,7 @@ import { DeskProfile } from "./desk-profile";
 import { LanguageBar,Progress } from "../showcase/paper";
 import { Briefing } from "./briefing";
 import { CaseActions } from "./actions";
+import {DistrictBoard} from "./district-board";
 import { Outcomes, TaskList } from "./operations";
 
 import { AccessTools } from "./access";
@@ -220,7 +221,7 @@ export function ResolutionPortal({
       }
     };
     window.addEventListener("focus", sync);
-    const timer = setInterval(sync, 30000);
+    const timer = setInterval(sync, 12000);
     return () => {
       window.removeEventListener("focus", sync);
       clearInterval(timer);
@@ -337,12 +338,12 @@ export function ResolutionPortal({
     person === "worker"
       ? ["ALLOCATED", "STARTED", "RETURNED"]
       : person === "department"
-        ? ["ASSIGNED", "ACKNOWLEDGED", "QUALITY"]
+        ? ["ASSIGNED", "ACKNOWLEDGED", "VERIFY"]
         : person === "admin"
           ? ["CLOSED", "DISPUTED", "BLOCKED"]
           : ["ROUTING", "VERIFY", "DISPUTED"];
   const tabs = [...new Set([...preferredStages, ...Object.keys(counts)])];
-  const shortcuts = isolated ? tabs.filter(stage=>counts[stage]).slice(0,3) : preferredStages;
+  const shortcuts = person==="officer"?preferredStages:isolated ? tabs.filter(stage=>counts[stage]).slice(0,3) : preferredStages;
   const done = () => {
     setBusy(true);
     setSuccess(true);
@@ -582,7 +583,7 @@ export function ResolutionPortal({
                           <b>{k === "all" ? all : (counts[k] ?? 0)}</b>
                           {k === "all"
                             ? t("All reports", "सभी शिकायतें", "सर्व तक्रारी")
-                            : word(t, k)}
+                            : person==="officer"&&k==="VERIFY"?t("Pending completion","पूर्णता लंबित","पूर्णत्व प्रलंबित"):word(t, k)}
                         </button>
                       ))}
                     </div>
@@ -672,6 +673,7 @@ export function ResolutionPortal({
                     {t("Saved. The queue has been updated.", "सहेजा गया।", "जतन केले.")}
                   </p>
                 )}
+                {person==="admin"&&!screen&&!operations&&!admin&&tab==="all"&&!search&&<DistrictBoard t={t} catalog={catalog} version={version} demo={demo||isolated} open={id=>{filter("all");setSearch(id);setSelected(id)}}/>}
                 {screen?<section className="js-connected" aria-busy={busy} data-screen={screen}>
                   <h1>{caption(screen,t)}</h1>
                   {error? <button onClick={refresh}>{t("Retry","फिर प्रयास करें","पुन्हा प्रयत्न करा")}</button>:

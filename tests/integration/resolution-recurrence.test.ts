@@ -55,7 +55,6 @@ test("C007 across four independent owners, three physical orders, timed closure 
   await a.act(worker, "START");
   for(const kind of ["before","after"])await a.act(worker,"PHOTO",{kind,image:kind,checksum:kind});
   await a.act(worker, "SUBMIT");
-  await a.act(lead, "QUALITY_OK");
   assert.equal((await b.track()).stage, "VERIFY");
   await a.act(officer, "VERIFY");
   await b.act(officer, "VERIFY");
@@ -81,6 +80,9 @@ test("C007 across four independent owners, three physical orders, timed closure 
     3,
   );
   await assert.rejects(a.act(officer, "ADMIN_CLOSE"), { code: "23514" });
+  assert.equal((await a.track()).stage,"CLOSED");
+  // Exercise response windows for grandfathered cases.
+  await db.exec("update resolution_cases set stage='RESPONSE',outcome=null,deadline=null,closed_at=null where stage='CLOSED'");
   await a.act(null, "READ");
   await b.act(null, "READ");
   await db.query(

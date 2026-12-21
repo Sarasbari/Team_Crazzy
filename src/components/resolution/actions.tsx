@@ -12,6 +12,7 @@ import {
   type Copy,
   type Catalog,
 } from "./model";
+import {ProofPreview} from "./completion";
 import { Vault } from "./vault";
 import { Timeline } from "./citizen";
 import { Evidence,type Attachment } from "../citizen/evidence";
@@ -27,7 +28,7 @@ export function actions(d: Desk, r: Row): string[] {
       MISROUTED: ["ASSIGN"],
       VERIFY: r.disputed ? ["REWORK"] : ["VERIFY", "REWORK"],
       DISPUTED: ["REINSPECT", "REWORK"],
-      APPEAL: ["REINSPECT", "REWORK"],
+      APPEAL: ["UPHOLD","REINSPECT", "REWORK"],
       INSPECTION: ["REWORK"],
       RESPONSE: [
         ...(r.deadline &&
@@ -45,7 +46,7 @@ export function actions(d: Desk, r: Row): string[] {
       ACKNOWLEDGED: ["ALLOCATE"],
       BLOCKED: ["ALLOCATE"],
       ALLOCATED: ["ALLOCATE"],
-      QUALITY: ["QUALITY_OK", "SEND_BACK"],
+
     },
     worker: {
       ALLOCATED: ["START", "BLOCK"],
@@ -100,6 +101,8 @@ export function CaseActions({
     shareable: boolean;
     checksum: string;
   }>();
+  const [masks,mask]=useState<Record<string,[number,number][]>>({});
+  const [removing,remove]=useState(false);
   const [release, setRelease] = useState<Record<string, string>>({});
   const [view, setView] = useState("");
   useEffect(() => {
@@ -124,7 +127,7 @@ export function CaseActions({
       "SUBMIT",
       "SEND_BACK",
       "BLOCK",
-      "VERIFY",
+      "UPHOLD",
       "REINSPECT",
       "ADMIN_CLOSE",
       "ESCALATE",
@@ -163,7 +166,8 @@ export function CaseActions({
         ...(action === "VERIFY" && Object.keys(release).length
           ? { release: Object.values(release) }
           : {}),
-        note,
+        note:action==="VERIFY"&&!note.trim()?t("Work completed","कार्य पूर्ण","काम पूर्ण"):note,
+        ...(action==="VERIFY"&&release.before&&release.after?{publish:true,masks}:{}),
         ...(action === "CHECK" ? { hours, outcome } : {}),
         ...(action === "ASSIGN" ? { department: dept } : {}),
         ...(action === "ALLOCATE" ? { worker } : {}),
@@ -227,12 +231,13 @@ export function CaseActions({
         </div>
       )}
       {desk.trainingPeople&&desk.role==="officer"&&!row.protected&&<RoutingReview key={row.report} t={t} row={row} catalog={catalog}/>}
+      {row.waitingDay&&<p className="rv-alert">{t("Awaiting your review for over 24 hours","24 घंटे से लंबित","२४ तासांपासून प्रलंबित")}</p>}
       {row.reporter&&desk.role==="officer"&&!row.protected&&<div className="pc-portrait">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {row.portrait?<img width="52" height="52" alt="" src={row.portrait}/>:<strong>{row.reporter.split(" ").map(n=>n[0]).join("")}</strong>}
         {t("Reported by","शिकायतकर्ता","तक्रारदार")} · {row.reporter}</div>}
       {row.description && <blockquote>{row.description}</blockquote>}
-      {row.hasSite && !row.protected && desk.role !== "admin" && (
+      {(row.hasSite||(["APPEAL","DISPUTED"].includes(row.stage)&&desk.role==="officer")) && !row.protected && desk.role !== "admin" && (
         <SiteView report={row.report} t={t} />
       )}
       {row.protected && (
@@ -314,6 +319,8 @@ export function CaseActions({
           )}
         </p>
       )}
+      {desk.role==="worker"&&row.photos?.length?<ProofPreview key={row.report+row.revision} row={row} t={t}/>:null}
+      {desk.role==="worker"&&row.stage==="VERIFY"&&<p className="p9-stamp" role="status">{t("Sent to officer · Awaiting completion","अधिकारी को भेजा","अधिकाऱ्याकडे पाठवले")}</p>}
       {row.photos?.map((p, i) => (
         <button
           key={p.id}
@@ -369,15 +376,33 @@ export function CaseActions({
                   }}
                 />
                 {t(
-                  "I checked for personal details. Share this photo with the citizen after verification.",
-                  "निजी जानकारी जाँची। सत्यापन के बाद नागरिक को फ़ोटो दिखाएँ।",
-                  "खाजगी माहिती तपासली. पडताळणीनंतर नागरिकाला फोटो दाखवा.",
+                  "Safe for Community and My Cases. No faces, private documents, addresses or plates.",
+                  "निजी विवरण नहीं हैं। समुदाय और नागरिक को दिखाएँ।",
+                  "खाजगी माहिती नाही. समुदाय व नागरिकाला दाखवा.",
                 )}
               </label>
             )}
+          {desk.role==="worker"&&row.stage==="STARTED"&&preview&&<button type="button" disabled={removing} onClick={async()=>{
+            if(!confirm(t("Remove this photo? You can add a replacement.","फ़ोटो हटाएँ?","फोटो हटवायचा?")))return;
+            remove(true);
+            try{await api({op:"command",report:row.report,revision:row.revision,key:crypto.randomUUID(),action:"REMOVE_PHOTO",proofId:preview.id});
+              setView("");reload()}catch(e){setError(explain(e,t))}finally{remove(false)}
+          }}>{t("Remove photo","फोटो हटाएँ","फोटो हटवा")}</button>}
           <button onClick={() => setView("")}>× {t("Close", "बंद", "बंद")}</button>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={"data:image/jpeg;base64," + view} alt={t("Private task evidence","निजी कार्य प्रमाण","खाजगी पुरावा")} />
+          {preview?.shareable&&desk.role==="officer"&&row.stage==="VERIFY"&&<p>
+            {t("Tap private details to cover them before publishing.","निजी विवरण ढकने के लिए टैप करें।","खासगी तपशील झाकण्यासाठी टॅप करा.")}
+            <button type="button" onClick={()=>mask({...masks,[preview.id]:[]})}>{t("Clear covers","आवरण हटाएँ","आवरण काढा")}</button>
+          </p>}
+          <div className="p9-mask" onClick={e=>{
+            if(!preview?.shareable||desk.role!=="officer"||row.stage!=="VERIFY")return;
+            const rect=e.currentTarget.getBoundingClientRect();
+            const points=masks[preview.id]??[];
+            if(points.length<40)mask({...masks,[preview.id]:[...points,[(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height]]});
+          }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={"data:image/jpeg;base64," + view} alt={t("Private task evidence","निजी कार्य प्रमाण","खाजगी पुरावा")} />
+            {preview&&masks[preview.id]?.map(([x,y],i)=><i key={i} style={{top:Math.min(80,Math.max(0,y*100-10))+"%",left:Math.min(80,Math.max(0,x*100-10))+"%"}}/>)}
+          </div>
         </div>
       )}
       {desk.role==="worker"&&!action&&!row.protected&&<section className="pc-portrait">
@@ -411,9 +436,10 @@ export function CaseActions({
           <strong>
             {actionLabel(t, action)} · {row.report}
           </strong>
+          {action==="SUBMIT"&&<p>{t("Review your evidence above. Approved photos will appear in Community. Avoid faces, plates and private details.","फ़ोटो जाँचें। स्वीकृत फ़ोटो सार्वजनिक होंगे।","फोटो तपासा. मंजूर फोटो सार्वजनिक होतील.")}</p>}
           {action === "VERIFY" && (
             <p>
-              {t("Photos approved for citizen", "स्वीकृत तस्वीरें", "मंजूर फोटो")} ·{" "}
+              {t("Safe photos for Community and My Cases", "स्वीकृत तस्वीरें", "मंजूर फोटो")} ·{" "}
               {Object.keys(release).join(", ") || "0"}
             </p>
           )}
@@ -597,7 +623,7 @@ export function CaseActions({
           <div className="rv-flex">
             <button
               className="rv-primary"
-              disabled={busy || (action==="SUBMIT"&&repair&&missing.length>0) || (action === "PHOTO" && !image) || (mustNote && !note.trim())}
+              disabled={busy || (action==="VERIFY"&&Object.keys(release).length===1) || (action==="SUBMIT"&&repair&&missing.length>0) || (action === "PHOTO" && !image) || (mustNote && !note.trim())}
             >
               {t("Confirm", "पुष्टि करें", "पुष्टी करा")}
             </button>

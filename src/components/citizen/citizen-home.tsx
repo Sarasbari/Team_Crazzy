@@ -13,6 +13,7 @@ import {usePathname} from "next/navigation";
 
 import {ScreenMenu} from "../showcase/navigation";
 import {Village} from "./village";
+import {Community} from "../resolution/completion";
 import {Discovery} from "./discovery";
 import {BrowserAlerts} from "./intelligence";
 import s from "./citizen-home.module.css";
@@ -122,7 +123,7 @@ export function CitizenHome(props:Props){
     }}>{token&&path!=="/my-cases"&&edition.tab==="home"&&<button className="ed-person" aria-label={t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")} onClick={()=>{edit(token);profileDialog.current?.showModal()}}><Badge profile={badge}/></button>}</PaperNav>;
   if(path!=="/my-cases"&&(edition.tab==="news"||edition.tab==="announcements"))return <>{bar}
     <Edition t={t} token={token} place={area} village={village} manage={()=>{enter(true);navigate("village",undefined,area)}}/></>;
-  if(path!=="/my-cases"&&edition.tab==="nearby"&&issues&&welcome)return <>{bar}<Discovery token={token} t={t} report={()=>start("edit")} initialMode="nearby" back={()=>navigate("home")}/></>;
+  if(path!=="/my-cases"&&edition.tab==="nearby"&&issues&&welcome)return <>{bar}<Community t={t} token={token}><Discovery token={token} t={t} report={()=>start("edit")} initialMode="nearby" back={()=>navigate("home")}/></Community></>;
 
   if(path==="/my-cases")return <>{bar}<main className="pc-book">
     <button onClick={home}>← {labels.home}</button>
@@ -176,6 +177,7 @@ export function CitizenHome(props:Props){
       {screen==="home"?<Overview {...props} revision={revision} navigate={navigate} browse={browse} profileOpen={()=>{edit(token);profileDialog.current?.showModal()}} manage={()=>openCases()}/>:
         screen==="village"||screen==="ask"?<Village token={token} t={t} report={props.project} initialPlace={area??(!token?pilot:undefined)}
           ask={screen==="ask"} entry={entry} initialTab={villageTab} back={()=>navigate("home")}/>:
+        screen==="nearby"?<Community t={t} token={token}><Discovery token={token} t={t} report={()=>start("edit")} initialMode="nearby" back={()=>navigate("home")}/></Community>:
         <Discovery key={screen} token={token} t={t} report={()=>start("edit")} initialMode={screen==="feed"?"home":screen} issue={entry} back={()=>navigate("home")}/>}
     </div>
   </div>;

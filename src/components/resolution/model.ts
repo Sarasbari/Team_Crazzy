@@ -14,7 +14,7 @@ export type Catalog = {
   departments: { id: string; name: string }[];
 };
 export type Row = {
-  comparison?:boolean;
+  waitingDay?:boolean; comparison?:boolean;
   nearby?:{report:string;stage:string;meters:number}[]|null;
   hasSite?:boolean;
   reminder: string | null;
@@ -104,10 +104,10 @@ export function word(t: Copy, key: string) {
     BLOCKED: t("Blocked", "अवरुद्ध", "अडथळा"),
     QUALITY: t("Quality review", "गुणवत्ता जाँच", "गुणवत्ता तपासणी"),
     RETURNED: t("Returned", "वापस", "परत आले"),
-    VERIFY: t("Verification", "सत्यापन", "पडताळणी"),
+    VERIFY: t("Work submitted", "कार्य प्रस्तुत", "काम सादर केले"),
     RESPONSE: t("Awaiting citizen", "नागरिक का जवाब बाकी", "नागरिकाचा प्रतिसाद बाकी"),
     DISPUTED: t("Disputed", "विवादित", "आक्षेप"),
-    CLOSED: t("Closed", "बंद", "बंद"),
+    CLOSED: t("Completed", "पूर्ण", "पूर्ण"),
     APPEAL: t("Appeal", "अपील", "अपील"),
     INSPECTION: t("Reinspection", "पुनः जाँच", "पुनर्तपासणी"),
     ASSIGN: t("Approve & assign", "विभाग को भेजें", "विभागाला द्या"),
@@ -120,7 +120,8 @@ export function word(t: Copy, key: string) {
     SUBMIT: t("Submit proof", "प्रमाण भेजें", "पुरावा पाठवा"),
     QUALITY_OK: t("Send for verification", "सत्यापन को भेजें", "पडताळणीस पाठवा"),
     SEND_BACK: t("Return to worker", "कर्मचारी को लौटाएँ", "कर्मचाऱ्याला परत द्या"),
-    VERIFY_ACTION: t("Verify resolution", "समाधान की पुष्टि करें", "निराकरण तपासा"),
+    UPHOLD:t("Uphold completion","समाधान बरकरार रखें","निर्णय कायम ठेवा"),
+    VERIFY_ACTION: t("Mark completed", "पूर्ण करें", "पूर्ण करा"),
     REWORK: t("Request rework", "फिर से काम दें", "पुन्हा काम द्या"),
     REINSPECT: t("Order reinspection", "दोबारा जाँचें", "पुन्हा तपासा"),
     ADMIN_CLOSE: t("Administrative closure", "प्रशासनिक समापन", "प्रशासकीय समापन"),
@@ -128,7 +129,7 @@ export function word(t: Copy, key: string) {
     READ: t("Acknowledge update", "सूचना मिली", "सूचना मिळाली"),
     CONFIRM: t("Yes, it's fixed", "हाँ, हल हो गया", "होय, निराकरण झाले"),
     DISPUTE: t("Still unresolved", "अभी हल नहीं हुआ", "अजून सुटले नाही"),
-    APPEAL_ACTION: t("Request reopening", "फिर खोलने का अनुरोध", "पुन्हा उघडण्याची विनंती"),
+    APPEAL_ACTION: t("Report unresolved", "फिर खोलने का अनुरोध", "पुन्हा उघडण्याची विनंती"),
     CLARIFY: t("Send details", "विवरण भेजें", "तपशील पाठवा"),
     PHOTO: t("Attach photo", "तस्वीर जोड़ें", "फोटो जोडा"),
   };

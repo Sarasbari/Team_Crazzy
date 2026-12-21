@@ -40,7 +40,7 @@ export function Portrait({avatar,picture,t}:{avatar?:string;picture?:string;t:Co
  {failed&&<span role="alert">{t("Choose another photo","दूसरी फोटो चुनें","दुसरा फोटो निवडा")}</span>}
  </div>
 }
-export function Evidence({items,change,t,videoOnly=false}:{items:Attachment[];change:(v:Attachment[])=>void;t:Copy;videoOnly?:boolean}){
+export function Evidence({items,change,t,videoOnly=false,privateOnly=false}:{items:Attachment[];change:(v:Attachment[])=>void;t:Copy;videoOnly?:boolean;privateOnly?:boolean}){
  const [failed,fail]=useState(false);
  const [busy,wait]=useState(false);
  async function add(file:File){
@@ -67,7 +67,7 @@ export function Evidence({items,change,t,videoOnly=false}:{items:Attachment[];ch
  {failed&&<p role="alert">{t("Check file type, size, duration and count.","फ़ाइल सीमा जाँचें","फाइल मर्यादा तपासा")}</p>}
  {items.map((item,i)=><div key={i}>
  <Preview src={item.src}/>
- {!videoOnly&&<label><input type="checkbox" checked={item.share} onChange={()=>change(items.map(x=>x===item?{...x,share:!x.share}:x))}/>{t("Share with assigned field team","कार्य दल को दिखाएँ","कामाच्या पथकाला दाखवा")}</label>}
+ {!videoOnly&&!privateOnly&&<label><input type="checkbox" checked={item.share} onChange={()=>change(items.map(x=>x===item?{...x,share:!x.share}:x))}/>{t("Share with assigned field team","कार्य दल को दिखाएँ","कामाच्या पथकाला दाखवा")}</label>}
  <button type="button" onClick={()=>change(items.filter(x=>x!==item))}>{t("Remove","हटाएँ","काढा")}</button>
  </div>)}
  </section>

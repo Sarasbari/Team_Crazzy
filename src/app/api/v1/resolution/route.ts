@@ -37,6 +37,18 @@ export async function POST(request: NextRequest) {
     const params: Record<string, unknown> = { ...input };
     const local = training();
     const session = request.cookies.get(cookie)?.value;
+    if(op==="mine"){
+      const owner=await citizenId(getSupabaseAdmin(),request);
+      if(!owner)return reply({},401);
+      return reply(await resolutionRpc("",op,{...params,owner}));
+    }
+    if(op==="interest"||op==="community"){
+      const owner=await citizenId(getSupabaseAdmin(),request);
+      if(!owner&&op==="interest")return reply({},401);
+      params.owner=owner;
+    }
+    if(op==="community"||op==="dashboard"||op==="interest")params.source=local?"SYNTHETIC_DEMO":"LIVE";
+    if(op==="community"||op==="interest")return reply(await resolutionRpc("",op,params));
     if (op === "login") {
       const limit = enforceRateLimit(request, "resolution-login", {
         limit: local && session ? 100 : 12,
@@ -98,6 +110,28 @@ export async function POST(request: NextRequest) {
       const actor=local&&op==="demo_intake"&&process.env.RESOLUTION_LOCAL_RESIDENT || await citizenId(getSupabaseAdmin(),request);
       if(!actor)return reply({},401);
       params.residentId=actor;
+    }
+    if(op==="command"&&body.action==="VERIFY"&&body.publish){
+      if(body.release?.length!==2||new Set(body.release).size!==2)return reply({},422);
+      const sharp=(await import("sharp")).default;
+      const copies:Record<string,string>={};
+      for(const image of body.release){
+        const file=await resolutionRpc(digest(secret),"image",{report:body.report,image});
+        if(!file?.shareable)return reply({},422);
+        const source=sharp(Buffer.from(file.image,"base64"),{limitInputPixels:16000000});
+        const {width:w,height:h}=await source.metadata();
+        const width=Math.ceil(w*.2),height=Math.ceil(h*.2);
+        const blocks=(body.masks?.[image]??[]).map(([x,y])=>({
+          input:{create:{width,height,channels:3 as const,background:"#172d29"}},
+          left:Math.min(w-width,Math.max(0,Math.round(x*w-width/2))),
+          top:Math.min(h-height,Math.max(0,Math.round(y*h-height/2)))
+        }));
+        const redacted=await source.composite(blocks).png().toBuffer();
+        copies[image]=(await sharp(redacted).resize(900,900,{fit:"inside",withoutEnlargement:true}).jpeg({quality:78}).toBuffer()).toString("base64");
+      }
+      params.publicCopies=copies;
+    }
+    if(op==="demo_intake"||op==="enroll"||op==="respond"){
       if(body.attachments?.length){
         const sharp=(await import("sharp")).default;
         try {
@@ -110,6 +144,10 @@ export async function POST(request: NextRequest) {
           }
         }catch{return reply({},422)}
       }
+    }
+    if(op==="respond"&&body.attachments){
+      params.disputeFiles=body.attachments.map(item=>item.src);
+      delete params.attachments;
     }
     if (op === "demo_intake") {
       if (!local) return reply({}, 404);

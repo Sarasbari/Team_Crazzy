@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState,useEffect } from "react";
 import { LockKeyhole } from "lucide-react";
 import type { Copy } from "./model";
 import type { Proof } from "./site";
@@ -45,7 +45,6 @@ async function store(id: string, value?: Envelope | null) {
 }
 export function Vault<T>({
   scope,
-  data,
   restore,
   t,
 }: {
@@ -57,7 +56,14 @@ export function Vault<T>({
   const [pin, setPin] = useState(""),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
-  async function run(action: "save" | "open" | "delete") {
+  const [available,setAvailable]=useState("");
+  useEffect(()=>{
+    let active=true;
+    store(scope).then(value=>{if(active&&value)setAvailable(scope)}).catch(()=>{});
+    return ()=>{active=false};
+  },[scope]);
+  if(!available||available!==scope)return null;
+  async function run(action:"open"|"delete"){
     if (busy) return;
     const failure = t(
       "Check the PIN and browser storage.",
@@ -77,52 +83,15 @@ export function Vault<T>({
         if (action === "open") {
           if (
             !confirm(
-              t("Replace current entries with this draft?", "ड्राफ्ट खोलें?", "मसुदा उघडायचा?"),
+              t("Restore this draft and remove the saved copy from this device?", "ड्राफ्ट खोलें?", "मसुदा उघडायचा?"),
             )
           )
             return;
           restore(JSON.parse(new TextDecoder().decode(plain)));
-          setMessage(
-            t(
-              "Review your draft before sending.",
-              "भेजने से पहले जाँचें।",
-              "पाठवण्यापूर्वी तपासा.",
-            ),
-          );
-          return;
-        }
-        if (
-          !confirm(
-            action === "delete"
-              ? t("Delete this draft?", "ड्राफ्ट हटाएँ?", "मसुदा हटवायचा?")
-              : t("Replace saved draft?", "ड्राफ्ट बदलें?", "मसुदा बदलायचा?"),
-          )
-        )
-          return;
-      } else if (action !== "save") {
-        setMessage(t("No draft here.", "ड्राफ्ट नहीं मिला।", "मसुदा नाही."));
-        return;
+        } else if(!confirm(t("Delete saved draft?","ड्राफ्ट हटाएँ?","मसुदा हटवायचा?")))return;
+        await store(scope,null);
       }
-      if (action === "delete") {
-        await store(scope, null);
-        setMessage(t("Deleted", "हटाया", "हटवला"));
-        return;
-      }
-      const salt = crypto.getRandomValues(new Uint8Array(16)),
-        iv = crypto.getRandomValues(new Uint8Array(12));
-      const encrypted = await crypto.subtle.encrypt(
-        { name: "AES-GCM", iv, additionalData: encode(scope) },
-        await derive(pin, salt),
-        encode(JSON.stringify(data)),
-      );
-      await store(scope, { salt, iv, data: encrypted });
-      setMessage(
-        t(
-          "Encrypted draft saved on this device.",
-          "ड्राफ्ट इस डिवाइस पर सुरक्षित है।",
-          "मसुदा या उपकरणावर सुरक्षित आहे.",
-        ),
-      );
+      setAvailable("");
     } catch {
       setMessage(failure);
     } finally {
@@ -133,13 +102,13 @@ export function Vault<T>({
   return (
     <details className="rv-vault">
       <summary>
-        <LockKeyhole size={16} /> {t("Offline draft", "ऑफ़लाइन ड्राफ्ट", "ऑफलाइन मसुदा")}
+        <LockKeyhole size={16} /> {t("Recover previous draft", "पुराना ड्राफ्ट खोलें", "जुना मसुदा उघडा")}
       </summary>
       <p>
         {t(
-          "One encrypted draft here, including photos. Use 8–16 digits. No PIN recovery or automatic upload. Delete after sending.",
-          "फ़ोटो सहित एक ड्राफ्ट। 8–16 अंक। पिन वापस नहीं मिलेगा। भेजने के बाद हटाएँ।",
-          "फोटोसह एक मसुदा. ८–१६ अंक. पिन परत मिळणार नाही. पाठवल्यावर हटवा.",
+          "Enter your previous PIN. Recovery removes the saved copy.",
+          "पुराना पिन डालें। खोलने पर सहेजी प्रति हटेगी।",
+          "जुना पिन टाका. उघडल्यावर प्रत हटेल.",
         )}
       </p>
       <label>
@@ -157,7 +126,7 @@ export function Vault<T>({
         />
       </label>
       <div className="rv-flex">
-        {(["save", "open", "delete"] as const).map((a, i) => (
+        {(["open", "delete"] as const).map((a, i) => (
           <button
             key={a}
             type="button"
@@ -166,7 +135,7 @@ export function Vault<T>({
           >
             {
               [
-                t("Save draft", "सहेजें", "जतन करा"),
+
                 t("Unlock", "खोलें", "उघडा"),
                 t("Delete", "हटाएँ", "हटवा"),
               ][i]

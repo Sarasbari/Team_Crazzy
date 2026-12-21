@@ -12,7 +12,7 @@ type Position = {
   accuracy?: number;
 };
 export type Proof = Partial<Position> & {
-  attachments?:string[]; clips?:string[];
+  disputeFiles?:string[]; attachments?:string[]; clips?:string[];
   capturedAt?: string;
   checksum?: string;
   created?: string;
@@ -377,6 +377,7 @@ export function SiteView({ report, t }: { report: string; t: Copy }) {
               )}
             </p>
             {site.attachments?.map((src,i)=><Preview key={i} src={src}/>)}
+            {site.disputeFiles?.map((src,i)=><div key={i}>{t("Dispute evidence","विवाद प्रमाण","वादाचा पुरावा")}<Preview src={src}/></div>)}
             {site.clips?.map((src,i)=><div key={i}>{t("Work video","कार्य वीडियो","कामाचा व्हिडिओ")}<Preview src={src}/></div>)}
             {site.photo && (
               <>

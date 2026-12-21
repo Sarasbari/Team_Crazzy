@@ -15,13 +15,13 @@ import {ReportPager} from "../ui/report-pager";
 
 export const stages:Partial<Record<Screen,string>>={
   incoming:"ASSIGNED",return:"ASSIGNED",allocate:"ACKNOWLEDGED",blocked:"BLOCKED",reassign:"BLOCKED",
-  quality:"QUALITY",inspect:"QUALITY",sendBack:"QUALITY",askDetails:"ROUTING",route:"ROUTING",verify:"VERIFY",
-  appeals:"APPEAL",returned:"RETURNED",submitted:"QUALITY",notes:"STARTED",photos:"STARTED",
+  quality:"VERIFY",inspect:"CLOSED",sendBack:"ACKNOWLEDGED",askDetails:"ROUTING",route:"ROUTING",verify:"VERIFY",
+  appeals:"APPEAL",returned:"RETURNED",submitted:"VERIFY",notes:"STARTED",photos:"STARTED",
   submit:"STARTED",checklist:"STARTED",site:"ALLOCATED",
 };
 const commands:Partial<Record<Screen,string>>={
   askDetails:"ASK",route:"ASSIGN",return:"RETURN",verify:"VERIFY",rework:"REWORK",allocate:"ALLOCATE",
-  reassign:"ALLOCATE",inspect:"QUALITY_OK",sendBack:"SEND_BACK",photos:"PHOTO",block:"BLOCK",notes:"SUBMIT",submit:"SUBMIT",escalate:"ESCALATE",
+  reassign:"ALLOCATE",photos:"PHOTO",block:"BLOCK",notes:"SUBMIT",submit:"SUBMIT",escalate:"ESCALATE",
 };
 type Props={screen:Screen;desk:Desk;t:Copy;catalog:Catalog;selected:string;select:(id:string)=>void;
  reload:()=>void;dirty:(v:boolean)=>void;safe:()=>boolean;page:number;size:number;move:(page:number,size:number)=>void;

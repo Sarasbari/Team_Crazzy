@@ -7,7 +7,7 @@ import {Village} from "../citizen/village";
 import {Discovery} from "../citizen/discovery";
 import {Evidence,type Attachment} from "../citizen/evidence";
 import {Residence,useProfile,Badge} from "../citizen/residence";
-import {PublicationPreview} from "../citizen/publication-preview";
+import {Community,Pair} from "./completion";
 import {PaperNav,Edition,useEdition} from "../citizen/edition";
 import { Welcome } from "../paper/welcome";
 import type { UiLang } from "@/lib/i18n/ui-labels";
@@ -66,6 +66,7 @@ export function PrivateReceipt({
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [disputeFiles,files]=useState<Attachment[]>([]);
   const [ready, setReady] = useState("");
   async function load(action: string) {
     if (busy) return;
@@ -79,6 +80,7 @@ export function PrivateReceipt({
             op: "respond",
             report,
             revision: row?.revision,
+            attachments:["APPEAL","DISPUTE"].includes(action)?disputeFiles:undefined,
             key: crypto.randomUUID(),
             action,
             note,
@@ -86,7 +88,7 @@ export function PrivateReceipt({
           secret,
         );
       const current = await api<Row>({ op: "track", report }, secret);
-      setRow(current);
+      setRow(current);files([]);
       onProgress?.(current);
       setReady("");
       setNote("");
@@ -102,11 +104,21 @@ export function PrivateReceipt({
       : row?.stage === "RESPONSE"
         ? [...(!row.delivered ? ["READ"] : row.disputed ? [] : ["CONFIRM"]), "DISPUTE"]
         : row?.stage === "CLOSED"
-          ? ["APPEAL"]
+          ? [...(row.outcome==="OFFICER_COMPLETED"?["CONFIRM"]:[]),"APPEAL"]
           : [];
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+  useEffect(()=>{
+    if(!row||ready||busy||note||row.stage==="CLOSED")return;
+    const ctrl=new AbortController();
+    const id=setInterval(()=>{
+      if(!document.hidden)void api<Row>({op:"track",report},secret,ctrl.signal).then(next=>{
+        if(!ctrl.signal.aborted&&next.revision>row.revision){setRow(next);onProgress?.(next)}
+      }).catch(()=>{});
+    },12000);
+    return ()=>{clearInterval(id);ctrl.abort()}
+  },[busy,note,ready,report,secret,row,onProgress]);
   return (
     <div className="pj-receipt">
       <Journey
@@ -209,7 +221,7 @@ export function PrivateReceipt({
               )}
               {row.outcome && row.stage === "CLOSED" && (
                 <p>
-                  {row.outcome === "CITIZEN_CONFIRMED"
+                  {row.outcome==="OFFICER_COMPLETED"?<strong className="p9-stamp">{t("✓ Completed by officer","✓ अधिकारी ने पूरा किया","✓ अधिकाऱ्याने पूर्ण केले")}</strong>:row.outcome === "CITIZEN_CONFIRMED"
                     ? t(
                         "Closed with your confirmation",
                         "आपकी पुष्टि से बंद",
@@ -257,6 +269,7 @@ export function PrivateReceipt({
               </div>
             </div>
           )}
+              {row&&!row.protected&&["APPEAL","DISPUTE"].includes(ready)&&<Evidence t={t} items={disputeFiles} change={files} privateOnly/>}
           {ready && (
             <div className="rv-confirm">
               <p>
@@ -370,10 +383,11 @@ export function CitizenDesk({
   if(home&&isolated&&active){
     if(active==="profile")return <>{bar}<section className="pc-book">
       <button onClick={back}>← {t("Home","होम","मुख्यपृष्ठ")}</button>
-      <Residence token={resident} t={t}/><PublicationPreview token={resident} t={t}/>
+      <Residence token={resident} t={t}/>
     </section></>;
     if(active==="village"||active==="ask")return <>{bar}<Village token={resident} t={t} initialPlace={{taluka:"Nanded",locality:"CIDCO"}}
       ask={active==="ask"} back={back} report={(_,reference)=>{setDraft(reference);compose()}}/></>;
+    if(active==="nearby")return <>{bar}<Community t={t} token={resident}><Discovery token={resident} t={t} report={compose} initialMode="nearby" back={back}/></Community></>;
     return <>{bar}<Discovery key={active} token={resident} t={t} report={compose} initialMode={active} back={back}/></>;
   }
   if(isolated&&!home&&!receipt&&mode&&!profile?.complete)return <>{bar}<section className="pc-book">
@@ -690,6 +704,7 @@ function Comparison({ report, secret, t }: { report: string; secret: string; t: 
           : t("Review repair photos", "मरम्मत की तस्वीरें", "दुरुस्तीचे फोटो")}
       </button>
       {show && error && <p role="alert">{error}</p>}
+      <Pair photos={photos} t={t}/>
       <div className="rv-compare">
         {photos.map((p) => (
           <figure key={p.kind}>
