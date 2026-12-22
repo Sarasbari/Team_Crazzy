@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { recordHttpRequestMetric } from "@/lib/telemetry/otel";
 
 export const dynamic = "force-dynamic";
 

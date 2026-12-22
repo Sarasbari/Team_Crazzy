@@ -15,6 +15,14 @@ import {
 const cookie = "nivaran_staff";
 const reply = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+export async function GET(request: NextRequest) {
+  if (!resolutionEnabled()) return reply({ enabled: false, authenticated: false }, 200);
+  const session = request.cookies.get(cookie)?.value;
+  return reply({
+    enabled: true,
+    authenticated: Boolean(session && /^[a-f0-9]{64}$/.test(session)),
+  });
+}
 export async function POST(request: NextRequest) {
   if (!resolutionEnabled()) return reply({}, 404);
   if (

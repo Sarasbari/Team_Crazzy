@@ -107,13 +107,18 @@ export function Story({ lang }: { lang: UiLang }) {
   }
   return (
     <figure className="pc-story">
-      <div
-        className="pc-film"
-        style={{
-          backgroundImage:
-            still === null && !failed ? undefined : "url(/paper/chapter-" + chapter + ".webp)",
-        }}
-      >
+      <div className="pc-film">
+        {(still !== null || failed) && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={"/paper/chapter-" + chapter + ".webp"}
+            alt=""
+            width={620}
+            height={400}
+            fetchPriority={chapter === 0 ? "high" : "auto"}
+            decoding={chapter === 0 ? "sync" : "async"}
+          />
+        )}
         <video
           ref={video}
           muted

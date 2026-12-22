@@ -91,7 +91,7 @@ export function ReportPager({
           <span>{next}</span> ›
         </button>
       </div>
-      <small aria-live="polite">
+      <small aria-live="polite" className="civic-mono">
         {(index - 1) * size + 1}–{Math.min(index * size, total)} {of} {total}
       </small>
     </nav>

@@ -1,12 +1,72 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import type { UiLang } from "@/lib/i18n/ui-labels";
+
+export type VoicePhase =
+  | "idle"
+  | "requesting_mic"
+  | "recording"
+  | "stopping"
+  | "transcribing"
+  | "error";
+
+interface VoiceState {
+  phase: VoicePhase;
+  recordSeconds: number;
+  voiceError: string | null;
+}
+
+type VoiceAction =
+  | { type: "REQUEST_MIC" }
+  | { type: "STARTED" }
+  | { type: "TICK"; seconds: number }
+  | { type: "STOPPING" }
+  | { type: "TRANSCRIBING" }
+  | { type: "SUCCEEDED" }
+  | { type: "FAILED"; error: string }
+  | { type: "CLEAR_ERROR" }
+  | { type: "CANCEL" };
+
+const INITIAL_VOICE_STATE: VoiceState = {
+  phase: "idle",
+  recordSeconds: 0,
+  voiceError: null,
+};
+
+function voiceReducer(state: VoiceState, action: VoiceAction): VoiceState {
+  switch (action.type) {
+    case "REQUEST_MIC":
+      return { phase: "requesting_mic", recordSeconds: 0, voiceError: null };
+    case "STARTED":
+      return { phase: "recording", recordSeconds: 0, voiceError: null };
+    case "TICK":
+      return state.phase === "recording"
+        ? { ...state, recordSeconds: action.seconds }
+        : state;
+    case "STOPPING":
+      return state.phase === "recording"
+        ? { ...state, phase: "stopping" }
+        : state;
+    case "TRANSCRIBING":
+      return { ...state, phase: "transcribing", voiceError: null };
+    case "SUCCEEDED":
+      return { phase: "idle", recordSeconds: 0, voiceError: null };
+    case "FAILED":
+      return { phase: "error", recordSeconds: 0, voiceError: action.error };
+    case "CLEAR_ERROR":
+      return state.phase === "error"
+        ? { phase: "idle", recordSeconds: 0, voiceError: null }
+        : { ...state, voiceError: null };
+    case "CANCEL":
+      return INITIAL_VOICE_STATE;
+  }
+}
 
 interface UseVoiceRecorderOptions {
   lang: UiLang;
   errMicDenied: string;
-  onTranscript: (transcript: string, draft?:string, clarify?:boolean, protect?:boolean) => void;
+  onTranscript: (transcript: string, draft?: string, clarify?: boolean, protect?: boolean) => void;
 }
 
 export function useVoiceRecorder({
@@ -14,10 +74,7 @@ export function useVoiceRecorder({
   errMicDenied,
   onTranscript,
 }: UseVoiceRecorderOptions) {
-  const [recording, setRecording] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(0);
-  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [state, dispatch] = useReducer(voiceReducer, INITIAL_VOICE_STATE);
 
   const session = useRef<AbortController | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -30,18 +87,18 @@ export function useVoiceRecorder({
   function cancelRecording() {
     session.current?.abort();
     session.current = null;
-    setRecording(false);
-    setTranscribing(false);
+    dispatch({ type: "CANCEL" });
   }
 
   async function toggleVoiceRecording() {
-    if (recording) {
+    if (state.phase === "recording") {
+      // Move straight to "stopping" so the UI never flickers through "idle" before onstop fires.
+      dispatch({ type: "STOPPING" });
       recorderRef.current?.stop();
-      setRecording(false);
       return;
     }
     if (session.current) return;
-    setVoiceError(null);
+    dispatch({ type: "REQUEST_MIC" });
     const control = new AbortController();
     session.current = control;
     const { signal } = control;
@@ -54,8 +111,9 @@ export function useVoiceRecorder({
     };
     signal.addEventListener("abort", release, { once: true });
     try {
-      if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia)
+      if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
         throw new Error();
+      }
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (signal.aborted) {
         release();
@@ -72,20 +130,20 @@ export function useVoiceRecorder({
       };
       recorder.onerror = () => {
         if (!signal.aborted) {
-          cancelRecording();
-          setVoiceError(errMicDenied);
+          session.current?.abort();
+          session.current = null;
+          dispatch({ type: "FAILED", error: errMicDenied });
         }
       };
       recorder.onstop = async () => {
         release();
         if (signal.aborted) return;
-        setRecording(false);
-        setTranscribing(true);
+        dispatch({ type: "TRANSCRIBING" });
         try {
           const mime = recorder.mimeType || chunks[0]?.type || "audio/webm";
           const file = new Blob(chunks, { type: mime });
           const form = new FormData();
-          form.append("refine","1");
+          form.append("refine", "1");
           form.append(
             "file",
             file,
@@ -100,48 +158,60 @@ export function useVoiceRecorder({
           });
           const data = await response.json();
           if (!response.ok || !data.transcript) throw new Error();
-          if (!signal.aborted) onTranscriptRef.current(data.transcript,data.draft,data.needs_confirmation,data.protected);
-        } catch {
-          if (!signal.aborted)
-            setVoiceError(
-              lang === "mr"
-                ? "आवाज समजला नाही. पुन्हा बोला किंवा लिहा."
-                : lang === "hi"
-                  ? "आवाज़ समझ नहीं आई। फिर बोलें या लिखें।"
-                  : "Could not transcribe. Record again or type."
+          if (!signal.aborted) {
+            onTranscriptRef.current(
+              data.transcript,
+              data.draft,
+              data.needs_confirmation,
+              data.protected
             );
+            dispatch({ type: "SUCCEEDED" });
+          }
+        } catch {
+          if (!signal.aborted) {
+            dispatch({
+              type: "FAILED",
+              error:
+                lang === "mr"
+                  ? "आवाज समजला नाही. पुन्हा बोला किंवा लिहा."
+                  : lang === "hi"
+                    ? "आवाज़ समझ नहीं आई। फिर बोलें या लिखें।"
+                    : "Could not transcribe. Record again or type.",
+            });
+          }
         } finally {
           if (session.current === control) {
             session.current = null;
-            setTranscribing(false);
           }
         }
       };
       recorder.start(250);
-      setRecording(true);
-      setRecordSeconds(0);
+      dispatch({ type: "STARTED" });
       const start = performance.now();
       timer = window.setInterval(() => {
         const elapsed = performance.now() - start;
-        setRecordSeconds(Math.floor(elapsed / 1000));
-        // Leave room for the final encoded packet.
-        if (elapsed >= 29500 && recorder.state === "recording") recorder.stop();
+        dispatch({ type: "TICK", seconds: Math.floor(elapsed / 1000) });
+        if (elapsed >= 29500 && recorder.state === "recording") {
+          dispatch({ type: "STOPPING" });
+          recorder.stop();
+        }
       }, 100);
     } catch {
       release();
       if (!signal.aborted) {
         session.current = null;
-        setVoiceError(errMicDenied);
+        dispatch({ type: "FAILED", error: errMicDenied });
       }
     }
   }
 
   return {
-    recording,
-    transcribing,
-    recordSeconds,
-    voiceError,
-    clearVoiceError: () => setVoiceError(null),
+    phase: state.phase,
+    recording: state.phase === "recording",
+    transcribing: state.phase === "stopping" || state.phase === "transcribing",
+    recordSeconds: state.recordSeconds,
+    voiceError: state.voiceError,
+    clearVoiceError: () => dispatch({ type: "CLEAR_ERROR" }),
     toggleVoiceRecording,
     cancelRecording,
   };

@@ -358,6 +358,32 @@
 }
 .pc-app:has(.ed-bar) .pc-intro {
   padding: clamp(24px, 3vw, 45px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+@media (min-width: 901px) {
+  .pc-app:has(.ed-bar) .pc-intro {
+    min-height: 520px;
+  }
+  html:lang(hi) .pc-app:has(.ed-bar) .pc-hero h1,
+  .pc-app[data-lang="hi"]:has(.ed-bar) .pc-hero h1 {
+    min-height: 274px;
+  }
+}
+@media (max-width: 600px) {
+  .pc-app:has(.ed-bar) .pc-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .pc-app:has(.ed-bar) .pc-actions button {
+    width: 100%;
+    white-space: nowrap;
+  }
+  .pc-app:has(.ed-bar) .pc-actions .pc-link {
+    grid-column: 1 / -1;
+  }
 }
 .pc-app:has(.ed-bar) .pc-story {
   background: #f6eedb;

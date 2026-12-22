@@ -3,10 +3,11 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
-export function formatRelativeDate(dateStr: string): string {
+export function formatRelativeDate(dateStr: string, nowMs?: number): string {
   const ts = new Date(dateStr).getTime();
   if (Number.isNaN(ts)) return dateStr;
-  const diffDays = Math.floor((Date.now() - ts) / 86_400_000);
+  if (nowMs === undefined) return dateStr.slice(0, 10);
+  const diffDays = Math.floor((nowMs - ts) / 86_400_000);
   if (diffDays <= 0) return "Today";
   if (diffDays === 1) return "1d ago";
   if (diffDays < 30) return `${diffDays}d ago`;

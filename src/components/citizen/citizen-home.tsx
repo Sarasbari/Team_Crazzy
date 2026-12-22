@@ -3,20 +3,33 @@ import {Badge,useProfile} from "./residence";
 import {useEffect,useState,useRef} from "react";
 import {Bell,ChevronRight,Compass,LogOut,MapPin,Megaphone,MessagesSquare,Mic,Newspaper,PenLine,Search,TriangleAlert} from "lucide-react";
 import {NANDED_TALUKAS,TALUKA_LOCALITIES,NANDED_HQ_LOCALITIES} from "@/lib/constants/nanded";
+import {catalogLabel} from "@/lib/i18n/catalog";
 import type {Page} from "@/lib/discovery";
 import type {Place,VillageBoard} from "@/lib/village";
-import {Edition,PaperNav,useEdition} from "./edition";
-import {CaseSession,type CasesProps} from "./my-cases";
+import dynamic from "next/dynamic";
+import {PaperNav,useEdition} from "./edition";
+import {type CasesProps} from "./my-cases";
 import accountStyle from "./my-cases.module.css";
 import {Story,Welcome} from "../paper/welcome";
-import {usePathname} from "next/navigation";
+import {usePathname, useRouter} from "next/navigation";
 
 import {ScreenMenu} from "../showcase/navigation";
-import {Village} from "./village";
 import {Community} from "../resolution/completion";
-import {Discovery} from "./discovery";
-import {BrowserAlerts} from "./intelligence";
 import s from "./citizen-home.module.css";
+
+const loadVillage = () => import("./village").then((m) => m.Village);
+const loadDiscovery = () => import("./discovery").then((m) => m.Discovery);
+const loadEdition = () => import("./edition").then((m) => m.Edition);
+const loadCaseSession = () => import("./my-cases").then((m) => m.CaseSession);
+const loadBrowserAlerts = () => import("./intelligence").then((m) => m.BrowserAlerts);
+
+const Village = dynamic(loadVillage, { ssr: false });
+const Discovery = dynamic(loadDiscovery, { ssr: false });
+const Edition = dynamic(loadEdition, {
+  loading: () => <div className="min-h-[260px]" aria-hidden="true" />,
+});
+const CaseSession = dynamic(loadCaseSession, { ssr: false });
+const BrowserAlerts = dynamic(loadBrowserAlerts, { ssr: false });
 
 const issues=process.env.NEXT_PUBLIC_M2_PREVIEW==="true";
 const village=process.env.NEXT_PUBLIC_M4_VILLAGE==="true";
@@ -49,6 +62,7 @@ export function CitizenHome(props:Props){
   const {account,t,start}=props;
   const token=account.session?.token;
   const path=usePathname();
+  const router=useRouter();
   const [guest,enter]=useState(false);
   const profileDialog=useRef<HTMLDialogElement>(null);
   const [editing,edit]=useState<string>();
@@ -61,8 +75,7 @@ export function CitizenHome(props:Props){
     url.hash="";
     url.searchParams.delete("section");
     url.searchParams.delete("item");
-    history.pushState(null,"",url);
-    window.scrollTo(0,0);
+    router.push(url.pathname+url.search, { scroll: true });
   };
   const [screenState,set]=useState<Screen>("home");
   const screen=edition.tab==="nearby"&&issues?"nearby":screenState==="nearby"?"home":screenState;
@@ -73,7 +86,7 @@ export function CitizenHome(props:Props){
   function navigate(screen:Screen,id?:string,place?:Place){
     edition.open(screen==="nearby"?"nearby":"home");
     setVillageTab("all");
-    if(location.hash.startsWith("#issue="))history.replaceState(null,"",location.pathname+location.search);
+    if(location.hash.startsWith("#issue="))router.replace(location.pathname+location.search, { scroll: false });
     focus(id);browse(place);reset(i=>i+1);set(screen);
     if(screen==="home")refresh(x=>x+1);
     window.scrollTo({top:0,behavior:"instant"});
@@ -86,7 +99,7 @@ export function CitizenHome(props:Props){
     const frame=requestAnimationFrame(()=>{
       url.searchParams.delete("desk");
       url.pathname="/";
-      history.replaceState(history.state,"",url);
+      router.replace(url.pathname+url.search, { scroll: false });
       if(destination==="residence"){edit(token);profileDialog.current?.showModal()}
       else if(village){
         setVillageTab(destination==="moderation"?"work":destination==="notices"?"all":"new");
@@ -94,7 +107,7 @@ export function CitizenHome(props:Props){
       }
     });
     return ()=>cancelAnimationFrame(frame);
-  },[token]);
+  },[token, router]);
   useEffect(()=>{
     function link(){
       if(issues&&/^#issue=[a-f0-9-]{36}$/i.test(location.hash)){enter(true);set("feed");}
@@ -105,7 +118,7 @@ export function CitizenHome(props:Props){
   },[]);
   const labels={home:t("Home","होम","मुख्यपृष्ठ"),nearby:t("Nearby","आसपास","जवळपास"),
     village:t("My Village","मेरा गाँव","माझे गाव"),report:t("Report","दर्ज करें","तक्रार करा")};
-  const home=()=>window.history.pushState(null,"","/");
+  const home=()=>router.push("/", { scroll: true });
   const welcome=!guest&&!token;
   const bar=<PaperNav t={t} guest={welcome} nearby={issues}
     current={path==="/my-cases"?"cases":edition.tab==="home"&&!welcome?screen:edition.tab}
@@ -132,10 +145,10 @@ export function CitizenHome(props:Props){
   </main></>;
   if(welcome)return <>{bar}
     <nav className="ed-tools">
-      {village&&<button onClick={()=>{enter(true);navigate("village",undefined,pilot)}}>{labels.village}</button>}
-      {assistant&&<button onClick={()=>{enter(true);navigate("ask",undefined,pilot)}}>{t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</button>}
-      {issues&&<button onClick={()=>{navigate("inbox");openCases()}}>{t("Inbox","इनबॉक्स","इनबॉक्स")}</button>}
-      <button onClick={()=>enter(true)}>{t("Explore your locality","अपना क्षेत्र देखें","परिसर पहा")}</button></nav>
+      {village&&<button onPointerEnter={()=>void loadVillage()} onFocus={()=>void loadVillage()} onClick={()=>{enter(true);navigate("village",undefined,pilot)}}>{labels.village}</button>}
+      {assistant&&<button onPointerEnter={()=>void loadVillage()} onFocus={()=>void loadVillage()} onClick={()=>{enter(true);navigate("ask",undefined,pilot)}}>{t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</button>}
+      {issues&&<button onPointerEnter={()=>void loadDiscovery()} onFocus={()=>void loadDiscovery()} onClick={()=>{navigate("inbox");openCases()}}>{t("Inbox","इनबॉक्स","इनबॉक्स")}</button>}
+      <button onPointerEnter={()=>{void loadDiscovery();void loadVillage()}} onFocus={()=>{void loadDiscovery();void loadVillage()}} onClick={()=>enter(true)}>{t("Explore your locality","अपना क्षेत्र देखें","परिसर पहा")}</button></nav>
     <Welcome lang={t("en","hi","mr") as "en"|"hi"|"mr"} district={t("Nanded district · Pilot","नांदेड़ जिला · पायलट","नांदेड जिल्हा · पायलट")}
       labels={[t("Describe","विवरण","वर्णन"),t("Review","जाँच","तपासणी"),t("Receipt","रसीद","पावती")]}
       intro={t("Report an issue and follow its progress.","समस्या दर्ज करें और प्रगति देखें।","तक्रार नोंदवा आणि प्रगती पाहा.")} start={start}/>
@@ -205,7 +218,8 @@ function Overview({account,t,revision,manage,profileOpen,navigate,track,browse}:
   const cards=feed?.data?.cards.filter(i=>place.taluka==="Nanded"&&i.locality===place.locality)??[];
   const loading=t("Loading…","लोड हो रहा है…","लोड होत आहे…");
   const offline=t("Updates unavailable","अपडेट उपलब्ध नहीं","अपडेट उपलब्ध नाहीत");
-  const categories={C001:t("Road damage","सड़क क्षति","रस्त्याचे नुकसान"),C003:t("Pipeline leak","पाइपलाइन रिसाव","जलवाहिनी गळती"),C007:t("Open dumping","खुले में कचरा","उघड्यावर कचरा")};
+  const categoryEn: Record<string, string> = { C001: "Road damage", C003: "Pipeline leak", C007: "Open dumping" };
+  const categoryName=(code:string)=>catalogLabel(t,code,categoryEn[code]??code);
   const status=(v:string)=>({Submitted:t("Submitted","दर्ज","दाखल"),"In Progress":t("In progress","कार्य जारी","काम सुरू"),Resolved:t("Resolved","हल हुआ","निराकरण झाले"),Closed:t("Closed","बंद","बंद")} as Record<string,string>)[v]??v;
   const language=t("en","hi","mr") as "en"|"hi"|"mr";
   const date=(value:string)=>new Date(value).toLocaleDateString(language+"-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"});
@@ -243,7 +257,7 @@ function Overview({account,t,revision,manage,profileOpen,navigate,track,browse}:
       {issues&&<section className={s.box}>
         <h2><Compass/>{t("Nearby issues","आसपास की समस्याएँ","जवळच्या समस्या")}<button onClick={()=>navigate("feed")}>{t("All issues","सभी समस्याएँ","सर्व समस्या")} →</button></h2>
         {cards.length?cards.slice(0,4).map(c=><button className={s.item} key={c.id} onClick={()=>navigate("feed",c.id)}>
-          <span><strong>{categories[c.category]??c.category}</strong><small>{c.locality} · {date(c.updated)}</small></span><b>{status(c.status)}</b><ChevronRight/></button>):
+          <span><strong>{categoryName(c.category)}</strong><small>{c.locality} · {date(c.updated)}</small></span><b>{status(c.status)}</b><ChevronRight/></button>):
           <p>{!feed?loading:feed.data?t("No recent public issues here.","यहाँ हाल की सार्वजनिक समस्याएँ नहीं हैं।","येथे अलीकडील सार्वजनिक समस्या नाहीत."):offline}</p>}
         <button className={s.link} onClick={()=>navigate("nearby")}><MapPin/>{t("Explore the map","नक्शा देखें","नकाशा पहा")}</button>
       </section>}

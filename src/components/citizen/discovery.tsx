@@ -61,8 +61,8 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
     following:t("Following","फ़ॉलो कर रहे हैं","फॉलो करत आहात"),resolved:t("Resolved","हल किया गया","निराकरण झाले"),
     inbox:t("Inbox","इनबॉक्स","इनबॉक्स"),
   };
-  const categories={C001:t("Road damage","सड़क क्षति","रस्त्याचे नुकसान"),C003:t("Pipeline leak","पाइपलाइन रिसाव","जलवाहिनी गळती"),
-    C007:t("Open dumping","खुले में कचरा","उघड्यावर कचरा")};
+  const categoryEn: Record<string, string> = { C001: "Road damage", C003: "Pipeline leak", C007: "Open dumping" };
+  const categoryName=(code:string)=>catalogLabel(t,code,categoryEn[code]??code);
   const statuses:Record<string,string>={"Submitted":t("Submitted","दर्ज","दाखल"),"In Progress":t("In progress","कार्य जारी","काम सुरू"),
     Resolved:labels.resolved,Closed:t("Closed","बंद","बंद"),published:t("Published","प्रकाशित","प्रकाशित"),overdue:t("Overdue","समय सीमा पार","मुदत संपली")};
   const reasons={home:t("In your home area","आपके क्षेत्र में","तुमच्या परिसरात"),area:t("Followed locality","चुना क्षेत्र","निवडलेला परिसर"),
@@ -166,7 +166,7 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
       {selected ? <>
         <button type="button" onClick={()=>{open("");reload();}}>← {labels[mode]}</button>
         {item && <article>
-          <h3>{categories[item.category]}</h3>
+          <h3>{categoryName(item.category)}</h3>
           <p>{item.locality} · {catalogLabel(t,item.department)} · {statuses[item.status]}</p>
           <a href={"#issue="+item.id}>{t("Issue link","समस्या का लिंक","समस्येची लिंक")}</a>
           {item.affected!==undefined && <p>{t("Affected","प्रभावित","बाधित")} · {item.affected}</p>}
@@ -204,7 +204,7 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
         </details>}
         {messages?.value?.messages.map(e=><article key={e.event}>
           <small>{date(e.at)}</small>
-          <h3>{e.category?categories[e.category]:e.receipt} · {statuses[e.label]}</h3>
+          <h3>{e.category?categoryName(e.category):e.receipt} · {statuses[e.label]}</h3>
           <p>{e.locality??catalogLabel(t,e.department??"")} {e.due && " · "+t("Due","समय सीमा","मुदत")+" "+date(e.due)}</p>
           <div className={s.row}>
             {e.id && <button type="button" onClick={()=>open(e.id!)}>{t("View timeline","घटनाक्रम","घटनाक्रम")}</button>}
@@ -237,7 +237,7 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
           <summary>{t("Search and filters","खोज और फ़िल्टर","शोध आणि फिल्टर")}</summary>
           <div className={s.filters}>
             <label>{t("Area, code or issue ID","क्षेत्र, कोड या आईडी","परिसर, कोड किंवा आयडी")}<input maxLength={80} value={filter.query??""} onChange={e=>change({query:e.target.value})}/></label>
-            {select(t("Category","श्रेणी","प्रकार"),filter.category,{"":all,...categories},v=>change({category:v||undefined}))}
+            {select(t("Category","श्रेणी","प्रकार"),filter.category,{"":all,...Object.fromEntries(["C001","C003","C007"].map(id=>[id,categoryName(id)]))},v=>change({category:v||undefined}))}
             {select(t("Department","विभाग","विभाग"),filter.department,{"":all,...Object.fromEntries(["D001","D002","D003"].map(id=>[id,catalogLabel(t,id)]))},v=>change({department:v||undefined}))}
             {select(t("Urgency","प्राथमिकता","प्राधान्य"),filter.urgency,{"":all,LOW:t("Low","कम","कमी"),MEDIUM:t("Medium","मध्यम","मध्यम"),HIGH:t("High","उच्च","उच्च"),CRITICAL:t("Critical","अति आवश्यक","तातडीचे")},v=>change({urgency:v||undefined}))}
             {select(t("Status","स्थिति","स्थिती"),filter.status,{"":all,...Object.fromEntries(["Submitted","In Progress","Resolved","Closed"].map(v=>[v,statuses[v]!]))},v=>change({status:v||undefined}))}
@@ -256,7 +256,7 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
           {map && data?<IssueMap cards={data.cards} origin={geo?.point} open={open} t={t}/>:
             data?.cards.map(c=><article key={c.id} data-issue={c.id}>
               <small>{reasons[c.reason]} · {date(c.updated)}</small>
-              <h3>{categories[c.category]}</h3>
+              <h3>{categoryName(c.category)}</h3>
               <p>{c.locality} · {statuses[c.status]} {c.distance!==null && " · "+c.distance+" m"}</p>
               {c.affected!==undefined && <small>{t("Affected","प्रभावित","बाधित")} · {c.affected} </small>}
               <button type="button" onClick={()=>open(c.id)}>{t("View timeline","घटनाक्रम","घटनाक्रम")}</button>

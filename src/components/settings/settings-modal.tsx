@@ -23,9 +23,9 @@ import { cn } from "@/lib/utils";
 type SettingsTab = "webhooks" | "csv" | "presets";
 
 const TABS: ReadonlyArray<{ id: SettingsTab; label: string }> = [
-  { id: "webhooks", label: "Webhook Delivery Log" },
+  { id: "webhooks", label: "Webhooks" },
   { id: "csv", label: "CSV Import" },
-  { id: "presets", label: "Demo Trigger Presets" },
+  { id: "presets", label: "Presets" },
 ];
 
 export interface SettingsModalProps {
@@ -140,10 +140,10 @@ export function SettingsModal({
         <DialogHeader className="flex flex-row items-start justify-between gap-3">
           <div>
             <DialogTitle className="text-base font-semibold text-[var(--ink-primary)]">
-              System Settings & Demo Controls
+              Settings
             </DialogTitle>
-            <DialogDescription className="mt-1 text-xs text-[var(--ink-secondary)]">
-              Inspect native webhook deliveries, verified CSV seed datasets, or launch synthetic demo triggers.
+            <DialogDescription className="sr-only">
+              Webhook deliveries, CSV seed datasets, and demo presets.
             </DialogDescription>
           </div>
           <DialogClose asChild>

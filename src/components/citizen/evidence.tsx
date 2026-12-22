@@ -73,7 +73,7 @@ export function Evidence({items,change,t,videoOnly=false,privateOnly=false}:{ite
  </section>
 }
 export function Preview({src}:{src:string}){
- if(src.startsWith("data:video/"))return <video controls playsInline preload="metadata" width="280" src={src}/>;
+ if(src.startsWith("data:video/"))return <video controls playsInline preload="metadata" width="280" height="187" style={{aspectRatio:"3 / 2",objectFit:"cover"}} src={src}/>;
  // eslint-disable-next-line @next/next/no-img-element
- return <img width="280" src={src} alt="Evidence"/>;
+ return <img width="280" height="187" style={{aspectRatio:"3 / 2",objectFit:"cover"}} src={src} alt="Evidence"/>;
 }

@@ -1,21 +1,44 @@
-import { NivaranApp } from "@/components/nivaran-app";
-import { headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { preload } from "react-dom";
+import { NivaranApp } from "@/components/nivaran-app";
+import { isValidOfficerToken, OFFICER_COOKIE_NAME } from "@/lib/auth/officer";
+import type { UiLang } from "@/lib/i18n/ui-labels";
 import { resolutionEnabled, training } from "@/lib/services/resolution";
 import { resolutionCatalog } from "@/lib/services/resolution-catalog";
 
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ lang?: string; desk?: string }>;
+}) {
   await connection();
+  const params = searchParams ? await searchParams : {};
+  const isolated = training() && process.env.PAPER_PORTALS === "1";
   if (training() && process.env.PAPER_BASE) {
-    const h=await headers();
-    if(h.get("sec-fetch-dest")==="document" && !h.has("x-paper-gateway"))
-      redirect("http://127.0.0.1:"+process.env.PAPER_BASE+"/");
+    const { headers } = await import("next/headers");
+    const h = await headers();
+    if (h.get("sec-fetch-dest") === "document" && !h.has("x-paper-gateway"))
+      redirect("http://127.0.0.1:" + process.env.PAPER_BASE + "/");
   }
+  const initialLang: UiLang =
+    params.lang === "hi" || params.lang === "mr" ? params.lang : "en";
+  const initialMode = !isolated && params.desk === "incidents" ? "officer" : "citizen";
+  if (initialMode === "citizen" && !isolated) {
+    preload("/paper/chapter-0.webp", { as: "image", fetchPriority: "high" });
+  }
+  const cookieStore = await cookies();
+  const initialOfficerAuthenticated =
+    !isolated && isValidOfficerToken(cookieStore.get(OFFICER_COOKIE_NAME)?.value);
+
   return (
     <NivaranApp
-      isolated={training() && process.env.PAPER_PORTALS === "1"}
+      isolated={isolated}
       resolution={resolutionEnabled()}
+      initialLang={initialLang}
+      initialMode={initialMode}
+      initialOfficerAuthenticated={initialOfficerAuthenticated}
       categories={
         resolutionEnabled() && !training()
           ? (await resolutionCatalog()).categories

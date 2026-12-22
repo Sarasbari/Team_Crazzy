@@ -65,16 +65,24 @@ export function CitizenStep2QuickCheck({
       </div>
 
       {analyzing ? (
-        <div className="flex flex-col gap-3 py-2" aria-live="polite">
+        <div className="flex min-h-[268px] flex-col gap-4" aria-live="polite">
           <div className="flex items-center gap-2 text-sm font-medium text-[var(--ink-primary)]">
             <Loader2 className="h-4 w-4 animate-spin text-[var(--accent-voice)]" />
             <span>{t.analyzingMessage}</span>
           </div>
-          <Skeleton className="h-20 w-full rounded-[8px]" />
-          <div className="flex gap-2">
-            <Skeleton className="h-7 w-28 rounded-full" />
-            <Skeleton className="h-7 w-32 rounded-full" />
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-4 w-28 rounded" />
+            <Skeleton className="h-[82px] w-full rounded-[8px]" />
           </div>
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-4 w-36 rounded" />
+            <div className="flex flex-wrap gap-2">
+              <Skeleton className="h-[26px] w-32 rounded-full" />
+              <Skeleton className="h-[26px] w-44 rounded-full" />
+              <Skeleton className="h-[26px] w-28 rounded-full" />
+            </div>
+          </div>
+          <Skeleton className="mt-1 h-12 w-full rounded-[8px]" />
         </div>
       ) : (
         <>

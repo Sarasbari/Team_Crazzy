@@ -13,7 +13,7 @@ export function Pair({photos,t}:{photos:Photo[];t:Copy}){
  const panel=<div className="p9-pair">
    {[after,before].map((p,i)=>
     // eslint-disable-next-line @next/next/no-img-element
-    <img key={p.kind} style={i?{clipPath:"inset(0 "+(100-position)+"% 0 0)"}:{}} src={"data:image/jpeg;base64,"+p.image} alt={p.kind}/>)}
+    <img key={p.kind} width={480} height={320} style={{...(i?{clipPath:"inset(0 "+(100-position)+"% 0 0)"}:{}),aspectRatio:"3 / 2",objectFit:"cover"}} src={"data:image/jpeg;base64,"+p.image} alt={p.kind}/>)}
    <b>{t("Before","पहले","पूर्वी")}</b><b>{t("After","बाद","नंतर")}</b>
    <i style={{left:position+"%"}}>↔</i>
    <input type="range" aria-label={label} value={position} onChange={e=>slide(+e.target.value)}/>
@@ -37,7 +37,7 @@ export function ProofPreview({row,t}:{row:Row;t:Copy}){
  {failed?<p role="alert">{t("Reload to retry preview","फिर लोड करें","पुन्हा लोड करा")}</p>:<Pair photos={data} t={t}/>}
  <div>{data.map((x,i)=><figure key={i}>
  {/* eslint-disable-next-line @next/next/no-img-element */}
- <img src={"data:image/jpeg;base64,"+x.image} alt={x.kind}/><figcaption>{x.kind==="before"?t("Before","पहले","पूर्वी"):t("After","बाद","नंतर")}</figcaption></figure>)}</div>
+ <img width={480} height={320} style={{aspectRatio:"3 / 2",objectFit:"cover"}} src={"data:image/jpeg;base64,"+x.image} alt={x.kind}/><figcaption>{x.kind==="before"?t("Before","पहले","पूर्वी"):t("After","बाद","नंतर")}</figcaption></figure>)}</div>
  </section>
 }
 type Post={id:string;mine?:string[];department?:string;category:string;title:string;area:string;stage:string;filed:string;updated:string;photos?:Photo[]};

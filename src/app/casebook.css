@@ -253,6 +253,11 @@
   background: url(/paper/city.webp) bottom center/contain no-repeat;
   min-height: 145px;
 }
+.pc-staff .js-language {
+  min-width: 196px;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
 .pc-staff .js-language,
 .pc-staff .js-desk-actions,
 .pc-staff .js-desk-actions button {

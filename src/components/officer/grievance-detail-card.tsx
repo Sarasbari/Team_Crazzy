@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "motion/react";
 import { AlertTriangle, Eye, Loader2, Lock, ShieldAlert, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,14 +73,13 @@ export function GrievanceDetailCard({
             <StatusBadge status={selected.status} />
           </div>
 
-          <motion.div
-            layoutId="unmask-box"
-            className="mt-4 rounded-[10px] border border-[oklch(0.84_0.06_25)] bg-[var(--bg-subtle)] p-3.5"
+          <div
+            className="mt-4 min-h-[76px] rounded-[10px] border border-[oklch(0.84_0.06_25)] bg-[var(--bg-subtle)] p-3.5"
           >
             {unmaskedText ? (
               <div className="flex flex-col gap-1.5">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[oklch(0.40_0.17_25)]">
-                  Revealed for up to one minute
+                  Visible for 60s
                 </span>
                 <p className="text-sm leading-relaxed text-[var(--ink-primary)]">
                   {unmaskedText}
@@ -93,7 +91,7 @@ export function GrievanceDetailCard({
                   htmlFor="unmask-audit-reason"
                   className="text-xs font-semibold text-[var(--ink-primary)]"
                 >
-                  Enter 1-line audit reason to unmask (logged to action_logs):
+                  Audit reason
                 </label>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
@@ -150,7 +148,7 @@ export function GrievanceDetailCard({
                 </Button>
               </div>
             )}
-          </motion.div>
+          </div>
 
           {/* 4-column Policy Strip */}
           <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -214,8 +212,8 @@ export function GrievanceDetailCard({
             <li className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2">
               <span className="font-semibold text-[var(--ink-primary)]">Category Policy:</span>{" "}
               <span className="civic-mono text-[var(--ink-secondary)]">
-                {selected.category_id ?? "PRE_SCREEN"} (sensitive={String(selected.sensitive)},
-                identity_hiding={String(selected.identity_hiding)})
+                {selected.category_id ?? "PRE_SCREEN"} · {selected.sensitive ? "Sensitive" : "Standard"}
+                {selected.identity_hiding ? " · Redacted" : ""}
               </span>
             </li>
             <li className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2">
