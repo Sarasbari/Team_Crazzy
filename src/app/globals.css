@@ -4,6 +4,38 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Preserved verbatim from baseline next/font/google output (do not alter metrics). */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local(Arial);
+  ascent-override: 90.44%;
+  descent-override: 22.52%;
+  line-gap-override: 0.0%;
+  size-adjust: 107.12%;
+}
+@font-face {
+  font-family: "Noto Sans Devanagari Fallback";
+  src: local(Arial);
+  ascent-override: 84.27%;
+  descent-override: 38.37%;
+  line-gap-override: 0.0%;
+  size-adjust: 106.33%;
+}
+@font-face {
+  font-family: "JetBrains Mono Fallback";
+  src: local(Arial);
+  ascent-override: 75.79%;
+  descent-override: 22.29%;
+  line-gap-override: 0.0%;
+  size-adjust: 134.59%;
+}
+
+:root {
+  --font-sans-civic: "Inter", "Inter Fallback";
+  --font-devanagari: "Noto Sans Devanagari", "Noto Sans Devanagari Fallback";
+  --font-mono-civic: "JetBrains Mono", "JetBrains Mono Fallback";
+}
+
 /*
  * Warm Civic India OKLCH Design Tokens (NivaranOS UI/UX Plan v2.0)
  * Zero dead #808080 grays — every neutral carries warm paper or civic navy chroma.
@@ -14,13 +46,17 @@
   --radius-md: 14px;
   --radius-pill: 9999px;
 
-  --bg-canvas: oklch(0.982 0.006 80);
+  --bg-canvas: #f7f6f0;
   --bg-surface: oklch(1 0 0);
-  --bg-subtle: oklch(0.962 0.008 80);
-  --ink-primary: oklch(0.21 0.032 258);
-  --ink-secondary: oklch(0.45 0.02 255);
-  --border-subtle: oklch(0.9 0.012 255);
-  --accent-voice: oklch(0.52 0.17 36);
+  --bg-subtle: #f5f5ee;
+  --ink-primary: #191c1a;
+  --ink-secondary: #565e59;
+  --border-subtle: #dadbd3;
+  --accent-voice: #b63716;
+  --pc-red: #ed4c22;
+  --pc-teal: #164943;
+  --pc-paper: #fffef9;
+  --pc-rule: 1px solid var(--border-subtle);
   --status-ok: oklch(0.55 0.15 152);
   --status-warn: oklch(0.68 0.15 72);
   --status-danger: oklch(0.54 0.19 25);

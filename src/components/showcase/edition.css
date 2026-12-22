@@ -105,7 +105,7 @@
 .nv-header .js-language button[aria-pressed=true],.nv-staff .rv-top .js-language button[aria-pressed=true]{background:var(--brick);color:white}
 .js-paper{min-width:0;width:100%;margin:0;align-self:center}
 .js-window{border-radius:8px;overflow:hidden;isolation:isolate}
-.js-scene{background-image:url("/paper/jan-sabha.png");background-size:201% 302%;aspect-ratio:1.5;position:relative;animation:js-arrive .45s ease-out}
+.js-scene{background-image:url("/paper/jan-sabha.webp");background-size:201% 302%;aspect-ratio:1.5;position:relative;animation:js-arrive .45s ease-out}
 .js-letter{position:absolute;top:8%;left:2%;color:#5a3917;fill:#ffe5a9;width:9%;height:auto;filter:drop-shadow(0 2px 2px #4325);animation:js-flight 1.9s ease-in-out both}
 .js-paper figcaption{display:flex;align-items:center;gap:5px;font-size:14px;flex-wrap:wrap;padding-top:5px}
 .js-paper figcaption button{min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center;cursor:pointer;background:var(--paper)}
@@ -214,7 +214,7 @@
 .js-folio .js-paper{max-width:510px;margin:auto}
 .js-folio .js-id{display:grid;align-items:center;grid-template-columns:38% 1fr;gap:20px;padding-bottom:15px;border-bottom:1px solid var(--line)}
 .js-print{width:100%;position:relative;overflow:hidden;aspect-ratio:2.35;border-radius:6px}
-.js-print:before{content:"";position:absolute;inset:50% 0 auto;transform:translateY(-50%);aspect-ratio:1;background:url("/paper/field-notes.png") no-repeat;background-size:302% 302%;background-position:inherit}
+.js-print:before{content:"";position:absolute;inset:50% 0 auto;transform:translateY(-50%);aspect-ratio:1;background:url("/paper/field-notes.webp") no-repeat;background-size:302% 302%;background-position:inherit}
 .nv-row .js-print{width:25%;aspect-ratio:1.35;flex:none}
 .js-map{position:relative;margin:12px 0}
 .js-map .js-print{aspect-ratio:1.8}
