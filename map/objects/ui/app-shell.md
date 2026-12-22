@@ -20,7 +20,10 @@ Root Single-SPA shell (`src/app/layout.tsx` -> `src/app/page.tsx` -> `src/compon
 
 ## Shape
 
-- Top bar: Brand + `Nanded District · Demo` label, `Citizen | Officer` `layoutId="mode-pill"` toggle, `मराठी | हिंदी | EN` `layoutId="lang-pill"` selector, Officer lock badge, Gear button.
+- Top bar: Brand + `Nanded · Demo` / `Nanded · Pilot` label, `Citizen | Officer` `layoutId="mode-pill"` toggle, `मराठी | हिंदी | EN` `layoutId="lang-pill"` selector, Officer lock badge, Gear button.
+- `src/app/page.tsx` hydrates `initialLang`, `initialMode`, and `initialOfficerAuthenticated` server-side from `searchParams` and cookie so load CLS stays zero; preloads `/paper/chapter-0.webp` on citizen mode.
+- `OfficerConsole`, `SettingsModal`, and `CitizenDesk` load via `next/dynamic` with pointer-enter/focus prefetch on their triggers.
+- `src/app/layout.tsx` loads subsetted `next/font/local` core (preloaded) + extended (`unicode-range`, lazy) WOFF2 pairs for `Inter`, `Noto Sans Devanagari`, and `JetBrains Mono`, keeping `font-display: swap` and the baseline fallback `@font-face` metrics in `src/app/globals.css` unchanged.
 - Shared spring preset lives in `src/lib/constants/motion.ts` (`CIVIC_SPRING`).
 
 Citations: `src/app/layout.tsx:62`, `src/components/providers.tsx:7`, `src/components/nivaran-app.tsx:22`, `src/lib/constants/motion.ts:2`.

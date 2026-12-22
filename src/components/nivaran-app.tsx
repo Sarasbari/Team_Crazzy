@@ -3,23 +3,29 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Lock, Settings, ShieldCheck } from "lucide-react";
-import { CitizenFlow } from "@/components/citizen/citizen-flow";
-import { CitizenDesk } from "@/components/resolution/citizen";
-import { localize, type Catalog } from "@/components/resolution/model";
 import dynamic from "next/dynamic";
+import { CitizenFlow } from "@/components/citizen/citizen-flow";
+import { localize, type Catalog } from "@/components/resolution/model";
 import { PaperSkeleton } from "@/components/paper/skeleton";
-import { SettingsModal } from "@/components/settings/settings-modal";
 import type { DemoPreset } from "@/lib/constants/demo-presets";
 import { CIVIC_SPRING } from "@/lib/constants/motion";
 import { UI_LABELS, type UiLang } from "@/lib/i18n/ui-labels";
 import { cn } from "@/lib/utils";
 
-const OfficerConsole = dynamic(
-  () => import("./officer/officer-console").then((m) => m.OfficerConsole),
-  {
-    loading: () => <PaperSkeleton />,
-  },
-);
+const loadOfficerConsole = () =>
+  import("./officer/officer-console").then((m) => m.OfficerConsole);
+const loadSettingsModal = () =>
+  import("./settings/settings-modal").then((m) => m.SettingsModal);
+const loadCitizenDesk = () =>
+  import("./resolution/citizen").then((m) => m.CitizenDesk);
+
+const OfficerConsole = dynamic(loadOfficerConsole, {
+  loading: () => <PaperSkeleton variant="auth" />,
+});
+const SettingsModal = dynamic(loadSettingsModal, { ssr: false });
+const CitizenDesk = dynamic(loadCitizenDesk, {
+  loading: () => <PaperSkeleton />,
+});
 
 type AppMode = "citizen" | "officer";
 
@@ -34,16 +40,25 @@ export function NivaranApp({
   resolution = false,
   demoCatalog,
   categories,
+  initialLang = "en",
+  initialMode = "citizen",
+  initialOfficerAuthenticated = false,
 }: {
   isolated?: boolean;
   resolution?: boolean;
   demoCatalog?: Catalog;
   categories?: Catalog["categories"];
+  initialLang?: UiLang;
+  initialMode?: AppMode;
+  initialOfficerAuthenticated?: boolean;
 }) {
-  const [mode, setMode] = useState<AppMode>("citizen");
-  const [lang, setLang] = useState<UiLang>("en");
+  const [mode, setMode] = useState<AppMode>(initialMode);
+  const [lang, setLang] = useState<UiLang>(initialLang);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [officerAuthenticated, setOfficerAuthenticated] = useState(false);
+  const [settingsMounted, setSettingsMounted] = useState(false);
+  const [officerAuthenticated, setOfficerAuthenticated] = useState(
+    initialOfficerAuthenticated
+  );
   const [activePreset, setActivePreset] = useState<DemoPreset | null>(null);
   const [citizenRunKey, setCitizenRunKey] = useState(0);
   const [officerRefreshSignal, setOfficerRefreshSignal] = useState(0);
@@ -52,31 +67,6 @@ export function NivaranApp({
   useEffect(() => {
     document.documentElement.lang = mode === "officer" ? "en" : lang;
   }, [lang, mode]);
-
-  useEffect(() => {
-    const preferred = new URLSearchParams(location.search).get("lang");
-    if (preferred === "hi" || preferred === "mr")
-      queueMicrotask(() => setLang(preferred));
-    if (isolated) return;
-    if (new URLSearchParams(location.search).get("desk") === "incidents")
-      queueMicrotask(() => setMode("officer"));
-    let cancelled = false;
-    fetch("/api/v1/officer/session")
-      .then((res) =>
-        res.ok ? (res.json() as Promise<{ authenticated?: boolean }>) : null,
-      )
-      .then((data) => {
-        if (!cancelled && data) {
-          setOfficerAuthenticated(Boolean(data.authenticated));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setOfficerAuthenticated(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isolated]);
 
   async function handleOfficerSignOut() {
     await fetch("/api/v1/officer/session", { method: "DELETE" });
@@ -97,11 +87,13 @@ export function NivaranApp({
   }
 
   return (
-    <div data-isolated={isolated} className="pc-app min-h-svh overflow-x-clip bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-      {/* Single Top Bar (Zero Sidebar, Zero Decorative Bell Icon) */}
+    <div
+      data-isolated={isolated}
+      data-lang={mode === "officer" ? "en" : lang}
+      className="pc-app min-h-svh overflow-x-clip bg-[var(--bg-canvas)] text-[var(--ink-primary)]"
+    >
       <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[oklch(0.982_0.006_80/0.92)] backdrop-blur-xs">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-5">
-          {/* Left: Brand + Demo Disclaimer */}
           <div className="flex min-w-0 items-center gap-2">
             <div className="pc-mark" aria-hidden="true">
               <i />
@@ -114,11 +106,7 @@ export function NivaranApp({
               </div>
               <div className="truncate text-[11px] font-medium text-[var(--ink-secondary)]">
                 {resolution && !demoCatalog
-                  ? localize(lang)(
-                      "Nanded · Supabase pilot",
-                      "नांदेड़ · पायलट",
-                      "नांदेड · पायलट",
-                    )
+                  ? localize(lang)("Nanded · Pilot", "नांदेड़ · पायलट", "नांदेड · पायलट")
                   : t.districtDemo}
               </div>
             </div>
@@ -132,72 +120,65 @@ export function NivaranApp({
               </button>
             </form>
           ) : (
-            <>
-              {" "}
-              {/* Center: Citizen | Officer Pill Toggle */}
-              <div
-                role="group"
-                aria-label="Workspace mode"
-                className="order-3 flex w-full items-center justify-center sm:order-2 sm:w-auto"
-              >
-                <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 civic-card-shadow">
-                  {(["citizen", "officer"] as const).map((item) => {
-                    const active = mode === item;
-                    const label =
-                      item === "citizen" ? t.modeCitizen : t.modeOfficer;
-                    return (
-                      <button
-                        key={item}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => {
-                          if (
-                            resolution &&
-                            item === "officer" &&
-                            (!demoCatalog || !officerAuthenticated)
-                          ) {
-                            window.open(
-                              "/resolution?lang=" + lang,
-                              "_blank",
-                              "noopener",
-                            );
-                            return;
-                          }
-                          handleModeChange(item);
-                        }}
-                        className={cn(
-                          "relative min-h-11 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors civic-focus",
-                          active
-                            ? "text-[var(--bg-canvas)]"
-                            : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
-                        )}
-                      >
-                        {active && (
-                          <motion.span
-                            layoutId="mode-pill"
-                            transition={CIVIC_SPRING}
-                            className="absolute inset-0 rounded-full bg-[var(--ink-primary)]"
-                          />
-                        )}
-                        <span className="relative z-10">{label}</span>
-                      </button>
-                    );
-                  })}
-                  {resolution && (
-                    <a
-                      className="rv-entry"
-                      href={"/resolution?lang=" + lang}
-                      target="_blank"
-                      rel="noopener noreferrer"
+            <div
+              role="group"
+              aria-label="Workspace mode"
+              className="order-3 flex w-full items-center justify-center sm:order-2 sm:w-auto"
+            >
+              <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1 civic-card-shadow">
+                {(["citizen", "officer"] as const).map((item) => {
+                  const active = mode === item;
+                  const label = item === "citizen" ? t.modeCitizen : t.modeOfficer;
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-pressed={active}
+                      onPointerEnter={item === "officer" ? () => void loadOfficerConsole() : undefined}
+                      onFocus={item === "officer" ? () => void loadOfficerConsole() : undefined}
+                      onClick={() => {
+                        if (
+                          resolution &&
+                          item === "officer" &&
+                          (!demoCatalog || !officerAuthenticated)
+                        ) {
+                          window.open("/resolution?lang=" + lang, "_blank", "noopener");
+                          return;
+                        }
+                        handleModeChange(item);
+                      }}
+                      className={cn(
+                        "relative min-h-11 rounded-full px-4 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors civic-focus",
+                        active
+                          ? "text-[var(--bg-canvas)]"
+                          : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                      )}
                     >
-                      {{ en: "Staff", hi: "कर्मचारी", mr: "कर्मचारी" }[lang]} ↗
-                    </a>
-                  )}
-                </div>
+                      {active && (
+                        <motion.span
+                          layoutId="mode-pill"
+                          transition={CIVIC_SPRING}
+                          className="absolute inset-0 rounded-full bg-[var(--ink-primary)]"
+                        />
+                      )}
+                      <span className="relative z-10">{label}</span>
+                    </button>
+                  );
+                })}
+                {resolution && (
+                  <a
+                    className="rv-entry"
+                    href={"/resolution?lang=" + lang}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {{ en: "Staff", hi: "कर्मचारी", mr: "कर्मचारी" }[lang]} ↗
+                  </a>
+                )}
               </div>
-            </>
+            </div>
           )}
-          {/* Right: Language Pill + Officer Badge + Gear Icon */}
+
           <div className="order-2 flex items-center gap-1.5 sm:order-3">
             <div
               role="group"
@@ -216,7 +197,7 @@ export function NivaranApp({
                       "relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors min-[380px]:text-xs civic-focus",
                       active
                         ? "text-[var(--bg-canvas)]"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]",
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                     )}
                   >
                     {active && (
@@ -233,7 +214,6 @@ export function NivaranApp({
             </div>
             {!isolated && (
               <>
-                {" "}
                 {officerAuthenticated && (
                   <button
                     type="button"
@@ -249,68 +229,24 @@ export function NivaranApp({
                 )}
                 <button
                   type="button"
-                  onClick={() => setSettingsOpen(true)}
+                  onPointerEnter={() => void loadSettingsModal()}
+                  onFocus={() => void loadSettingsModal()}
+                  onClick={() => {
+                    setSettingsMounted(true);
+                    setSettingsOpen(true);
+                  }}
                   aria-label="Open system settings and demo controls"
                   className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] civic-focus"
                 >
                   <Settings className="h-4 w-4" />
                 </button>
               </>
-            )}{" "}
+            )}
           </div>
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="mx-auto w-full max-w-7xl px-3 pt-5 sm:px-5 sm:pt-7">
-        {resolution && !demoCatalog && mode === "citizen" && (
-          <aside className="rv-handoff">
-            <strong>
-              {localize(lang)(
-                "Main portal · Nanded",
-                "मुख्य पोर्टल · नांदेड़",
-                "मुख्य पोर्टल · नांदेड",
-              )}
-            </strong>
-            <p>
-              {localize(lang)(
-                "Confirm your report to send it to the district officer. Save the private code to review the repair.",
-                "पुष्टि करने पर रिपोर्ट जिला अधिकारी को जाएगी। निजी कोड रखें।",
-                "पुष्टीनंतर अहवाल जिल्हा अधिकाऱ्यांकडे जाईल. खाजगी कोड जतन करा.",
-              )}
-            </p>
-            <button type="button" onClick={() => handleModeChange("officer")}>
-              {localize(lang)(
-                "Legacy reports",
-                "पुरानी शिकायतें",
-                "जुन्या तक्रारी",
-              )}
-            </button>
-          </aside>
-        )}
-        {!resolution &&
-          !demoCatalog &&
-          mode === "citizen" &&
-          process.env.NODE_ENV === "development" && (
-            <aside className="rv-handoff">
-              <strong>
-                Main portal ·{" "}
-                {resolution ? "Managed resolution" : "Officer queue"}
-              </strong>
-              <p>
-                Reports here stay in this database. To practise with Mira, start{" "}
-                <code>npm run demo:resolution</code> and use the training portal
-                for both roles.
-              </p>
-              <a
-                href="http://127.0.0.1:3477/"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open training with Mira ↗
-              </a>
-            </aside>
-          )}
         <AnimatePresence mode="wait">
           {mode === "citizen" ? (
             <motion.div
@@ -342,7 +278,7 @@ export function NivaranApp({
           ) : (
             <motion.div
               key="mode-officer"
-              initial={{ opacity: 0, y: 6 }}
+              initial={false}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.18 }}
@@ -358,14 +294,16 @@ export function NivaranApp({
         </AnimatePresence>
       </main>
 
-      <SettingsModal
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        officerAuthenticated={officerAuthenticated}
-        onOpenOfficerLogin={() => handleModeChange("officer")}
-        onTriggerPreset={handleTriggerPreset}
-        onSeedSynced={() => setOfficerRefreshSignal((n) => n + 1)}
-      />
+      {settingsMounted && (
+        <SettingsModal
+          open={settingsOpen}
+          onOpenChange={setSettingsOpen}
+          officerAuthenticated={officerAuthenticated}
+          onOpenOfficerLogin={() => handleModeChange("officer")}
+          onTriggerPreset={handleTriggerPreset}
+          onSeedSynced={() => setOfficerRefreshSignal((n) => n + 1)}
+        />
+      )}
     </div>
   );
 }

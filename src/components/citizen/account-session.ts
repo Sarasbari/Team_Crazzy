@@ -1,11 +1,26 @@
-import { useEffect, useState } from "react";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+"use client";
 
-export function newCitizenClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { flowType: "pkce", persistSession: false, autoRefreshToken: false,
-      detectSessionInUrl: false, storageKey: "nivaran-citizen" },
-  });
+import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+export async function newCitizenClient(): Promise<SupabaseClient> {
+  // Keep @supabase/supabase-js out of the initial guest bundle until sign-in is requested.
+  const { createClient } = await import("@supabase/supabase-js");
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      auth: {
+        flowType: "pkce",
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: "nivaran-citizen",
+      },
+    }
+  );
 }
 
 // Keep the verifier and any in-progress complaint in the original tab.
@@ -14,8 +29,12 @@ export async function googleLogin(db: SupabaseClient, linkTo?: string) {
   if (!popup) throw Error();
   try {
     const options = {
-      provider: "google" as const, options: { redirectTo: location.origin + "/citizen/callback",
-        skipBrowserRedirect: true, queryParams: { prompt: "select_account" } },
+      provider: "google" as const,
+      options: {
+        redirectTo: location.origin + "/citizen/callback",
+        skipBrowserRedirect: true,
+        queryParams: { prompt: "select_account" },
+      },
     };
     const { data, error } = linkTo
       ? await db.auth.linkIdentity(options)
@@ -29,7 +48,11 @@ export async function googleLogin(db: SupabaseClient, linkTo?: string) {
         else reject(Error());
       }
       function receive(event: MessageEvent) {
-        if (event.origin === location.origin && event.source === popup && event.data?.type === "citizen-google")
+        if (
+          event.origin === location.origin &&
+          event.source === popup &&
+          event.data?.type === "citizen-google"
+        )
           finish(event.data.code);
       }
       const deadline = Date.now() + 180000;
@@ -52,18 +75,37 @@ export async function googleLogin(db: SupabaseClient, linkTo?: string) {
 }
 
 export type CitizenSession = {
-  picture?:string; db: SupabaseClient; token: string; expires: number; id: string;
-  email?: string; signedAt: number; google: boolean; phone: boolean;
+  picture?: string;
+  db: SupabaseClient;
+  token: string;
+  expires: number;
+  id: string;
+  email?: string;
+  signedAt: number;
+  google: boolean;
+  phone: boolean;
 };
 
-export function useCitizenSession() {
+export type SessionPhase = "signed_out" | "signed_in" | "associated" | "separate";
+
+function useCitizenSessionStore() {
   const [session, setSession] = useState<CitizenSession | null>(null);
   const [autoSave, setAutoSave] = useState(true);
   const [outcome, setOutcome] = useState<"saved" | "separate" | null>(null);
 
   useEffect(() => {
     if (!session) return;
-    const timer = setTimeout(() => setSession(null), Math.max(0, session.expires - Date.now()));
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => {
+      const remaining = Math.max(0, session.expires - Date.now());
+      // Avoid 32-bit signed int overflow firing immediately for >24.8d expiries.
+      if (remaining > MAX_TIMEOUT_MS) {
+        timer = setTimeout(schedule, MAX_TIMEOUT_MS);
+      } else {
+        timer = setTimeout(() => setSession(null), remaining);
+      }
+    };
+    schedule();
     return () => clearTimeout(timer);
   }, [session]);
 
@@ -78,8 +120,13 @@ export function useCitizenSession() {
     if (!session || !autoSave || !secret || Date.now() >= session.expires) return;
     try {
       const result = await fetch("/api/v1/citizen/cases", {
-        method: "POST", signal: AbortSignal.timeout(6000),
-        headers: { authorization: "Bearer " + session.token, "x-grievance-id": id, "x-receipt-token": secret },
+        method: "POST",
+        signal: AbortSignal.timeout(6000),
+        headers: {
+          authorization: "Bearer " + session.token,
+          "x-grievance-id": id,
+          "x-receipt-token": secret,
+        },
       });
       setOutcome(result.ok ? "saved" : "separate");
     } catch {
@@ -87,7 +134,39 @@ export function useCitizenSession() {
     }
   }
 
-  return { session, setSession, autoSave, setAutoSave, outcome, setOutcome, signOut, associate };
+  const phase: SessionPhase = !session
+    ? "signed_out"
+    : outcome === "saved"
+      ? "associated"
+      : outcome === "separate"
+        ? "separate"
+        : "signed_in";
+
+  return {
+    phase,
+    session,
+    setSession,
+    autoSave,
+    setAutoSave,
+    outcome,
+    setOutcome,
+    signOut,
+    associate,
+  };
 }
 
-export type Account = ReturnType<typeof useCitizenSession>;
+export type Account = ReturnType<typeof useCitizenSessionStore>;
+
+const CitizenSessionContext = createContext<Account | null>(null);
+
+// Keeps in-memory citizen auth alive across Next.js App Router navigations (/ <-> /my-cases).
+export function CitizenSessionProvider({ children }: { children: ReactNode }) {
+  const value = useCitizenSessionStore();
+  return createElement(CitizenSessionContext.Provider, { value }, children);
+}
+
+export function useCitizenSession(): Account {
+  const shared = useContext(CitizenSessionContext);
+  const local = useCitizenSessionStore();
+  return shared ?? local;
+}
