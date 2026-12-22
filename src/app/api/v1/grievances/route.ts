@@ -6,7 +6,8 @@ import {
   normalizeLocality,
   normalizeTaluka,
 } from "@/lib/constants/nanded";
-import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
+import { rejectOversizedBody } from "@/lib/http/guards";
+import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
 import { jsonError } from "@/lib/http/responses";
 import { digest, newReceipt } from "@/lib/auth/receipt";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
@@ -19,10 +20,11 @@ import {
 const MAX_BODY_BYTES = 64 * 1024;
 
 export async function POST(request: Request) {
-  const rateLimited = enforceRateLimit(request, "grievances:create", {
-    limit: 20,
-    windowMs: 60_000,
-  });
+  const rateLimited = await enforceDistributedRateLimit(
+    request,
+    "grievances:create",
+    ROUTE_RATE_BUDGETS["grievances:create"]
+  );
   if (rateLimited) return rateLimited;
 
   const oversized = rejectOversizedBody(request, MAX_BODY_BYTES);

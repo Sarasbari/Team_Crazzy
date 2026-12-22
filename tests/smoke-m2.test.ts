@@ -209,6 +209,7 @@ test("5. PII redaction, Postel ID normalization, and Officer token timing-safe c
   });
   assert.notEqual(redactedWebhook.complaint_text, "Sensitive private statement");
 
+  process.env.NIVARAN_ENABLE_TEST_DB_HOOK = "true";
   process.env.OFFICER_DEMO_TOKEN = "demo-secret-token";
   assert.equal(
     verifyOfficerAuth(
@@ -229,6 +230,7 @@ test("5. PII redaction, Postel ID normalization, and Officer token timing-safe c
 });
 
 test("6. Route Handlers enforce 401 Officer auth and 400 contract validation", async () => {
+  process.env.NIVARAN_ENABLE_TEST_DB_HOOK = "true";
   process.env.OFFICER_DEMO_TOKEN = "demo-secret-token";
 
   const badCreate = await postGrievance(
@@ -324,6 +326,7 @@ test("7. Voice intake guards missing key/audio and Officer session issues HttpOn
   if (prevSarvam) process.env.SARVAM_API_KEY = prevSarvam;
   else delete process.env.SARVAM_API_KEY;
 
+  process.env.NIVARAN_ENABLE_TEST_DB_HOOK = "true";
   process.env.OFFICER_DEMO_TOKEN = "demo-secret-token";
   const badSession = await postOfficerSession(
     new Request("http://localhost/api/v1/officer/session", {

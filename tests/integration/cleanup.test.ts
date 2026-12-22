@@ -96,6 +96,7 @@ test("30 category contracts, disabled flag, protected cases, officer boundary", 
   process.env.SANITATION_JOBS_ENABLED = "true";
   process.env.SANITATION_DEMO_SCOPE = randomUUID();
   assert.equal((await GET(request, context)).status, 401);
+  process.env.NIVARAN_ENABLE_TEST_DB_HOOK = "true";
   process.env.OFFICER_DEMO_TOKEN = randomUUID();
   const bad = new Request("http://localhost/", {
     method: "POST",
