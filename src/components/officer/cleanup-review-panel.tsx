@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { proposeCleanup, type CleanupRun } from "@/lib/engines/cleanup-decision";
+import type { UiLang } from "@/lib/i18n/ui-labels";
 import styles from "./cleanup.module.css";
+
+const LANG_INDEX: Record<UiLang, 0 | 1 | 2> = { en: 0, mr: 1, hi: 2 };
 
 const labels: Record<string, string[]> = {
   OPEN: ["Open a separate job", "स्वतंत्र काम नोंदवा", "अलग कार्य खोलें"],
@@ -83,11 +86,11 @@ export function CleanupReviewPanel({ report, scope, scenarios }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const [lang, setLang] = useState(0);
+  const [lang, setLang] = useState<UiLang>("en");
   const [ready, setReady] = useState("");
   const [visitResult, setVisitResult] = useState("UNKNOWN");
   const [login, setLogin] = useState(false);
-  const t = (key: string) => labels[key]?.[lang] ?? key;
+  const t = (key: string) => labels[key]?.[LANG_INDEX[lang]] ?? key;
   const path = scope ? "runs/" + scope : "reports/" + report;
   useEffect(() => {
     const controller = new AbortController();
@@ -253,11 +256,11 @@ export function CleanupReviewPanel({ report, scope, scenarios }: Props) {
         <select
           aria-label="Language"
           value={lang}
-          onChange={(e) => setLang(Number(e.target.value))}
+          onChange={(e) => setLang(e.target.value as UiLang)}
         >
-          <option value={0}>English</option>
-          <option value={1}>मराठी</option>
-          <option value={2}>हिन्दी</option>
+          <option value="en">English</option>
+          <option value="mr">मराठी</option>
+          <option value="hi">हिन्दी</option>
         </select>
         <button disabled={busy} onClick={reload}>
           {t("reload")}
@@ -411,7 +414,7 @@ export function CleanupReviewPanel({ report, scope, scenarios }: Props) {
             {held(j.site)
               ? "HOLD"
               : j.state === "OPEN"
-                ? ["Open", "प्रलंबित", "लंबित"][lang]
+                ? { en: "Open", mr: "प्रलंबित", hi: "लंबित" }[lang]
                 : t(j.state)}
           </strong>
           {j.previous && " ← " + number(j.previous)}

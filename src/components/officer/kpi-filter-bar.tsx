@@ -55,7 +55,7 @@ export function KpiFilterBar({
                 <span>{chip.label}</span>
                 <span
                   className={cn(
-                    "civic-mono rounded-full px-1.5 py-0.5 text-[11px] font-semibold",
+                    "civic-mono min-w-[1.5rem] rounded-full px-1.5 py-0.5 text-center text-[11px] font-semibold",
                     active
                       ? "bg-white/15 text-white"
                       : "bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"

@@ -35,9 +35,6 @@ export function IncidentRagCard({
           <GitMerge className="h-4 w-4 text-[var(--accent-voice)]" />
           Similar Cases & Incident Group
         </h3>
-        <span className="text-[11px] font-medium text-[var(--ink-secondary)]">
-          Audit-preserving links (never deletes or merges)
-        </span>
       </div>
 
       {incidentLinks.length > 0 && (
@@ -59,10 +56,12 @@ export function IncidentRagCard({
                         {peer.data_origin}
                       </p>
                     ))}
-                    <p>
-                      Similarity 60% · Place 25% · Time 15%. Missing place uses 80% similarity
-                      and 20% time.
-                    </p>
+                    <details className="text-[11px] text-[var(--ink-secondary)]">
+                      <summary className="cursor-pointer font-medium">Scoring weights</summary>
+                      <p className="pt-1">
+                        Similarity 60% · Place 25% · Time 15% (missing place: 80% / 20%).
+                      </p>
+                    </details>
                   </div>
                 )}
                 <span className="civic-mono font-semibold text-[var(--ink-primary)]">
@@ -109,10 +108,13 @@ export function IncidentRagCard({
 
       <div className="mt-3 flex flex-col gap-2">
         {loadingSimilar ? (
-          <Skeleton className="h-20 w-full rounded-[8px]" />
+          <div className="flex flex-col gap-2" aria-label="Loading similar cases">
+            <Skeleton className="h-[58px] w-full rounded-[8px]" />
+            <Skeleton className="h-[58px] w-full rounded-[8px]" />
+          </div>
         ) : similarCases.length === 0 ? (
           <p className="rounded-[8px] border border-dashed border-[var(--border-subtle)] px-3 py-4 text-center text-xs text-[var(--ink-secondary)]">
-            No pgvector Top-5 matches available yet (requires embeddings backfill).
+            No similar cases yet.
           </p>
         ) : (
           similarCases.map((rag) => (

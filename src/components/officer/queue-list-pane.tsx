@@ -51,8 +51,22 @@ export function QueueListPane({
 
       <div className="flex max-h-[620px] flex-col gap-2 overflow-y-auto pr-0.5">
         {items === null ? (
-          Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-24 w-full rounded-[10px]" />
+          Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              aria-hidden="true"
+              className="flex h-[98px] w-full flex-col justify-between rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="h-3.5 w-20 rounded" />
+                <Skeleton className="h-3 w-12 rounded" />
+              </div>
+              <Skeleton className="h-8 w-full rounded" />
+              <div className="flex items-center justify-between gap-2">
+                <Skeleton className="h-3 w-28 rounded" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+              </div>
+            </div>
           ))
         ) : items.length === 0 ? (
           <div className="rounded-[10px] border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--ink-secondary)]">

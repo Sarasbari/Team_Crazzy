@@ -138,7 +138,7 @@ export function CommandCentre({
         {metrics.map(([id, label]) => (
           <button key={id} onClick={() => filter(id)}>
             <span>
-              <strong key={data?.kpis[id]}>{data?.kpis[id] ?? "—"}</strong>
+              <strong className="civic-mono">{data?.kpis[id] ?? "—"}</strong>
               {label}
             </span>
             <i style={{ backgroundImage: "url(/paper/" + id + ".webp)" }} />
@@ -153,7 +153,6 @@ export function CommandCentre({
               Full queue <ArrowRight />
             </button>
           </div>
-          <p>Up to five open reports · Critical and SLA risk first</p>
           {error ? (
             <div role="alert">
               {error} <button onClick={retry}>Try again</button>
@@ -308,11 +307,10 @@ export function HistorySummary({
         <button className="pc-unit" key={d.name} onClick={() => open({ department: d.name })}>
           <span>{d.name}</span>
           <i style={{ width: (d.count * 100) / (depts[0]?.count || 1) + "%" }} />
-          {d.count}
-          <b>{d.rate === null ? "—" : d.rate + "%"}</b>
+          <span className="civic-mono">{d.count}</span>
+          <b className="civic-mono">{d.rate === null ? "—" : d.rate + "%"}</b>
         </button>
       ))}
-      <p>On time is the share of completed reports that met their target.</p>
     </aside>
   );
 }
