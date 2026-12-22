@@ -3,27 +3,20 @@ type: object
 cluster: ui
 universe: leftover
 status: verified
-verified_at: 2026-12-15
-git_ref: f483d31+working-tree
-entity: src/components/ui/card.tsx
-description: Unused shadcn/ui primitives (card, separator, tabs) kept available but not imported by live views.
+verified_at: 2026-12-22
+git_ref: b64761f+working-tree
+entity: src/components/ui/
+description: Removed unused shadcn/ui scaffold primitives (card, separator, tabs) that had zero imports across src/.
 ---
 
-# Unused UI Primitives
+# Unused UI Primitives (Removed)
 
-Three scaffolded shadcn/ui modules (`card.tsx`, `separator.tsx`, `tabs.tsx`) currently have zero imports across `src/`.
+Three scaffolded shadcn/ui modules (`card.tsx`, `separator.tsx`, `tabs.tsx`) had zero imports across `src/` and were deleted during the December 2026 cleanup pass.
 
 ## Why this shape
 
-- Custom civic cards and underline tabs in `officer-console.tsx` and `settings-modal.tsx` replaced these primitives directly; kept in `src/components/ui/` for future UI additions.
-
-## Shape
-
-- `src/components/ui/card.tsx`: exports `Card*` primitives.
-- `src/components/ui/separator.tsx`: exports `Separator`.
-- `src/components/ui/tabs.tsx`: exports `Tabs*` primitives.
-
-Citations: `src/components/ui/card.tsx:94`, `src/components/ui/separator.tsx:27`, `src/components/ui/tabs.tsx:89`.
+- Custom civic cards and underline tabs in `officer-console.tsx` and `settings-modal.tsx` replaced these primitives directly.
+- Re-add via `npx shadcn add card separator tabs` if needed later.
 
 ## Connected to
 
@@ -31,17 +24,11 @@ Citations: `src/components/ui/card.tsx:94`, `src/components/ui/separator.tsx:27`
 
 ## If you change this
 
-- **Hits:** Nothing in live runtime (`0` current imports)
+- **Hits:** Nothing in live runtime (`0` imports)
 - **Does not hit:** `citizen-flow`, `officer-console`, `settings-modal`
 
 ## Surfaces
 
 | Surface | Role |
 |---|---|
-| None | Unused scaffold primitives (`leftover`) |
-
-## See
-
-- Card: [card.tsx](../../../src/components/ui/card.tsx)
-- Separator: [separator.tsx](../../../src/components/ui/separator.tsx)
-- Tabs: [tabs.tsx](../../../src/components/ui/tabs.tsx)
+| None | Removed leftover scaffold primitives |
