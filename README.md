@@ -1,74 +1,70 @@
 # NivaranOS — Policy-Governed Agentic Grievance Redressal
 
-Multilingual voice/text intake + deterministic Category Master policy + cross-language RAG/incident grouping + transactional DB/webhook dispatch + Langfuse tracing for Nanded District (synthetic demo dataset).
+Multilingual voice/text intake + deterministic Category Master policy (`C001–C030`) + cross-language RAG/incident grouping + transactional DB/webhook dispatch + dual observability (**Langfuse + OpenTelemetry/Grafana**) for Nanded District (synthetic demo dataset).
 
 ## Stack
-- **App:** Next.js `16.5.1` (App Router, Turbopack), React `19.3.1`, TypeScript `7` (`@typescript/native` + `@typescript/typescript6` for ESLint), Tailwind CSS v4, shadcn/ui, `motion/react`
-- **DB/Vector:** Supabase PostgreSQL + `pgvector` (`768` dims, HNSW cosine index)
-- **AI:** `gemini-3.1-flash-lite-preview` (primary), `gemini-3-flash-preview` (fallback), `gemini-embedding-001` (`768d`); override via `GEMINI_PRIMARY_MODEL` / `GEMINI_FALLBACK_MODEL`
-- **Voice:** Sarvam `saaras:v4` (REST `multipart/form-data`, 50 Nanded `keyterms`)
-- **Observability:** Langfuse OpenTelemetry (`LangfuseSpanProcessor` + Next.js `after()` `forceFlush`)
+- **App:** Next.js `16.5.1` (App Router, Turbopack), React `19.3.1`, TypeScript `7`, Tailwind CSS v4, shadcn/ui, `motion/react`
+- **DB / Vector / Search:** Supabase PostgreSQL + `pgvector` (`0.8.7`, `halfvec(768)` partial HNSW for public RAG) + `pg_trgm` + `simple` FTS + PostGIS (`supabase/migrations_pg_extensions/202612230101_ext_postgis.sql`, extension-only)
+- **AI:** `gemini-3.5-flash-lite` (primary), `gemini-3.8-flash` (fallback), `gemini-embedding-001` (`768d`); override via `GEMINI_PRIMARY_MODEL` / `GEMINI_FALLBACK_MODEL`
+- **Voice:** Sarvam `saaras:v4` (REST `multipart/form-data`, ≤30s audio, 50 Nanded `keyterms`)
+- **Edge / Storage / Limits (Feature-Flagged):** Cloudflare R2 pure Web Crypto SigV4 adapter (`NIVARAN_R2_ENABLED`), Upstash Redis sliding-window limiter (`UPSTASH_REDIS_REST_*`), async AI queue (`NIVARAN_ASYNC_ANALYZE`)
+- **Observability:** Langfuse (`LangfuseSpanProcessor` + `after()` `forceFlush`) + OpenTelemetry OTLP/HTTP (`otel.ts` & edge-safe redacted `otel-edge.ts`) → Tempo, Loki, Prometheus, Grafana
 
-## Project Layout
-- `src/app/` — Next.js App Router shell and thin `/api/v1/*` route handlers
-- `src/components/` — Modular Single-SPA views (`citizen/`, `officer/`, `settings/`, `ui/`)
-- `src/lib/` — Domain engines (`ai/`, `engines/`), DB & seed loader (`db/`), schemas (`schemas/`), services (`services/`), telemetry (`telemetry/`), webhooks (`webhooks/`)
-- `supabase/migrations/` — Authoritative SQL schema, RPC functions, and RLS policies
-- `data/` — Ground-truth CSVs (`department_directory.csv`, `grievance_category_master.csv`, `mock_grievance_history.csv`)
-- `scripts/` — CLI utilities (`seed-csv.ts`, `seed-embeddings.ts`, `extract-keyterms.ts`)
-- `tests/` — Automated smoke and contract verification suites (`smoke-m2.test.ts`, `verify-m4.test.ts`)
-- `docs/` — Architecture specs, requirements, schema docs, and test plan ([docs/_index.md](docs/_index.md))
-- `map/` — ICM System Map for agent navigation and change-impact analysis ([map/AGENTS.md](map/AGENTS.md))
+## API & Open311 Endpoints
+| Method & Path | Auth / Privacy | Purpose |
+| --- | --- | --- |
+| `POST /api/v1/intake/voice` | Public (10/min rate-limited, fail-closed 503) | Sarvam `saaras:v4` STT + deterministic dictation cleanup |
+| `POST /api/v1/grievances` | Verified citizen JWT | Persist-first intake (`GRV-00801+`), idempotency key |
+| `POST /api/v1/grievances/[id]/analyze` | Receipt or staff (`?async=1` when flagged) | Safety → Call 1 → RAG → Dup → SLA → Policy Gate → Call 2 |
+| `GET /api/v1/officer/queue` | Staff (`resolution_members` RBAC) | Global LIVE-first sort, keyset `cursor` + legacy `offset` |
+| `POST /api/v1/grievances/[id]/{assign,review,unmask}` | Staff + audit log | Transactional assignment, review, audited unmask |
+| `POST /api/v1/grievances/[id]/appeal` | Receipt holder (30d `Asia/Kolkata`, excl. cutoff) | Formal appellate review separate from repair disputes |
+| `POST /api/v1/media/presign` | Receipt/staff (`NIVARAN_R2_ENABLED=true`) | Short-lived private R2 quarantine upload grant |
+| `POST /api/v1/citizen/erasure` | Receipt holder | Idempotent DPDP anonymization, job cancel, `erasure_ledger` |
+| `GET /api/v1/open311/georeport/v2/services` | Public | Open311 catalog (`C001–C030`) |
+| `GET / POST /api/v1/open311/georeport/v2/requests` | Public masked GET / verified citizen POST | Allowlisted non-sensitive status (`public_request_id` UUID) |
+| `GET /api/v1/open311/georeport/v2/requests/[id]` | Public masked | Same privacy rules as list endpoint |
+| `POST /api/v1/mock-webhook/MOCK-WEBHOOK-D001..D020` | Internal outbox | Native zero-tunnel mock webhook receiver |
 
-## Setup & Database
+## Privacy, Retention & Rollback
+- **Zero Live Demo Token:** `OFFICER_DEMO_TOKEN` is strictly rejected when `NODE_ENV=production`. Staff access uses verified Supabase Auth JWTs checked live against `resolution_members` (`officer`, `department`, `worker`, `admin` — no parallel role table).
+- **Proposed Retention Schedule (pending legal sign-off):** Hot grievances/media: **1 year post-closure** (`scripts/archive-cold-data.ts --dry-run` → private R2 NDJSON). Open appeals/holds excluded. `erasure_ledger` replayed before restoring archives.
+- **Inline Media Backfill:** Run `npx tsx scripts/migrate-media-to-r2.ts --dry-run` before `--apply`. Legacy inline columns remain readable during rollback.
+- **Deployment Boundary (Cloudflare):** Native `sharp` does not run on Cloudflare `workerd`; run photo processing on Node/Cloudflare Images and keep `otel-edge.ts` (HTTP/fetch OTLP) on Workers.
+
+## Feature Flags (All OFF by Default)
+- `NIVARAN_R2_ENABLED=true` — enable `/api/v1/media/presign` private R2 uploads
+- `NIVARAN_ASYNC_ANALYZE=true` — enable `?async=1` `202 Accepted` durable job enqueue
+- `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` — enable distributed sliding-window limits (sensitive routes fail closed with `503` on outage)
+
+## Setup & Commands
 ```bash
 npm install
 cp .env.example .env.local
-```
-
-Required keys in `.env.local` (see [.env.example](.env.example)):
-- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-- `GEMINI_API_KEY`, `SARVAM_API_KEY`
-- `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASEURL`, `LANGFUSE_PROJECT_ID` (for trace deep links)
-- `OFFICER_DEMO_TOKEN`
-
-```bash
-# Apply SQL migrations in Supabase
-supabase db push
-
-# Import verified CSVs (20 depts, 30 categories, 800 history rows) + generate 768d embeddings
+supabase db push                     # runs supabase/migrations/ (26 portable files)
+# On full Postgres/Supabase with PostGIS enabled, also apply:
+# supabase/migrations_pg_extensions/202612230101_ext_postgis.sql
 npm run seed:csv
 npm run seed:embeddings
 ```
 
-## Docker
-Docker Compose builds and runs the production Next.js app. Supabase, Gemini, Sarvam, and Langfuse remain external services.
-
-1. Copy `.env.example` to `.env.local` and set the required service credentials and Supabase URL.
-2. Build and start the app:
-
-   ```bash
-   docker compose --env-file .env.local up --build -d
-   ```
-
-3. Open [http://localhost:3000](http://localhost:3000). View logs with `docker compose logs -f app` and stop it with `docker compose down`.
-
-The public Supabase settings and `NEXT_PUBLIC_BASE_URL` are embedded in the browser bundle at build time, so rebuild after changing them. For a Supabase instance running on the Docker host, use `http://host.docker.internal:54321` as its URL.
-
-## Commands
 ```bash
-npm run dev          # Five seeded Paper City tabs with hot reload
-npm run dev:live     # Signed-in app with the configured database on 127.0.0.1:3200
-npm run typecheck    # TypeScript check
+npm run dev          # Five seeded Paper City tabs (isolated non-production training)
+npm run dev:live     # Signed-in app with configured database on 127.0.0.1:3200
+npm run typecheck    # TypeScript 7 check
 npm run lint         # ESLint check
-npm test             # Run all tests (tests/*.test.ts)
-npm run test:db      # Real-Postgres migration/RPC/RLS tests (PGlite, no Docker)
-npm run build        # Production build
-python -I map/_tools/links.py .   # Validate ICM links and contracts
+npm test             # Unit/contract suites (tests/*.test.ts)
+npm run test:db      # Real-Postgres PGlite tests (42/42 portable migrations + RPCs + RLS)
+npm run build        # Production Next.js build
+python -I map/_tools/links.py .
 ```
 
-## Core Invariants
+## Load Testing
+- Portal VU smoke/load: `PROFILE=smoke npm run loadtest` (`tests/portals/loadtest.js`)
+- Arrival-rate profile (60s warm-up + 120s at 50 req/s): `BASE_URL=http://127.0.0.1:3000 k6 run tests/portals/loadtest-arrival.js`
+
+## Core Invariants & Disclaimers
 - **No Silent Drops:** `POST /api/v1/grievances` commits Postgres row (`GRV-00801+`) before AI runs.
-- **Policy Authority:** `grievance_category_master.csv` (`C001`–`C030`) overrides LLM classification.
-- **No AI Auto-Close:** Sensitive (`C010`, `C017`, `C018`, `C026`, `C030`) and all live cases are never auto-closed by AI.
-- **Synthetic Disclaimer:** Seed contacts (`is_real_contact=false`, `.invalid` emails, `MOCK-WEBHOOK-D001..D020`) and 800 historical rows (`data_origin='SYNTHETIC_DEMO'`) are synthetic.
+- **Policy Authority & No AI Auto-Close:** `C001–C030` overrides LLM; sensitive (`C010`, `C017`, `C018`, `C026`, `C030`) and live cases are never auto-closed by AI.
+- **Pending External Verification:** Live Cloudflare `workerd` deploy, Supabase staging + PostGIS push, live Upstash Redis / R2 bucket tests, public redacted Langfuse trace link, and 2–5 min demo video require live provider credentials before claiming production readiness.
+- **Synthetic Disclaimer:** Seed contacts (`is_real_contact=false`, `.invalid` emails, `MOCK-WEBHOOK-D001..D020`) and 800 history rows (`data_origin='SYNTHETIC_DEMO'`) are synthetic.

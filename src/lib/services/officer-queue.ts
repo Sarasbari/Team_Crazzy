@@ -1,4 +1,10 @@
 import { priorityIds } from "@/lib/officer-priority";
+import {
+  decodeQueueCursor,
+  encodeQueueCursor,
+  isStrictlyAfterCursor,
+  QUEUE_SORT_VERSION,
+} from "@/lib/services/officer-queue-cursor";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import {
   REDACTED_COMPLAINT_PLACEHOLDER,
@@ -99,7 +105,16 @@ const NEEDS_REVIEW_STAGES = [
 export async function getOfficerQueue(
     params: OfficerQueueQuery, overview = false, exact = false, includeTotal = false
 ): Promise<OfficerQueueResponse> {
-  const { filter, taluka, search, limit, offset } = params;
+  const { filter, taluka, search, limit, offset, cursor } = params;
+  const cursorScope = {
+    filter,
+    taluka: taluka ?? "",
+    search: search ?? "",
+  };
+  const decodedCursor = cursor ? decodeQueueCursor(cursor, cursorScope) : null;
+  if (cursor && !decodedCursor) {
+    throw new Error("INVALID_CURSOR");
+  }
   const supabase = getSupabaseAdmin();
 
   const [
@@ -233,10 +248,13 @@ export async function getOfficerQueue(
   let query = supabase
     .from("grievances")
     .select(QUEUE_SELECT,includeTotal?{count:"exact"}:undefined)
+    .order("data_origin", { ascending: true }) // "LIVE" sorts before "SYNTHETIC_DEMO" globally
     .order("created_at", { ascending: false })
     .order("submission_date", { ascending: false })
-    .order("grievance_id",{ascending:false})
-    .range(offset, offset + limit);
+    .order("grievance_id",{ascending:false});
+  if (!decodedCursor) {
+    query = query.range(offset, offset + limit);
+  }
 
   const top = overview ? priorityIds(allMeta, new Set(riskIds), NEEDS_REVIEW_STAGES) : null;
   if (top) query = query.in("grievance_id", top.length ? top : ["NONE"]);
@@ -276,7 +294,23 @@ export async function getOfficerQueue(
     throw new Error(`Queue query failed: ${rowsErr.message}`);
   }
 
-  const rows = (rowsData ?? []).slice(0, limit) as unknown as QueueGrievanceRow[];
+  const orderedRows = ((rowsData ?? []) as unknown as QueueGrievanceRow[]).filter((row) =>
+    decodedCursor ? isStrictlyAfterCursor(row, decodedCursor) : true
+  );
+  const rows = orderedRows.slice(0, limit);
+  const hasMore = orderedRows.length > limit;
+  const lastRow = rows.at(-1);
+  const nextCursor =
+    hasMore && lastRow
+      ? encodeQueueCursor({
+          v: QUEUE_SORT_VERSION,
+          ...cursorScope,
+          live: lastRow.data_origin === "LIVE",
+          created_at: lastRow.created_at,
+          submission_date: lastRow.submission_date,
+          grievance_id: lastRow.grievance_id,
+        })
+      : null;
   const grievanceIds = rows.map((r) => r.grievance_id);
 
   const [{ data: logsData }, { data: outboxData }] =
@@ -420,7 +454,8 @@ export async function getOfficerQueue(
     filter,
     offset,
     limit,
-    has_more: (rowsData ?? []).length > limit,
+    has_more: hasMore,
+    next_cursor: nextCursor,
     ...(includeTotal && count!=null ? {total:count}:{}),
     kpis: {
       needs_review: needsReviewCount,

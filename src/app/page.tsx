@@ -3,7 +3,11 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { preload } from "react-dom";
 import { NivaranApp } from "@/components/nivaran-app";
-import { isValidOfficerToken, OFFICER_COOKIE_NAME } from "@/lib/auth/officer";
+import {
+  isValidOfficerToken,
+  OFFICER_COOKIE_NAME,
+  STAFF_JWT_COOKIE,
+} from "@/lib/auth/officer";
 import type { UiLang } from "@/lib/i18n/ui-labels";
 import { resolutionEnabled, training } from "@/lib/services/resolution";
 import { resolutionCatalog } from "@/lib/services/resolution-catalog";
@@ -30,7 +34,9 @@ export default async function HomePage({
   }
   const cookieStore = await cookies();
   const initialOfficerAuthenticated =
-    !isolated && isValidOfficerToken(cookieStore.get(OFFICER_COOKIE_NAME)?.value);
+    !isolated &&
+    (Boolean(cookieStore.get(STAFF_JWT_COOKIE)?.value) ||
+      isValidOfficerToken(cookieStore.get(OFFICER_COOKIE_NAME)?.value));
 
   return (
     <NivaranApp

@@ -62,3 +62,7 @@ __pycache__/
 /tests/portal_parity.py
 /tests/integration/portal-pages.py
 /tests/integration/showcase.py
+
+# Local working plan and R2 backfill checkpoint
+/nivaranos-95plus-plan.md
+.media-r2-checkpoint.json

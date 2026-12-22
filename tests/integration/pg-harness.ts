@@ -11,13 +11,22 @@ import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), "supabase", "migrations");
+
+/**
+ * Migrations that require PostgreSQL extensions not bundled in PGlite WASM.
+ * Must be executed on disposable PostgreSQL / Supabase CI — never silently skipped as passing.
+ */
+export const EXTENSION_ONLY_MIGRATIONS = [
+  "supabase/migrations_pg_extensions/202612230101_ext_postgis.sql",
+] as const;
 
 export const EMBEDDING_DIMS = 768;
 
 export async function createTestDb(): Promise<PGlite> {
-  const db = new PGlite({ extensions: { vector, pgcrypto } });
+  const db = new PGlite({ extensions: { vector, pgcrypto, pg_trgm } });
   await db.waitReady;
   return db;
 }

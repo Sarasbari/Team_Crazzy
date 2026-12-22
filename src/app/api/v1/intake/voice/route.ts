@@ -5,7 +5,8 @@ import { NextResponse } from "next/server";
 import { AI_MODELS } from "@/lib/constants/enums";
 import { SARVAM_NANDED_KEYTERMS } from "@/lib/constants/nanded";
 import { jsonError } from "@/lib/http/responses";
-import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
+import { rejectOversizedBody } from "@/lib/http/guards";
+import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
 import { voiceIntakeResponseSchema } from "@/lib/schemas";
 import { scheduleLangfuseFlush, withTracedSpan } from "@/lib/telemetry/langfuse";
 
@@ -15,10 +16,11 @@ const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 const MAX_DURATION_SECONDS = 30;
 
 export async function POST(request: Request) {
-  const rateLimited = enforceRateLimit(request, "intake:voice", {
-    limit: 10,
-    windowMs: 60_000,
-  });
+  const rateLimited = await enforceDistributedRateLimit(
+    request,
+    "intake:voice",
+    ROUTE_RATE_BUDGETS["intake:voice"]
+  );
   if (rateLimited) return rateLimited;
 
   const oversized = rejectOversizedBody(request, MAX_AUDIO_BYTES + 1024 * 1024);
