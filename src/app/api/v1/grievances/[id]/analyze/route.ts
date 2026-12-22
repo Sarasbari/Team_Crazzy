@@ -2,10 +2,11 @@ import { verifyOfficerAuth } from "@/lib/auth/officer";
 import { ownsReceipt } from "@/lib/auth/receipt";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { enforceRateLimit } from "@/lib/http/guards";
+import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
 import { jsonError, normalizeGrievanceIdParam } from "@/lib/http/responses";
 import { logEvent } from "@/lib/observability/logger";
 import { analyzeGrievancePipeline } from "@/lib/orchestrator/analyze";
+import { enqueueAnalysisJob, isAsyncAnalyzeEnabled } from "@/lib/orchestrator/async-jobs";
 import { scheduleLangfuseFlush } from "@/lib/telemetry/langfuse";
 
 export const maxDuration = 60;
@@ -14,10 +15,11 @@ const ANALYZABLE_STAGES = new Set(["ANALYSIS_PENDING", "FAILED_ANALYSIS"]);
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const startedAt = Date.now();
-  const rateLimited = enforceRateLimit(request, "grievances:analyze", {
-    limit: 30,
-    windowMs: 60_000,
-  });
+  const rateLimited = await enforceDistributedRateLimit(
+    request,
+    "grievances:analyze",
+    ROUTE_RATE_BUDGETS["grievances:analyze"]
+  );
   if (rateLimited) return rateLimited;
 
   scheduleLangfuseFlush();
@@ -43,6 +45,42 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
   const claim = crypto.randomUUID();
   const retry = url.searchParams.get("retry") === "1";
+  const wantsAsync = url.searchParams.get("async") === "1";
+
+  // Async mode (Task 6): persist durable job before returning 202 (feature-flagged).
+  if (wantsAsync && isAsyncAnalyzeEnabled()) {
+    try {
+      const supabase = getSupabaseAdmin();
+      const { data: current, error } = await supabase
+        .from("grievances")
+        .select("grievance_id, receipt_hash, input_revision, status")
+        .eq("grievance_id", grievanceId)
+        .maybeSingle();
+      if (error) return jsonError(`DB query failed: ${error.message}`, 500, "DB_ERROR");
+      if (!current) return jsonError(`Grievance ${grievanceId} not found.`, 404, "NOT_FOUND");
+      if (!officer && !ownsReceipt(request, current.receipt_hash)) {
+        return jsonError("Private receipt required.", 403, "RECEIPT_REQUIRED");
+      }
+      if (current.status === "Resolved" || current.status === "Closed") {
+        return jsonError(`Grievance ${grievanceId} is already ${current.status}.`, 409, "GRIEVANCE_FINALIZED");
+      }
+      const job = await enqueueAnalysisJob(supabase, {
+        grievanceId,
+        inputRevision: Number(current.input_revision ?? 1),
+      });
+      return NextResponse.json(
+        {
+          job_id: job.job_id,
+          status: job.status,
+          deduplicated: job.deduplicated,
+          status_url: `/api/v1/grievances/${grievanceId}`,
+        },
+        { status: 202, headers: { "Cache-Control": "no-store" } }
+      );
+    } catch (err) {
+      return jsonError(err instanceof Error ? err.message : "Could not enqueue analysis job", 500, "ENQUEUE_FAILED");
+    }
+  }
 
   // Guard against re-running the (paid, 2-call) pipeline on cases that already
   // have a decision. `?retry=1` is the explicit override for officers/operators.

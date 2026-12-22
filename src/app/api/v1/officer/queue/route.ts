@@ -28,6 +28,7 @@ export async function GET(request: Request) {
     search: url.searchParams.get("search") ?? undefined,
     limit: url.searchParams.get("limit") ?? undefined,
     offset: url.searchParams.get("offset") ?? undefined,
+    cursor: url.searchParams.get("cursor") ?? undefined,
   });
 
   if (!parsedQuery.success) {
@@ -49,11 +50,12 @@ export async function GET(request: Request) {
     record(200);
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
+    const msg = err instanceof Error ? err.message : "Officer queue query failed";
+    if (msg === "INVALID_CURSOR") {
+      record(400);
+      return jsonError("Invalid or stale queue cursor.", 400, "INVALID_CURSOR");
+    }
     record(500);
-    return jsonError(
-      err instanceof Error ? err.message : "Officer queue query failed",
-      500,
-      "DB_ERROR"
-    );
+    return jsonError(msg, 500, "DB_ERROR");
   }
 }

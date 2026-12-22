@@ -111,6 +111,7 @@ export interface OfficerQueueResponse {
   offset: number;
   limit: number;
   has_more: boolean;
+  next_cursor?: string | null;
   total?: number;
   kpis: {
     needs_review: number;
