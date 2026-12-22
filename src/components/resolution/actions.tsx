@@ -20,7 +20,7 @@ import { SiteView } from "./site";
 import { TaskList } from "./operations";
 
 import {RoutingReview} from "./staff-tools";
-export function actions(d: Desk, r: Row): string[] {
+export function actions(d: Desk, r: Row, nowMs?: number): string[] {
   if (d.role === "admin") return r.stage === "CLOSED" ? [] : ["ESCALATE"];
   const workflow: Record<string, Record<string, string[]>> = {
     officer: {
@@ -32,7 +32,8 @@ export function actions(d: Desk, r: Row): string[] {
       INSPECTION: ["REWORK"],
       RESPONSE: [
         ...(r.deadline &&
-        Date.parse(r.deadline) <= Date.now() &&
+        nowMs !== undefined &&
+        Date.parse(r.deadline) <= nowMs &&
         !r.protected &&
         !r.escalated &&
         !r.disputed
@@ -78,7 +79,8 @@ export function CaseActions({
   reload: () => void;
   dirty: (flag: boolean) => void;
 }) {
-  const [action, setAction] = useState(()=>initial&&actions(desk,row).includes(initial)?initial:"");
+  const [nowMs] = useState(() => Date.now());
+  const [action, setAction] = useState(()=>initial&&actions(desk,row,nowMs).includes(initial)?initial:"");
   const [hours, setHours] = useState(48);
   const [outcome, setOutcome] = useState("UNKNOWN");
   const [note, setNote] = useState("");
@@ -183,7 +185,7 @@ export function CaseActions({
       setBusy(false);
     }
   }
-  const list = actions(desk, row);
+  const list = actions(desk, row, nowMs);
   return (
     <section className="rv-card rv-detail" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
       <div className="rv-flex">

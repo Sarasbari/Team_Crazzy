@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Landmark, Plus } from "lucide-react";
 import type { Copy } from "../resolution/model";
 import type { Place, VillageBoard, VillageEntry } from "@/lib/village";
@@ -33,6 +33,7 @@ type Options = {
 };
 
 export function useEdition() {
+  const router = useRouter();
   const query = useSearchParams();
   const view = query.get("section");
   const tab =
@@ -47,7 +48,7 @@ export function useEdition() {
     else url.searchParams.set("section", section);
     if (id) url.searchParams.set("item", id);
     else url.searchParams.delete("item");
-    if (url.href !== location.href) history.pushState(null, "", url);
+    if (url.href !== location.href) router.push(url.pathname + url.search, { scroll: false });
     window.scrollTo(0, 0);
   }
   return { tab, open, item: query.get("item") };

@@ -204,6 +204,7 @@ export function ResolutionPortal({
   const last = useRef(false);
   const background = useRef(false);
   const epoch = useRef(0);
+  const hasDeskRef = useRef(false);
   const refresh = () => setVersion((n) => n + 1);
   useEffect(() => {
     if (!desk?.member || !staff || login) return;
@@ -240,6 +241,7 @@ export function ResolutionPortal({
     openPage(undefined);
     epoch.current++;
     setDesk(undefined);
+    hasDeskRef.current = false;
     setError("");
     setSelected("");
     setTab("all");
@@ -255,6 +257,24 @@ export function ResolutionPortal({
     const serial = ++epoch.current;
     const timeout = setTimeout(
       async () => {
+        if (!hasDeskRef.current && !background.current) {
+          // Avoid a noisy 401 on initial unauthenticated load of /resolution.
+          try {
+            const check = await fetch("/api/v1/resolution", {
+              cache: "no-store",
+              signal: ctrl.signal,
+            });
+            const status = check.ok ? ((await check.json()) as { authenticated?: boolean }) : null;
+            if (ctrl.signal.aborted || serial !== epoch.current) return;
+            if (status && !status.authenticated) {
+              setLogin(true);
+              setBusy(false);
+              return;
+            }
+          } catch {
+            if (ctrl.signal.aborted || serial !== epoch.current) return;
+          }
+        }
         if (!background.current&&!dirty.current) setBusy(true);
         background.current = false;
         try {
@@ -269,6 +289,7 @@ export function ResolutionPortal({
             return;
           }
           setDesk(data);
+          hasDeskRef.current = true;
           setLogin(false);
           setError("");
           if (last.current) {
@@ -279,6 +300,7 @@ export function ResolutionPortal({
           if (ctrl.signal.aborted || serial !== epoch.current) return;
           if (e instanceof Error && ["401", "403", "404"].includes(e.message)) {
             setDesk(undefined);
+    hasDeskRef.current = false;
             setLogin(true);
           } else setError(explain(e, localize(lang)));
         } finally {
@@ -406,7 +428,7 @@ export function ResolutionPortal({
           </button>
         )}
       </header>
-      <main className={!staff || desk ? "" : "rv-narrow"}>
+      <main className={!staff || desk ? "min-h-[540px]" : "rv-narrow min-h-[540px]"}>
         {!isolated&&staff&&<div className="nv-byline"><span>{t("Staff workspace","कर्मचारी कक्ष","कर्मचारी कक्ष")}</span>
           <Link href="/">{t("Return to village","गाँव का पृष्ठ","गावाचे पान")} ↗</Link></div>}
         {staff && !desk && (
@@ -520,7 +542,13 @@ export function ResolutionPortal({
                 </button>
               </form>
             )}
-            {busy && <p role="status">{t("Updating…", "लोड हो रहा है…", "अद्ययावत करत आहे…")}</p>}
+            <div
+              role="status"
+              aria-live="polite"
+              className="min-h-6 text-sm text-[var(--ink-secondary)]"
+            >
+              {busy ? t("Updating…", "लोड हो रहा है…", "अद्ययावत करत आहे…") : ""}
+            </div>
             {desk && (
               <>
                 {demo && (

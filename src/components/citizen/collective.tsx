@@ -90,7 +90,7 @@ function Photo({issue,entry,t,token}:Base & {issue:string;entry:string}){
   return source?<figure>
     {/* The server only returns a newly encoded JPEG after a fresh audience check. */}
     {/* eslint-disable-next-line @next/next/no-img-element */}
-    <img src={source} alt={title} />
+    <img src={source} alt={title} width={480} height={320} style={{ width: "100%", height: "auto", aspectRatio: "3 / 2", objectFit: "cover" }} />
     <button type="button" onClick={()=>set("")}>{t("Hide photo","फ़ोटो छिपाएँ","फोटो लपवा")}</button>
   </figure>:<button type="button" onClick={async()=>{
     try{

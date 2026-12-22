@@ -1,16 +1,4 @@
-/* Paper City shell and citizen intake */
-:root {
-  --bg-canvas: #f7f6f0;
-  --bg-subtle: #f5f5ee;
-  --ink-primary: #191c1a;
-  --ink-secondary: #565e59;
-  --border-subtle: #dadbd3;
-  --accent-voice: #b63716;
-  --pc-red: #ed4c22;
-  --pc-teal: #164943;
-  --pc-paper: #fffef9;
-  --pc-rule: 1px solid var(--border-subtle);
-}
+/* Paper City shell and citizen intake (warm paper tokens live in globals.css) */
 .pc-app button,
 .pc-app summary {
   cursor: pointer;
@@ -98,7 +86,7 @@
 .pc-banner h1,
 .pc-insights h1 {
   font:
-    700 clamp(62px, 8.45cqw, 118px)/0.98 Arial,
+    700 clamp(62px, 8.45cqw, 118px)/0.98 var(--font-sans-civic),
     sans-serif;
   letter-spacing: -0.075em;
   margin: 26px 0;
@@ -112,13 +100,19 @@
   color: var(--pc-red);
 }
 html:not(:lang(en)) .pc-hero h1,
-html:not(:lang(en)) .pc-flow-intro h1 {
+html:not(:lang(en)) .pc-flow-intro h1,
+.pc-app[data-lang="hi"] .pc-hero h1,
+.pc-app[data-lang="hi"] .pc-flow-intro h1,
+.pc-app[data-lang="mr"] .pc-hero h1,
+.pc-app[data-lang="mr"] .pc-flow-intro h1 {
   font-family: inherit;
   letter-spacing: 0;
   line-height: 1.3;
   font-size: min(7cqw, 78px);
 }
-html:not(:lang(en)) .pc-app h1 em {
+html:not(:lang(en)) .pc-app h1 em,
+.pc-app[data-lang="hi"] h1 em,
+.pc-app[data-lang="mr"] h1 em {
   font: inherit;
   letter-spacing: 0;
 }
@@ -186,11 +180,21 @@ html:not(:lang(en)) .pc-app h1 em {
   box-shadow: 0 6px 17px #39271111;
 }
 .pc-film {
+  position: relative;
   aspect-ratio: 620/400;
   overflow: hidden;
   background-size: cover;
 }
+.pc-film img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .pc-film video {
+  position: relative;
+  z-index: 1;
   width: 100%;
   max-width: none;
 }
@@ -554,6 +558,7 @@ html:not(:lang(en)) .pc-flow-intro h1 {
 .pc-metrics strong {
   display: block;
   font: 700 clamp(28px, 3cqw, 42px) Arial;
+  font-variant-numeric: tabular-nums;
   letter-spacing: -0.05em;
   animation: pc-rise 0.35s both;
 }

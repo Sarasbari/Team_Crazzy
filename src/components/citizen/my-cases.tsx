@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { googleLogin, newCitizenClient, type Account } from "./account-session";
 import { AccountControls } from "./account-controls";
@@ -16,10 +17,10 @@ export type CasesProps = { t: Copy; account: Account; track?: (id: string) => vo
 type Props=CasesProps & {trigger?:React.Ref<HTMLButtonElement>;onDismiss?:()=>void};
 export function MyCases({trigger,onDismiss,...props}: Props) {
   const {t}=props;
+  const router = useRouter();
   return <div className={styles.entry}>
     <button ref={trigger} type="button" className={styles.trigger} onClick={()=>{
-      window.history.pushState(null,"","/my-cases");
-      window.scrollTo(0,0);
+      router.push("/my-cases", { scroll: true });
     }}>
       <FolderClosed size={19} aria-hidden/>{props.id&&props.account.outcome!=="saved"?t("Save to My Cases","मेरी शिकायतों में जोड़ें","माझ्या तक्रारींमध्ये जोडा"):t("My Cases","मेरी शिकायतें","माझ्या तक्रारी")}
     </button>
@@ -106,7 +107,7 @@ export function CaseSession({ t, id, secret, account, track, close, entry, profi
       "नई शिकायतें सहेजने के लिए साइन इन रहें। साझा फोन पर साइन आउट करें।", "नवीन तक्रारी जतन करण्यासाठी साइन इन रहा. सामायिक फोनवर साइन आउट करा.")}</p>
     </>}
     {!signedIn&&<GoogleButton disabled={busy} onClick={() => void run(async () => {
-      const db = client.current ??= newCitizenClient();
+      const db = client.current ??= await newCitizenClient();
       accept(db, await googleLogin(db));
     })}>{t("Continue with Google", "Google से जारी रखें", "Google सह पुढे जा")}</GoogleButton>}
     {!signedIn&&phoneEnabled&&<div className={styles.divider}>{t("or use your phone","या मोबाइल से","किंवा मोबाइल वापरा")}</div>}
@@ -115,7 +116,7 @@ export function CaseSession({ t, id, secret, account, track, close, entry, profi
       event.preventDefault();
       const value = String(new FormData(event.currentTarget).get("value")).trim();
       void run(async () => {
-        const db = client.current ??= newCitizenClient();
+        const db = client.current ??= await newCitizenClient();
         if (!phone) {
           const number = "+91" + value;
           const result = await db.auth.signInWithOtp({ phone: number });

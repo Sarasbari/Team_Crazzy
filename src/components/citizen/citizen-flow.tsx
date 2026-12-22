@@ -1,23 +1,19 @@
 "use client";
 
 import { useMemo, useState, useRef } from "react";
-import {Residence,useProfile} from "./residence";
-import {Evidence,type Attachment} from "./evidence";
+import dynamic from "next/dynamic";
+import { useProfile } from "./residence";
+import type { Attachment } from "./evidence";
 import { CitizenHome } from "./citizen-home";
-import { PaperSkeleton } from "@/components/paper/skeleton";
 import { AnimatePresence } from "motion/react";
 import { CitizenStep1Describe } from "@/components/citizen/step1-describe";
-import { CitizenStep2QuickCheck } from "@/components/citizen/step2-quick-check";
-import { CitizenStep3Receipt } from "@/components/citizen/step3-receipt";
 import { CitizenTrackBar } from "@/components/citizen/track-bar";
-import {usePathname} from "next/navigation";
-import { CaseSession, MyCases } from "@/components/citizen/my-cases";
+import { usePathname, useRouter } from "next/navigation";
 import { useCitizenSession } from "./account-session";
 import type { CitizenRecordState, CitizenStep } from "@/components/citizen/types";
 import { useVoiceRecorder } from "@/components/citizen/use-voice-recorder";
-import { PrivateReceipt } from "@/components/resolution/citizen";
-import { Vault, type DraftData } from "@/components/resolution/vault";
-import { SiteInput, type Proof } from "@/components/resolution/site";
+import type { DraftData } from "@/components/resolution/vault";
+import type { Proof } from "@/components/resolution/site";
 import { api, localize, type Catalog, type Row } from "@/components/resolution/model";
 import { catalogLabel } from "@/lib/i18n/catalog";
 import { demoFailures, type DemoPreset } from "@/lib/constants/demo-presets";
@@ -25,6 +21,43 @@ import type { OfficialStatus, WorkflowStage } from "@/lib/constants/enums";
 import { suggestPlace, TALUKA_LOCALITIES, type NandedTaluka } from "@/lib/constants/nanded";
 import { UI_LABELS, type UiLang } from "@/lib/i18n/ui-labels";
 import { cn } from "@/lib/utils";
+
+const CitizenStep2QuickCheck = dynamic(
+  () => import("@/components/citizen/step2-quick-check").then((m) => m.CitizenStep2QuickCheck),
+  { ssr: false }
+);
+const CitizenStep3Receipt = dynamic(
+  () => import("@/components/citizen/step3-receipt").then((m) => m.CitizenStep3Receipt),
+  { ssr: false }
+);
+const CaseSession = dynamic(
+  () => import("@/components/citizen/my-cases").then((m) => m.CaseSession),
+  { ssr: false }
+);
+const MyCases = dynamic(
+  () => import("@/components/citizen/my-cases").then((m) => m.MyCases),
+  { ssr: false }
+);
+const Residence = dynamic(
+  () => import("./residence").then((m) => m.Residence),
+  { ssr: false }
+);
+const Evidence = dynamic(
+  () => import("./evidence").then((m) => m.Evidence),
+  { ssr: false }
+);
+const PrivateReceipt = dynamic(
+  () => import("@/components/resolution/citizen").then((m) => m.PrivateReceipt),
+  { ssr: false }
+);
+const Vault = dynamic(
+  () => import("@/components/resolution/vault").then((m) => m.Vault),
+  { ssr: false }
+) as <T,>(props: import("react").ComponentProps<typeof import("@/components/resolution/vault").Vault<T>>) => import("react").ReactElement | null;
+const SiteInput = dynamic(
+  () => import("@/components/resolution/site").then((m) => m.SiteInput),
+  { ssr: false }
+);
 
 export interface CitizenFlowProps {
   categories?: Catalog["categories"];
@@ -44,6 +77,7 @@ export function CitizenFlow({
   const profile=useProfile(account.session?.token);
   const [attachments,attach]=useState<Attachment[]>([]);
   const path = usePathname();
+  const router = useRouter();
   const receiptAccount = {
     ...account,
     signOut() {
@@ -190,7 +224,10 @@ export function CitizenFlow({
           method: editing ? "PATCH" : "POST",
           headers: {
             "content-type": "application/json",
-            "Idempotency-Key": key, authorization:"Bearer "+account.session?.token,
+            "Idempotency-Key": key,
+            ...(account.session?.token
+              ? { authorization: "Bearer " + account.session.token }
+              : {}),
             "x-receipt-token": token,
             ...(protectVoice ? { "x-protected-dictation": "1" } : {}),
           },
@@ -539,7 +576,7 @@ export function CitizenFlow({
           : copy("District Coordination Triage","ज़िला समन्वय जाँच","जिल्हा समन्वय तपासणी");
 
   if(!welcome && path==="/my-cases"){
-    const close=()=>window.history.pushState(null,"","/");
+    const close=()=>router.push("/", { scroll: true });
     return <section className="pc-book">
       <button type="button" onClick={close}>← {copy("Back","वापस","मागे")}</button>
       <CaseSession account={receiptAccount} t={copy} close={close}
@@ -1042,9 +1079,6 @@ export function CitizenFlow({
               )}
             </div>
           </>
-        )}
-        {(tracking || submitting || savingPatch) && (
-          <PaperSkeleton label={tracking ? t.trackLabel : title} />
         )}
         <CitizenTrackBar
           t={t}
