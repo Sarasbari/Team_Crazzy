@@ -1,9 +1,15 @@
 "use client";
 import {Preview} from "../citizen/evidence";
+import { useCitizenSession } from "../citizen/account-session";
 import { useEffect, useRef, useState } from "react";
-import { Camera, MapPin, LocateFixed, ImagePlus } from "lucide-react";
+import { Camera, MapPin, LocateFixed, ImagePlus, ShieldCheck, ShieldAlert } from "lucide-react";
 import { GeoMap } from "./geo";
 import { api, type Copy } from "./model";
+
+type MediaCheckBadge = {
+  state: "checking" | "PASS" | "REVIEW_HUMAN" | "RETAKE_LIVE" | "unavailable";
+  note: string;
+};
 
 type Position = {
   latitude: number;
@@ -64,11 +70,14 @@ export function SiteInput({
   onChange,
   t,
   initial,
+  categoryHint,
 }: {
   initial?: Proof;
   onChange: (v: Draft) => void;
   t: Copy;
+  categoryHint?: string;
 }) {
+  const { session } = useCitizenSession();
   const [photo, setPhoto] = useState(initial?.photo ?? "");
   const [capturedAt, setCapturedAt] = useState(initial?.capturedAt);
   const [pin, setPin] = useState<Position | undefined>(
@@ -85,11 +94,14 @@ export function SiteInput({
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [checkBadge, setCheckBadge] = useState<MediaCheckBadge | null>(null);
+  const checkAbort = useRef<AbortController | null>(null);
   const sequence = useRef(0);
   const active = !!(photo || pin || landmark.trim());
   useEffect(
     () => () => {
       sequence.current++;
+      checkAbort.current?.abort();
     },
     [],
   );
@@ -114,8 +126,104 @@ export function SiteInput({
     setPin(p);
     if (!photo) setCapturedAt(p ? new Date().toISOString() : undefined);
   }
+  async function verifyPhoto(file: File, hasExifGps: boolean, token: number) {
+    checkAbort.current?.abort();
+    if (!session?.token || Date.now() >= session.expires) {
+      setCheckBadge({
+        state: "unavailable",
+        note: t(
+          "Photo attached · authenticity check runs after sign-in.",
+          "फ़ोटो जुड़ी है · साइन इन के बाद जाँच होगी।",
+          "फोटो जोडला · साइन इन नंतर तपासणी होईल.",
+        ),
+      });
+      return;
+    }
+    const controller = new AbortController();
+    checkAbort.current = controller;
+    setCheckBadge({
+      state: "checking",
+      note: t(
+        "Checking photo authenticity…",
+        "फ़ोटो की सत्यता जाँची जा रही है…",
+        "फोटोची सत्यता तपासली जात आहे…",
+      ),
+    });
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("exif_status", hasExifGps ? "PRESENT" : "MISSING");
+      if (categoryHint) form.append("category_hint", categoryHint);
+      const res = await fetch("/api/v1/media/check", {
+        method: "POST",
+        headers: { authorization: "Bearer " + session.token },
+        body: form,
+        signal: controller.signal,
+      });
+      if (sequence.current !== token || controller.signal.aborted) return;
+      if (!res.ok) {
+        setCheckBadge({
+          state: "unavailable",
+          note: t(
+            "Photo attached · authenticity check will run during officer review.",
+            "फ़ोटो जुड़ी है · अधिकारी समीक्षा के समय जाँच होगी।",
+            "फोटो जोडला · अधिकारी पुनरावलोकनावेळी तपासणी होईल.",
+          ),
+        });
+        return;
+      }
+      const data = (await res.json()) as {
+        vision?: { available?: boolean; summary?: string };
+        authenticity?: { state?: "PASS" | "REVIEW_HUMAN" | "RETAKE_LIVE"; reasons?: string[] };
+      };
+      if (sequence.current !== token || controller.signal.aborted) return;
+      const state = data.authenticity?.state ?? "PASS";
+      if (state === "REVIEW_HUMAN") {
+        setCheckBadge({
+          state,
+          note: t(
+            "Flagged for officer review — your report is still accepted.",
+            "अधिकारी जाँच के लिए चिह्नित — आपकी शिकायत स्वीकार की जाएगी।",
+            "अधिकारी तपासणीसाठी चिन्हांकित — तुमची तक्रार स्वीकारली जाईल.",
+          ),
+        });
+      } else if (state === "RETAKE_LIVE") {
+        setCheckBadge({
+          state,
+          note: t(
+            "Please take a fresh live photo or continue without one.",
+            "कृपया नई लाइव फ़ोटो लें या बिना फ़ोटो आगे बढ़ें।",
+            "कृपया नवीन थेट फोटो घ्या किंवा फोटोशिवाय पुढे जा.",
+          ),
+        });
+      } else {
+        setCheckBadge({
+          state: "PASS",
+          note:
+            data.vision?.summary ||
+            t(
+              "Photo checked · no tampering signals detected.",
+              "फ़ोटो जाँची गई · कोई छेड़छाड़ नहीं दिखी।",
+              "फोटो तपासला · छेडछाडीचे संकेत नाहीत.",
+            ),
+        });
+      }
+    } catch {
+      if (sequence.current !== token || controller.signal.aborted) return;
+      setCheckBadge({
+        state: "unavailable",
+        note: t(
+          "Photo attached · authenticity check will run during officer review.",
+          "फ़ोटो जुड़ी है · अधिकारी समीक्षा के समय जाँच होगी।",
+          "फोटो जोडला · अधिकारी पुनरावलोकनावेळी तपासणी होईल.",
+        ),
+      });
+    }
+  }
   async function pick(file: File) {
     const token = ++sequence.current;
+    checkAbort.current?.abort();
+    setCheckBadge(null);
     setPhoto("");
     const keepDevice = pin && pin.source !== "photo";
     setLocation(keepDevice ? pin : undefined);
@@ -135,8 +243,17 @@ export function SiteInput({
       if (image.length > 2200000) throw Error();
       const coords = await import("exifr").then((mod) => mod.gps(file)).catch(() => undefined);
       if (sequence.current !== token) return;
+      const hasExifGps = Boolean(
+        coords &&
+          Number.isFinite(coords.latitude) &&
+          Number.isFinite(coords.longitude) &&
+          Math.abs(coords.latitude) <= 90 &&
+          Math.abs(coords.longitude) <= 180,
+      );
       setPhoto(image);
       setCapturedAt(new Date().toISOString());
+      // Non-blocking Gemini Vision authenticity check on original file bytes.
+      void verifyPhoto(file, hasExifGps, token);
       if (keepDevice) {
         setMessage(
           t(
@@ -147,13 +264,7 @@ export function SiteInput({
         );
         return;
       }
-      if (
-        coords &&
-        Number.isFinite(coords.latitude) &&
-        Number.isFinite(coords.longitude) &&
-        Math.abs(coords.latitude) <= 90 &&
-        Math.abs(coords.longitude) <= 180
-      ) {
+      if (hasExifGps && coords) {
         setLocation({ latitude: coords.latitude, longitude: coords.longitude, source: "photo" });
       } else
         setMessage(
@@ -252,6 +363,8 @@ export function SiteInput({
           <button
             type="button"
             onClick={() => {
+              checkAbort.current?.abort();
+              setCheckBadge(null);
               setPhoto("");
               if (pin?.source === "photo") setLocation();
               setConsent(false);
@@ -261,6 +374,20 @@ export function SiteInput({
             × {t("Remove photo", "फ़ोटो हटाएँ", "फोटो काढा")}
           </button>
         </div>
+      )}
+      {checkBadge && (
+        <p
+          role="status"
+          data-authenticity-state={checkBadge.state}
+          className="rv-flex"
+        >
+          {checkBadge.state === "PASS" ? (
+            <ShieldCheck size={15} />
+          ) : checkBadge.state === "REVIEW_HUMAN" || checkBadge.state === "RETAKE_LIVE" ? (
+            <ShieldAlert size={15} />
+          ) : null}
+          <span>{checkBadge.note}</span>
+        </p>
       )}
       {busy && <p role="status">…</p>}
       {message && <p role="status">{message}</p>}

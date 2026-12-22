@@ -1,4 +1,4 @@
-type Operation = "speech" | "classify" | "embed" | "narrate";
+type Operation = "speech" | "classify" | "embed" | "narrate" | "vision";
 type Counters = { promptTokenCount?: number; totalTokenCount?: number };
 
 // Only emit measured units. Never serialize provider objects, user input or error text.
