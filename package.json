@@ -17,6 +17,8 @@
     "staff:passwords": "tsx scripts/staff-passwords.ts",
     "demo:expire": "tsx scripts/expire-deadline.ts",
     "lint": "eslint .",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "secrets:scan": "gitleaks git --redact --no-banner --verbose .",
     "typecheck": "tsc --noEmit",
     "policy": "tsx scripts/policy.ts",
     "policy:check": "tsx scripts/check-policy-pack.ts",

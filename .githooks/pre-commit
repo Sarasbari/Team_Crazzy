@@ -1,0 +1,10 @@
+#!/bin/sh
+# Reject staged secrets before they enter git history.
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks is not installed; skipping pre-commit secret scan." >&2
+  echo "Install it (https://github.com/gitleaks/gitleaks#installing) or run CI." >&2
+  exit 0
+fi
+
+gitleaks git --pre-commit --staged --redact --no-banner --verbose .
