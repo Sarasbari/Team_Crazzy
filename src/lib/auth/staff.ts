@@ -72,11 +72,16 @@ export function extractSelectedMemberId(request: Request, explicit?: string | nu
   return null;
 }
 
-function deny(status: 401 | 403 | 503, code: string, message: string): StaffAuthOutcome {
+function deny(
+  status: 401 | 403 | 503,
+  code: string,
+  message: string,
+  extra?: Record<string, unknown>
+): StaffAuthOutcome {
   return {
     ok: false,
     response: NextResponse.json(
-      { error: message, code },
+      { error: message, code, ...(extra ?? {}) },
       { status, headers: { "Cache-Control": "no-store" } }
     ),
   };
@@ -130,10 +135,14 @@ export async function authenticateStaff(
     } else if (matching.length === 0) {
       return deny(403, "STAFF_ROLE_DENIED", "Your role is not authorized for this action.");
     } else {
-      return deny(403, "STAFF_MEMBERSHIP_REQUIRED", "Select which active membership to use.");
+      return deny(403, "STAFF_MEMBERSHIP_REQUIRED", "Select which active membership to use.", {
+        memberships: matching,
+      });
     }
   } else {
-    return deny(403, "STAFF_MEMBERSHIP_REQUIRED", "Select which active membership to use.");
+    return deny(403, "STAFF_MEMBERSHIP_REQUIRED", "Select which active membership to use.", {
+      memberships,
+    });
   }
 
   if (!selected) {

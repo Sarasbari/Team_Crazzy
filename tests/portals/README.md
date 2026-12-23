@@ -10,6 +10,7 @@ portals live in this folder:
 | `contract.test.ts` | Offline PGlite tests for seeded persona scopes, role operation boundaries, two-person policy approval and admin redaction. |
 | `portal-seed.test.ts` | Offline Paper City seed/CSV/desk-tool contract assertions. |
 | `loadtest.js` | k6 load test that spreads virtual users across the five role portals (reads by default; synthetic writes opt-in). |
+| `loadtest-arrival.js` | k6 constant-arrival-rate public benchmark (Open311 reads through the demo gateway by default). |
 
 The old single-server `scripts/loadtest.js` and `scripts/LOADTEST.md` were moved
 here so test tooling has one home.
@@ -53,6 +54,8 @@ external provider key. It checks:
   role-scoped cases;
 - safe role operations: officer `/training/incidents` and `/training/review`,
   department/worker `tasks`, admin `outcomes` and `system/health`;
+- public Open311 GeoReport v2 read endpoints (`services`, masked `requests`
+  list, request detail and unknown-id 404);
 - valid persona switches (`Inspector`, `Lead D003`, `Crew D003`, `Asha`) and
   rejection of cross-role/unknown persona headers;
 - hidden/forbidden cross-role paths, old API routes, non-JSON POSTs, encoded
@@ -146,6 +149,25 @@ writes against a non-training deployment.
 | `API_P95_MS` | `4000` | Resolution API p95 budget |
 | `HEALTH_P95_MS` | `2000` | Admin health probe p95 budget |
 | `WRITE_P95_MS` | `5000` | Demo intake p95 budget |
+
+## Arrival-rate benchmark
+
+`loadtest-arrival.js` is a separate constant-arrival-rate profile for public
+traffic. It warms up for 60s and measures 120s at 50 req/s across Open311
+services and masked request-list reads. Open311 reads enforce a per-IP
+60 req/min policy budget, so 429 responses are expected and counted in
+`rate_limited`; the profile validates arrival wiring, latency and dashboard
+spikes rather than bypassing the rate limiter:
+
+```bash
+BASE_URL=http://127.0.0.1:3000 k6 run tests/portals/loadtest-arrival.js
+```
+
+It works through any demo portal gateway by default (`PUBLIC_ONLY=true`). The
+optional `PUBLIC_ONLY=false` mode reads `/api/v1/officer/queue` and
+`/api/v1/system/health` with `STAFF_JWT`; run that against a direct application
+server because the demo portal gateway intentionally hides staff APIs (and
+restricts health to the admin portal).
 
 ## Interpreting results
 

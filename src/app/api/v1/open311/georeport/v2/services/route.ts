@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
+import {
+  applyRateLimitHeaders,
+  enforceDistributedRateLimitDecision,
+  ROUTE_RATE_BUDGETS,
+} from "@/lib/http/rate-limit-redis";
 import { jsonError } from "@/lib/http/responses";
 
 /**
@@ -8,12 +12,12 @@ import { jsonError } from "@/lib/http/responses";
  * Exposes the authoritative 30 civic categories (C001–C030) with zero internal/PII data.
  */
 export async function GET(request: Request) {
-  const limited = await enforceDistributedRateLimit(
+  const limit = await enforceDistributedRateLimitDecision(
     request,
     "open311:read",
     ROUTE_RATE_BUDGETS["open311:read"]
   );
-  if (limited) return limited;
+  if (limit.response) return limit.response;
 
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
@@ -32,8 +36,11 @@ export async function GET(request: Request) {
     group: row.category,
   }));
 
-  return NextResponse.json(services, {
-    status: 200,
-    headers: { "Cache-Control": "public, max-age=300" },
-  });
+  return applyRateLimitHeaders(
+    NextResponse.json(services, {
+      status: 200,
+      headers: { "Cache-Control": "public, max-age=300" },
+    }),
+    limit
+  );
 }

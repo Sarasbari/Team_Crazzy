@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { verifyOfficerAuth } from "@/lib/auth/officer";
+import { isVerifiedStaff } from "@/lib/auth/officer";
 import { jsonError } from "@/lib/http/responses";
 import { reapStuckAnalyses, sweepOutboxRetries } from "@/lib/services/maintenance";
 
@@ -27,16 +27,16 @@ function hasValidCronSecret(request: Request): boolean {
   return crypto.timingSafeEqual(sha256(candidate), sha256(expected));
 }
 
-function authorizeMaintenance(request: Request): NextResponse | null {
+async function authorizeMaintenance(request: Request): Promise<NextResponse | null> {
   if (
     request.method === "GET"
       ? hasValidCronSecret(request)
-      : verifyOfficerAuth(request).authorized
+      : await isVerifiedStaff(request)
   )
     return null;
 
   return jsonError(
-    "Unauthorized: officer token or maintenance cron secret required.",
+    "Unauthorized: staff session or maintenance cron secret required.",
     401,
     "MAINTENANCE_UNAUTHORIZED"
   );
@@ -90,14 +90,14 @@ async function runMaintenance(request: Request, rawBody: unknown): Promise<NextR
 
 /** Cron-friendly entry point (Vercel Cron sends GET with a Bearer secret). */
 export async function GET(request: Request) {
-  const authError = authorizeMaintenance(request);
+  const authError = await authorizeMaintenance(request);
   if (authError) return authError;
   return runMaintenance(request, {});
 }
 
 /** Officer-triggered maintenance with optional tuning knobs. */
 export async function POST(request: Request) {
-  const authError = authorizeMaintenance(request);
+  const authError = await authorizeMaintenance(request);
   if (authError) return authError;
 
   let rawBody: unknown = {};

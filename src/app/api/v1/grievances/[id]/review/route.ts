@@ -10,7 +10,7 @@ import { dispatchOutboxItem } from "@/lib/webhooks/outbox";
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   scheduleLangfuseFlush();
 
-  const authError = requireOfficerAuth(request);
+  const authError = await requireOfficerAuth(request);
   if (authError) return authError;
 
   const { id } = await context.params;

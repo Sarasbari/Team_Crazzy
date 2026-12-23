@@ -4,7 +4,11 @@ import { ownsReceipt } from "@/lib/auth/receipt";
 import { verifyOfficerAuth } from "@/lib/auth/officer";
 import { authenticateStaff } from "@/lib/auth/staff";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
+import {
+  applyRateLimitHeaders,
+  enforceDistributedRateLimitDecision,
+  ROUTE_RATE_BUDGETS,
+} from "@/lib/http/rate-limit-redis";
 import { jsonError } from "@/lib/http/responses";
 import {
   buildServerObjectKey,
@@ -56,12 +60,12 @@ export async function POST(request: Request) {
     return jsonError("Private R2 media uploads are disabled on this deployment.", 404, "R2_DISABLED");
   }
 
-  const limited = await enforceDistributedRateLimit(
+  const limit = await enforceDistributedRateLimitDecision(
     request,
     "media:upload",
     ROUTE_RATE_BUDGETS["media:upload"]
   );
-  if (limited) return limited;
+  if (limit.response) return limit.response;
 
   let rawBody: unknown;
   try {
@@ -138,14 +142,17 @@ export async function POST(request: Request) {
       .single();
     if (mErr) throw new Error(mErr.message);
 
-    return NextResponse.json(
-      {
-        media_object_id: media.id,
-        object_key: objectKey,
-        upload_url: uploadUrl,
-        expires_in_seconds: 300,
-      },
-      { status: 201, headers: { "Cache-Control": "no-store" } }
+    return applyRateLimitHeaders(
+      NextResponse.json(
+        {
+          media_object_id: media.id,
+          object_key: objectKey,
+          upload_url: uploadUrl,
+          expires_in_seconds: 300,
+        },
+        { status: 201, headers: { "Cache-Control": "no-store" } }
+      ),
+      limit
     );
   } catch (err) {
     return jsonError(

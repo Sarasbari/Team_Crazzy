@@ -85,6 +85,9 @@ async function main() {
     const decoded = decodeDataUrl(String(row.image ?? ""));
     if (!decoded) {
       cp.failed += 1;
+      // Advance past permanently undecodable rows so one bad row cannot stall the backfill.
+      cp.proofAfterId = String(row.id);
+      if (apply) await saveCheckpoint(cp);
       continue;
     }
     const sha256 = createHash("sha256").update(decoded.bytes).digest("hex");

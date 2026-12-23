@@ -179,10 +179,18 @@ function getInstruments(): MetricInstruments {
   return instruments;
 }
 
-export function recordLogEventMetric(level: LogLevel, event: string): void {
+export function recordLogEventMetric(
+  level: LogLevel,
+  event: string,
+  source?: string
+): void {
   if (!isOtelExportEnabled()) return;
   try {
-    getInstruments().logEvents.add(1, { level, event });
+    getInstruments().logEvents.add(1, {
+      level,
+      event,
+      ...(source ? { source } : {}),
+    });
   } catch {
     // Swallow telemetry failures.
   }

@@ -16,7 +16,7 @@ async function handle(request: Request, context: Context) {
   const scope = cleanupScope();
   if (!scope) return reply({}, 404);
   const denied =
-    requireOfficerAuth(request) ??
+    (await requireOfficerAuth(request)) ??
     enforceRateLimit(request, "cleanup", { limit: 180, windowMs: 60000 });
   if (denied) return denied;
   const path = (await context.params).path;

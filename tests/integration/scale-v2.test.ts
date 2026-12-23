@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildQueueCursorFilter,
+  isStrictlyAfterCursor,
+  QUEUE_SORT_VERSION,
+  type QueueCursorPayload,
+  type SortableQueueRow,
+} from "../../src/lib/services/officer-queue-cursor";
+import { compilePostgrestLogic, type RestScalar } from "../../scripts/postgrest-filter";
+import {
   applyAllMigrations,
   createTestDb,
   EXTENSION_ONLY_MIGRATIONS,
@@ -137,6 +145,108 @@ test("outbox SKIP LOCKED lease claim, retry backoff, stale lease and DEAD_LETTER
       [outboxId, third.rows[0]!.lease_id]
     );
     assert.equal(dl.rows[0]!.res, "DEAD_LETTER");
+  } finally {
+    await db.close();
+  }
+});
+
+test("queue keyset index matches canonical order and compiled cursor filter equals comparator", async () => {
+  const db = await createTestDb();
+  try {
+    await applyAllMigrations(db);
+    const indexes = await db.query<{ indexname: string; indexdef: string }>(
+      "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'grievances' AND indexname IN ('idx_grievances_keyset_live', 'idx_grievances_keyset_order')"
+    );
+    assert.equal(indexes.rows.length, 1);
+    assert.equal(indexes.rows[0]!.indexname, "idx_grievances_keyset_order");
+    const def = indexes.rows[0]!.indexdef.toLowerCase();
+    assert.match(def, /data_origin/);
+    assert.match(def, /created_at desc/);
+    assert.match(def, /submission_date desc/);
+    assert.match(def, /grievance_id desc/);
+
+    const fixtures: Array<{
+      id: string;
+      origin: "LIVE" | "SYNTHETIC_DEMO";
+      createdAt: string;
+      submission: string;
+    }> = [
+      { id: "GRV-00010", origin: "LIVE", createdAt: "2026-12-10T10:00:00.000Z", submission: "2026-12-03" },
+      { id: "GRV-00011", origin: "LIVE", createdAt: "2026-12-10T10:00:00.000Z", submission: "2026-12-03" },
+      { id: "GRV-00012", origin: "LIVE", createdAt: "2026-12-10T10:00:00.000Z", submission: "2026-12-04" },
+      { id: "GRV-00013", origin: "LIVE", createdAt: "2026-12-11T09:00:00.000Z", submission: "2026-12-01" },
+      { id: "GRV-00020", origin: "SYNTHETIC_DEMO", createdAt: "2026-12-12T10:00:00.000Z", submission: "2026-12-03" },
+      { id: "GRV-00021", origin: "SYNTHETIC_DEMO", createdAt: "2026-12-10T10:00:00.000Z", submission: "2026-12-03" },
+      { id: "GRV-00022", origin: "SYNTHETIC_DEMO", createdAt: "2026-12-10T10:00:00.000Z", submission: "2026-12-05" },
+      { id: "GRV-00023", origin: "SYNTHETIC_DEMO", createdAt: "2026-12-10T10:00:00.000Z", submission: "2026-12-03" },
+    ];
+    for (const row of fixtures) {
+      await insertGrievance(db, {
+        id: row.id,
+        dataOrigin: row.origin,
+        submissionDate: row.submission,
+      });
+      await db.query("UPDATE grievances SET created_at = $2 WHERE grievance_id = $1", [
+        row.id,
+        row.createdAt,
+      ]);
+    }
+
+    const queryOrdered = async () =>
+      (
+        await db.query<SortableQueueRow>(
+          `SELECT grievance_id, data_origin,
+                  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+                  submission_date::text
+           FROM grievances
+           ORDER BY data_origin ASC, created_at DESC, submission_date DESC, grievance_id DESC`
+        )
+      ).rows;
+    const ordered = await queryOrdered();
+    assert.deepEqual(
+      ordered.map((r) => r.grievance_id),
+      [
+        "GRV-00013",
+        "GRV-00012",
+        "GRV-00011",
+        "GRV-00010",
+        "GRV-00020",
+        "GRV-00022",
+        "GRV-00023",
+        "GRV-00021",
+      ]
+    );
+
+    for (const cursorRow of ordered) {
+      const cursor: QueueCursorPayload = {
+        v: QUEUE_SORT_VERSION,
+        filter: "all",
+        taluka: "",
+        search: "",
+        live: cursorRow.data_origin === "LIVE",
+        created_at: cursorRow.created_at,
+        submission_date: cursorRow.submission_date,
+        grievance_id: cursorRow.grievance_id,
+      };
+      const expected = ordered.filter((r) => isStrictlyAfterCursor(r, cursor));
+      const params: RestScalar[] = [];
+      const filter = compilePostgrestLogic(buildQueueCursorFilter(cursor), params, "or");
+      const actual = (
+        await db.query<SortableQueueRow>(
+          `SELECT grievance_id, data_origin,
+                  to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
+                  submission_date::text
+           FROM grievances WHERE ${filter}
+           ORDER BY data_origin ASC, created_at DESC, submission_date DESC, grievance_id DESC`,
+          params
+        )
+      ).rows;
+      assert.deepEqual(
+        actual.map((r) => r.grievance_id),
+        expected.map((r) => r.grievance_id),
+        `cursor after ${cursor.grievance_id}`
+      );
+    }
   } finally {
     await db.close();
   }

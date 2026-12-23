@@ -1,8 +1,12 @@
-import { verifyOfficerAuth } from "@/lib/auth/officer";
+import { isVerifiedStaff, verifyOfficerAuth } from "@/lib/auth/officer";
 import { ownsReceipt } from "@/lib/auth/receipt";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
+import {
+  applyRateLimitHeaders,
+  enforceDistributedRateLimitDecision,
+  ROUTE_RATE_BUDGETS,
+} from "@/lib/http/rate-limit-redis";
 import { jsonError, normalizeGrievanceIdParam } from "@/lib/http/responses";
 import { logEvent } from "@/lib/observability/logger";
 import { analyzeGrievancePipeline } from "@/lib/orchestrator/analyze";
@@ -15,12 +19,12 @@ const ANALYZABLE_STAGES = new Set(["ANALYSIS_PENDING", "FAILED_ANALYSIS"]);
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const startedAt = Date.now();
-  const rateLimited = await enforceDistributedRateLimit(
+  const limit = await enforceDistributedRateLimitDecision(
     request,
     "grievances:analyze",
     ROUTE_RATE_BUDGETS["grievances:analyze"]
   );
-  if (rateLimited) return rateLimited;
+  if (limit.response) return limit.response;
 
   scheduleLangfuseFlush();
 
@@ -32,7 +36,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   const url = new URL(request.url);
-  const officer = verifyOfficerAuth(request).authorized;
+  const officer =
+    (await isVerifiedStaff(request)) || verifyOfficerAuth(request).authorized;
   const simulation = request.headers.get("x-demo-failure");
   if (
     simulation &&
@@ -68,14 +73,17 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         grievanceId,
         inputRevision: Number(current.input_revision ?? 1),
       });
-      return NextResponse.json(
-        {
-          job_id: job.job_id,
-          status: job.status,
-          deduplicated: job.deduplicated,
-          status_url: `/api/v1/grievances/${grievanceId}`,
-        },
-        { status: 202, headers: { "Cache-Control": "no-store" } }
+      return applyRateLimitHeaders(
+        NextResponse.json(
+          {
+            job_id: job.job_id,
+            status: job.status,
+            deduplicated: job.deduplicated,
+            status_url: `/api/v1/grievances/${grievanceId}`,
+          },
+          { status: 202, headers: { "Cache-Control": "no-store" } }
+        ),
+        limit
       );
     } catch (err) {
       return jsonError(err instanceof Error ? err.message : "Could not enqueue analysis job", 500, "ENQUEUE_FAILED");
@@ -168,27 +176,30 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       retry,
       duration_ms: Date.now() - startedAt,
     });
-    return NextResponse.json(
-      {
-        ...result,
-        officer_rationale: null,
-        trace_id: null,
-        similar_cases: [],
-        duplicate_candidates: [],
-        recurrence_90d_count: 0,
-        incident_id: null,
-        sla_assessment: null,
-        ...(result.identity_hiding || result.sensitive
-          ? {
-              summary_en: null,
-              citizen_ack: null,
-              missing_fields: [],
-              normalized_taluka: null,
-              normalized_locality: null,
-            }
-          : {}),
-      },
-      { headers: { "Cache-Control": "no-store" } }
+    return applyRateLimitHeaders(
+      NextResponse.json(
+        {
+          ...result,
+          officer_rationale: null,
+          trace_id: null,
+          similar_cases: [],
+          duplicate_candidates: [],
+          recurrence_90d_count: 0,
+          incident_id: null,
+          sla_assessment: null,
+          ...(result.identity_hiding || result.sensitive
+            ? {
+                summary_en: null,
+                citizen_ack: null,
+                missing_fields: [],
+                normalized_taluka: null,
+                normalized_locality: null,
+              }
+            : {}),
+        },
+        { headers: { "Cache-Control": "no-store" } }
+      ),
+      limit
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Unexpected analysis error";

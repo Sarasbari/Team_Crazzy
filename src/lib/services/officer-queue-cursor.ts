@@ -4,7 +4,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * Opaque, integrity-checked keyset cursor for global officer queue ordering (Task 2).
  *
  * Canonical SQL sort order (version `v2`):
- *   (data_origin = 'LIVE') DESC, created_at DESC, submission_date DESC, grievance_id DESC
+ *   data_origin ASC ("LIVE" sorts before "SYNTHETIC_DEMO"),
+ *   created_at DESC, submission_date DESC, grievance_id DESC
  *
  * Every cursor binds filter, taluka, search and sort version so switching filters
  * rejects stale cursors with INVALID_CURSOR instead of skipping/duplicating rows.
@@ -85,18 +86,22 @@ export interface SortableQueueRow {
   submission_date: string;
 }
 
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /**
- * Deterministic comparator matching SQL `(data_origin='LIVE') DESC, created_at DESC, submission_date DESC, grievance_id DESC`.
+ * Deterministic comparator matching SQL `data_origin ASC, created_at DESC, submission_date DESC, grievance_id DESC`.
  */
 export function compareQueueOrder(a: SortableQueueRow, b: SortableQueueRow): number {
   const aLive = a.data_origin === "LIVE" ? 1 : 0;
   const bLive = b.data_origin === "LIVE" ? 1 : 0;
   if (aLive !== bLive) return bLive - aLive;
-  if (a.created_at !== b.created_at) return b.created_at.localeCompare(a.created_at);
+  if (a.created_at !== b.created_at) return compareText(b.created_at, a.created_at);
   if (a.submission_date !== b.submission_date) {
-    return b.submission_date.localeCompare(a.submission_date);
+    return compareText(b.submission_date, a.submission_date);
   }
-  return b.grievance_id.localeCompare(a.grievance_id);
+  return compareText(b.grievance_id, a.grievance_id);
 }
 
 /**
@@ -113,4 +118,31 @@ export function isStrictlyAfterCursor(
     grievance_id: cursor.grievance_id,
   };
   return compareQueueOrder(row, cursorRow) > 0;
+}
+
+function quotePostgrestValue(value: string): string {
+  return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * Builds the PostgREST logic-tree filter for rows strictly after `cursor`
+ * under the canonical queue order, so keyset pagination happens in SQL and
+ * does not depend on fetching/filtering the table in application memory.
+ *
+ * Pass the result to `supabase.from(...).or(...)`.
+ */
+export function buildQueueCursorFilter(cursor: QueueCursorPayload): string {
+  const createdAt = quotePostgrestValue(cursor.created_at);
+  const submissionDate = quotePostgrestValue(cursor.submission_date);
+  const grievanceId = quotePostgrestValue(cursor.grievance_id);
+
+  // Same timestamp/date tie-breakers in descending order:
+  // created_at DESC, then submission_date DESC, then grievance_id DESC.
+  const after = `or(created_at.lt.${createdAt},and(created_at.eq.${createdAt},or(submission_date.lt.${submissionDate},and(submission_date.eq.${submissionDate},grievance_id.lt.${grievanceId}))))`;
+
+  if (cursor.live) {
+    // LIVE rows must be after the cursor; all SYNTHETIC_DEMO rows sort after LIVE.
+    return `and(data_origin.eq."LIVE",${after}),data_origin.eq."SYNTHETIC_DEMO"`;
+  }
+  return `and(data_origin.eq."SYNTHETIC_DEMO",${after})`;
 }

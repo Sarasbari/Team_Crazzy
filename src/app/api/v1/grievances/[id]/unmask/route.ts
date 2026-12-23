@@ -8,7 +8,7 @@ import { scheduleLangfuseFlush, withTracedSpan } from "@/lib/telemetry/langfuse"
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   scheduleLangfuseFlush();
 
-  const authError = requireOfficerAuth(request);
+  const authError = await requireOfficerAuth(request);
   if (authError) return authError;
 
   const { id } = await context.params;
