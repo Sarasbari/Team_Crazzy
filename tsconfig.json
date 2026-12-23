@@ -36,7 +36,9 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     ".next/paper/types/**/*.ts",
-    ".next/paper/dev/types/**/*.ts"
+    ".next/paper/dev/types/**/*.ts",
+    ".next/site/types/**/*.ts",
+    ".next/site/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
