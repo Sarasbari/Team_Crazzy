@@ -21,7 +21,7 @@ export async function PATCH(
 ) {
   scheduleLangfuseFlush();
 
-  const authError = requireOfficerAuth(request);
+  const authError = await requireOfficerAuth(request);
   if (authError) return authError;
 
   const { id } = await context.params;

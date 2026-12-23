@@ -1,3 +1,9 @@
+import {
+  compilePostgrestCondition,
+  compilePostgrestLogic,
+  restIdentifier,
+  type RestScalar,
+} from "./postgrest-filter";
 import { deskTool } from "./portal-tools";
 import { request, createServer, type Server } from "node:http";
 import { spawn } from "node:child_process";
@@ -13,6 +19,9 @@ import {
 } from "../src/lib/telemetry/gateway";
 
 const host = "127.0.0.1";
+const isAllowedHost = (headerHost: string | undefined, port: number) =>
+  headerHost === `${host}:${port}` ||
+  Boolean(headerHost?.endsWith(".ts.net"));
 const roles = ["citizen", "officer", "department", "worker", "admin"];
 const command = process.argv[2] ?? "all";
 const qa = process.env.PAPER_QA === "1";
@@ -67,16 +76,6 @@ const community = new Set(
     "intelligence",
   ].map((name) => "/api/v1/" + name),
 );
-const procedures = new Map(
-  [
-    "citizen_account",
-    "publication_review",
-    "discovery",
-    "collective",
-    "village_board",
-    "civic_intelligence",
-  ].map((name) => ["/rest/v1/rpc/" + name, name]),
-);
 const gatewayRoutes = new Set([
   "/",
   "/resolution",
@@ -97,9 +96,14 @@ const gatewayRoutes = new Set([
   "/api/v1/collective",
   "/api/v1/village",
   "/api/v1/intelligence",
+  "/api/v1/open311/georeport/v2/services",
+  "/api/v1/open311/georeport/v2/requests",
 ]);
 function telemetryRoute(path: string): string {
   if (gatewayRoutes.has(path)) return path;
+  if (/^\/api\/v1\/open311\/georeport\/v2\/requests\/[0-9a-f-]{36}$/i.test(path)) {
+    return "/api/v1/open311/georeport/v2/requests/[id]";
+  }
   if (/^\/(?:training|api\/v1)\//.test(path)) {
     return path.startsWith("/training/") ? "/training/*" : "/api/v1/*";
   }
@@ -214,68 +218,662 @@ async function main() {
     resident = key(),
     review = key(),
     publish = key();
+  const restTables = new Set([
+    "action_logs",
+    "ai_decision_cache",
+    "analysis_jobs",
+    "archive_manifests",
+    "case_intake_private",
+    "category_master",
+    "civic_delivery",
+    "civic_preferences",
+    "civic_project_register",
+    "citizen_cases",
+    "citizen_profiles",
+    "cleanup_assessments",
+    "cleanup_checks",
+    "cleanup_dispatches",
+    "cleanup_events",
+    "cleanup_job_reports",
+    "cleanup_jobs",
+    "cleanup_receipts",
+    "cleanup_runs",
+    "cleanup_sites",
+    "collective_entries",
+    "collective_events",
+    "collective_staff",
+    "community_interest",
+    "consent_receipts",
+    "department_sla_rollups",
+    "departments",
+    "discovery_counts",
+    "discovery_places",
+    "discovery_preferences",
+    "discovery_seen",
+    "discovery_subscriptions",
+    "discovery_threshold",
+    "erasure_ledger",
+    "erasure_requests",
+    "grievance_appeals",
+    "grievance_embeddings",
+    "grievances",
+    "incident_groups",
+    "incident_members",
+    "issue_milestones",
+    "issue_policy",
+    "issue_publications",
+    "issue_reviewers",
+    "locality_aliases",
+    "media_entity_links",
+    "media_objects",
+    "notification_outbox",
+    "queue_counters",
+    "repair_clips",
+    "residence_events",
+    "residence_requests",
+    "residence_reviewers",
+    "resolution_access",
+    "resolution_cases",
+    "resolution_checks",
+    "resolution_dispute_files",
+    "resolution_erasure_log",
+    "resolution_events",
+    "resolution_evidence_policy",
+    "resolution_members",
+    "resolution_messages",
+    "resolution_orders",
+    "resolution_policies",
+    "resolution_proof",
+    "resolution_release",
+    "resolution_replays",
+    "resolution_sessions",
+    "resolution_site_reports",
+    "resolution_sites",
+    "resolution_task_history",
+    "resolution_tasks",
+    "village_ballots",
+    "village_bookmarks",
+    "village_grants",
+    "village_history",
+    "village_items",
+    "webhook_deliveries",
+  ]);
+  const rpcFunctions = new Set([
+    "assign_grievance_tx",
+    "citizen_account",
+    "civic_intelligence",
+    "claim_analysis_job",
+    "claim_outbox_batch",
+    "cleanup_api",
+    "collective",
+    "complete_outbox_item",
+    "compute_department_sla_stats",
+    "count_recurrences",
+    "create_intake",
+    "discovery",
+    "find_recent_category_candidates",
+    "finish_analysis",
+    "list_citizen_cases",
+    "match_similar_grievances",
+    "match_similar_grievances_v2",
+    "publication_review",
+    "reconcile_queue_counters",
+    "refresh_department_sla_rollups",
+    "resolution_workspace",
+    "resolve_staff_memberships",
+    "reveal_identity",
+    "review_case",
+    "save_citizen_case",
+    "sync_grievance_sequence",
+    "village_board",
+  ]);
+  const actorScopedProcedures = new Set([
+    "citizen_account",
+    "publication_review",
+    "discovery",
+    "collective",
+    "village_board",
+    "civic_intelligence",
+  ]);
+  const knownActors = new Set([city.actor, city.reviewer, city.publisher]);
+  const rpcMetaCache = new Map<string, Array<{ args: string[]; set: boolean }>>();
+
+  function toSqlParam(value: unknown): RestScalar {
+    if (value === undefined || value === null) return null;
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+      return value;
+    }
+    if (value instanceof Date) return value.toISOString();
+    return JSON.stringify(value);
+  }
+
+  function jsonBody(payload: unknown): string {
+    return JSON.stringify(payload, (_key, value) =>
+      typeof value === "bigint" ? value.toString() : value,
+    );
+  }
+
+  function restColumns(select: string): string {
+    const trimmed = select.trim();
+    if (!trimmed || trimmed === "*") return "*";
+    return trimmed
+      .split(",")
+      .map((part) => {
+        const text = part.trim();
+        const alias = text.indexOf(":");
+        if (alias > 0) {
+          return (
+            restIdentifier(text.slice(alias + 1).trim()) +
+            " AS " +
+            restIdentifier(text.slice(0, alias).trim())
+          );
+        }
+        return restIdentifier(text);
+      })
+      .join(", ");
+  }
+
+  function parseRestFilters(requestUrl: URL, params: RestScalar[]): string[] {
+    const conditions: string[] = [];
+    const reserved = new Set([
+      "select",
+      "order",
+      "limit",
+      "offset",
+      "on_conflict",
+      "columns",
+    ]);
+    for (const [key, value] of requestUrl.searchParams) {
+      if (reserved.has(key)) continue;
+      if (key === "or") {
+        conditions.push("(" + compilePostgrestLogic(value, params, "or") + ")");
+      } else if (key === "and") {
+        conditions.push("(" + compilePostgrestLogic(value, params, "and") + ")");
+      } else if (key.includes(".")) {
+        throw new Error("Unsupported relationship filter");
+      } else {
+        conditions.push(compilePostgrestCondition(key, value, params));
+      }
+    }
+    return conditions;
+  }
+
+  function parseRestOrder(requestUrl: URL): string[] {
+    const orderParts: string[] = [];
+    for (const rawOrder of requestUrl.searchParams.getAll("order")) {
+      for (const rawPart of rawOrder.split(",")) {
+        const part = rawPart.trim();
+        if (!part) continue;
+        const [columnPart, directionPart, nullsPart] = part.split(".");
+        const column = restIdentifier(columnPart ?? "");
+        const direction = directionPart?.toLowerCase() === "desc" ? "DESC" : "ASC";
+        const nulls =
+          nullsPart?.toLowerCase() === "nullsfirst"
+            ? " NULLS FIRST"
+            : nullsPart?.toLowerCase() === "nullslast"
+              ? " NULLS LAST"
+              : "";
+        orderParts.push(column + " " + direction + nulls);
+      }
+    }
+    return orderParts;
+  }
+
+  function parseRestPaging(requestUrl: URL) {
+    const rawLimit = Number(requestUrl.searchParams.get("limit"));
+    const rawOffset = Number(requestUrl.searchParams.get("offset"));
+    return {
+      limit:
+        Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 5000) : 5000,
+      offset: Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0,
+    };
+  }
+
+  function parsePrefer(req: import("node:http").IncomingMessage) {
+    const raw = req.headers.prefer;
+    const text = Array.isArray(raw) ? raw.join(",") : (raw ?? "");
+    return {
+      returnRepresentation: /(?:^|,)\s*return=representation\b/i.test(text),
+      count: /(?:^|,)\s*count=(?:exact|planned|estimated)\b/i.test(text),
+      resolution: /(?:^|,)\s*resolution=merge-duplicates\b/i.test(text)
+        ? ("merge" as const)
+        : /(?:^|,)\s*resolution=ignore-duplicates\b/i.test(text)
+          ? ("ignore" as const)
+          : null,
+    };
+  }
+
+  function sendRestRows(
+    req: import("node:http").IncomingMessage,
+    res: import("node:http").ServerResponse,
+    rows: unknown[],
+    extraHeaders: Record<string, string> = {},
+    status = 200,
+  ) {
+    const singular = String(req.headers.accept ?? "").includes(
+      "application/vnd.pgrst.object+json",
+    );
+    if (singular) {
+      if (rows.length !== 1) {
+        res.writeHead(406, extraHeaders).end(
+          JSON.stringify({
+            code: "PGRST116",
+            details:
+              "Results contain " + rows.length + " row" + (rows.length === 1 ? "" : "s"),
+            hint: null,
+            message: "JSON object requested, multiple (or no) rows returned",
+          }),
+        );
+        return;
+      }
+      res.writeHead(status, extraHeaders).end(jsonBody(rows[0]));
+      return;
+    }
+    res.writeHead(status, extraHeaders).end(jsonBody(rows));
+  }
+
+  async function readRequestBody(req: import("node:http").IncomingMessage): Promise<string> {
+    let raw = "";
+    for await (const part of req) raw += part;
+    return raw;
+  }
+
+  async function handleRestSelect(
+    req: import("node:http").IncomingMessage,
+    res: import("node:http").ServerResponse,
+    table: string,
+    requestUrl: URL,
+  ) {
+    const columns = restColumns(requestUrl.searchParams.get("select") ?? "*");
+    const params: RestScalar[] = [];
+    const conditions = parseRestFilters(requestUrl, params);
+    const orderParts = parseRestOrder(requestUrl);
+    const { limit, offset } = parseRestPaging(requestUrl);
+    const prefer = parsePrefer(req);
+    const tableSql = restIdentifier(table);
+    const where = conditions.length > 0 ? " WHERE " + conditions.join(" AND ") : "";
+    const sql =
+      "SELECT " +
+      columns +
+      " FROM " +
+      tableSql +
+      where +
+      (orderParts.length > 0 ? " ORDER BY " + orderParts.join(", ") : "") +
+      " LIMIT " +
+      limit +
+      " OFFSET " +
+      offset;
+    const result = await city.db.query<Record<string, unknown>>(sql, params);
+    const headers: Record<string, string> = {};
+    if (prefer.count || req.method === "HEAD") {
+      const countResult = await city.db.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM " + tableSql + where,
+        params,
+      );
+      const total = countResult.rows[0]?.n ?? 0;
+      headers["content-range"] =
+        req.method !== "HEAD" && result.rows.length > 0
+          ? offset + "-" + (offset + result.rows.length - 1) + "/" + total
+          : "*/" + total;
+    }
+    if (req.method === "HEAD") {
+      res.writeHead(200, headers).end();
+      return;
+    }
+    sendRestRows(req, res, result.rows as unknown[], headers);
+  }
+
+  async function primaryKeyColumns(table: string): Promise<string[]> {
+    const result = await city.db.query<{ column_name: string }>(
+      `SELECT a.attname AS column_name
+       FROM pg_index i
+       JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+       WHERE i.indrelid = $1::regclass AND i.indisprimary
+       ORDER BY a.attnum`,
+      [restIdentifier(table)],
+    );
+    return result.rows.map((row) => row.column_name);
+  }
+
+  async function handleRestInsert(
+    req: import("node:http").IncomingMessage,
+    res: import("node:http").ServerResponse,
+    table: string,
+    requestUrl: URL,
+    rawBody: string,
+  ) {
+    const body = rawBody.trim() ? JSON.parse(rawBody) : [];
+    const rows: Record<string, unknown>[] = Array.isArray(body)
+      ? body
+      : body && typeof body === "object"
+        ? [body as Record<string, unknown>]
+        : [];
+    if (rows.length === 0) {
+      res.writeHead(201).end();
+      return;
+    }
+    const prefer = parsePrefer(req);
+    const columnParam = requestUrl.searchParams.get("columns");
+    let columns: string[];
+    if (columnParam) {
+      columns = columnParam
+        .split(",")
+        .map((column) => column.trim().replace(/^"|"$/g, ""))
+        .filter(Boolean);
+    } else {
+      const keys = new Set<string>();
+      for (const row of rows) {
+        if (row && typeof row === "object") {
+          for (const key of Object.keys(row)) keys.add(key);
+        }
+      }
+      columns = [...keys];
+    }
+    if (columns.length === 0) throw new Error("No columns to insert");
+    const params: RestScalar[] = [];
+    const tuples = rows.map((row) => {
+      const values = columns.map((column) => {
+        const source =
+          row && typeof row === "object" ? row[column] : undefined;
+        params.push(toSqlParam(source));
+        return "$" + params.length;
+      });
+      return "(" + values.join(", ") + ")";
+    });
+    let sql =
+      "INSERT INTO " +
+      restIdentifier(table) +
+      " (" +
+      columns.map((column) => restIdentifier(column)).join(", ") +
+      ") VALUES " +
+      tuples.join(", ");
+    if (prefer.resolution) {
+      const requested = (requestUrl.searchParams.get("on_conflict") ?? "")
+        .split(",")
+        .map((column) => column.trim())
+        .filter(Boolean);
+      const target = requested.length > 0 ? requested : await primaryKeyColumns(table);
+      const targetSql =
+        target.length > 0
+          ? " (" + target.map((column) => restIdentifier(column)).join(", ") + ")"
+          : "";
+      if (prefer.resolution === "ignore") {
+        sql += " ON CONFLICT" + targetSql + " DO NOTHING";
+      } else {
+        const updates = columns.filter((column) => !target.includes(column));
+        sql +=
+          updates.length > 0
+            ? " ON CONFLICT" +
+              targetSql +
+              " DO UPDATE SET " +
+              updates
+                .map(
+                  (column) =>
+                    restIdentifier(column) +
+                    " = EXCLUDED." +
+                    restIdentifier(column),
+                )
+                .join(", ")
+            : " ON CONFLICT" + targetSql + " DO NOTHING";
+      }
+    }
+    const returning = prefer.returnRepresentation
+      ? " RETURNING " +
+        restColumns(requestUrl.searchParams.get("select") ?? "*")
+      : "";
+    const result = await city.db.query<Record<string, unknown>>(sql + returning, params);
+    const headers: Record<string, string> = {};
+    if (prefer.count) {
+      headers["content-range"] =
+        "*/" + (result.affectedRows ?? result.rows.length);
+    }
+    if (prefer.returnRepresentation) {
+      sendRestRows(req, res, result.rows as unknown[], headers, 201);
+      return;
+    }
+    res.writeHead(201, headers).end();
+  }
+
+  async function handleRestUpdate(
+    req: import("node:http").IncomingMessage,
+    res: import("node:http").ServerResponse,
+    table: string,
+    requestUrl: URL,
+    rawBody: string,
+  ) {
+    const body = rawBody.trim() ? JSON.parse(rawBody) : {};
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new Error("Expected JSON object body");
+    }
+    const entries = Object.entries(body as Record<string, unknown>);
+    if (entries.length === 0) throw new Error("No columns to update");
+    const prefer = parsePrefer(req);
+    const params: RestScalar[] = entries.map(([, value]) => toSqlParam(value));
+    const setSql = entries
+      .map(([column], index) => restIdentifier(column) + " = $" + (index + 1))
+      .join(", ");
+    const conditions = parseRestFilters(requestUrl, params);
+    const where = conditions.length > 0 ? " WHERE " + conditions.join(" AND ") : "";
+    const returning = prefer.returnRepresentation
+      ? " RETURNING " +
+        restColumns(requestUrl.searchParams.get("select") ?? "*")
+      : "";
+    const result = await city.db.query<Record<string, unknown>>(
+      "UPDATE " +
+        restIdentifier(table) +
+        " SET " +
+        setSql +
+        where +
+        returning,
+      params,
+    );
+    const headers: Record<string, string> = {};
+    if (prefer.count) {
+      headers["content-range"] =
+        "*/" + (result.affectedRows ?? result.rows.length);
+    }
+    if (prefer.returnRepresentation) {
+      sendRestRows(req, res, result.rows as unknown[], headers, 200);
+      return;
+    }
+    res.writeHead(204, headers).end();
+  }
+
+  async function handleRestDelete(
+    req: import("node:http").IncomingMessage,
+    res: import("node:http").ServerResponse,
+    table: string,
+    requestUrl: URL,
+  ) {
+    const prefer = parsePrefer(req);
+    const params: RestScalar[] = [];
+    const conditions = parseRestFilters(requestUrl, params);
+    const where = conditions.length > 0 ? " WHERE " + conditions.join(" AND ") : "";
+    const returning = prefer.returnRepresentation
+      ? " RETURNING " +
+        restColumns(requestUrl.searchParams.get("select") ?? "*")
+      : "";
+    const result = await city.db.query<Record<string, unknown>>(
+      "DELETE FROM " + restIdentifier(table) + where + returning,
+      params,
+    );
+    const headers: Record<string, string> = {};
+    if (prefer.count) {
+      headers["content-range"] =
+        "*/" + (result.affectedRows ?? result.rows.length);
+    }
+    if (prefer.returnRepresentation) {
+      sendRestRows(req, res, result.rows as unknown[], headers, 200);
+      return;
+    }
+    res.writeHead(204, headers).end();
+  }
+
+  async function rpcSignatures(name: string) {
+    const cached = rpcMetaCache.get(name);
+    if (cached) return cached;
+    const result = await city.db.query<{
+      argnames: string[] | null;
+      pronargs: number;
+      proretset: boolean;
+      ret: string;
+    }>(
+      `SELECT p.proargnames AS argnames, p.pronargs, p.proretset,
+              format_type(p.prorettype, NULL) AS ret
+       FROM pg_proc p
+       JOIN pg_namespace n ON n.oid = p.pronamespace
+       WHERE n.nspname = 'public' AND p.proname = $1
+       ORDER BY p.pronargs ASC`,
+      [name],
+    );
+    const signatures = result.rows.map((row) => ({
+      args: (row.argnames ?? []).slice(0, row.pronargs),
+      set: row.proretset || row.ret === "record",
+    }));
+    rpcMetaCache.set(name, signatures);
+    return signatures;
+  }
+
+  async function handleRpc(
+    res: import("node:http").ServerResponse,
+    name: string,
+    rawBody: string,
+  ) {
+    const parsed = rawBody.trim() ? JSON.parse(rawBody) : {};
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("Expected JSON object body");
+    }
+    const payload = parsed as Record<string, unknown>;
+    if (name === "resolution_workspace") {
+      const result = await city.rpc(
+        String(payload.p_auth ?? ""),
+        String(payload.p_op ?? ""),
+        (payload.p_input ?? {}) as Record<string, unknown>,
+      );
+      res.writeHead(200).end(jsonBody(result));
+      return;
+    }
+    if (!rpcFunctions.has(name)) return void res.writeHead(403).end();
+    if (actorScopedProcedures.has(name) && !knownActors.has(String(payload.p_actor))) {
+      return void res.writeHead(403).end();
+    }
+    const signatures = await rpcSignatures(name);
+    if (signatures.length === 0) {
+      throw Object.assign(new Error("Function not found: " + name), { code: "42883" });
+    }
+    const keys = Object.keys(payload);
+    const chosen =
+      signatures.find(
+        (signature) =>
+          signature.args.length === keys.length &&
+          keys.every((key) => signature.args.includes(key)),
+      ) ??
+      signatures.find((signature) =>
+        keys.every((key) => signature.args.includes(key)),
+      ) ??
+      signatures[0]!;
+    const params: RestScalar[] = [];
+    const named: string[] = [];
+    for (const arg of chosen.args) {
+      if (!Object.hasOwn(payload, arg)) continue;
+      params.push(toSqlParam(payload[arg]));
+      named.push(restIdentifier(arg) + " => $" + params.length);
+    }
+    const callSql = restIdentifier(name) + "(" + named.join(", ") + ")";
+    if (chosen.set) {
+      const result = await city.db.query("SELECT * FROM " + callSql, params);
+      res.writeHead(200).end(jsonBody(result.rows));
+      return;
+    }
+    const result = await city.db.query<{ result: unknown }>(
+      "SELECT " + callSql + " AS result",
+      params,
+    );
+    res.writeHead(200).end(jsonBody(result.rows[0]?.result ?? null));
+  }
+
   const transport = createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
     if (req.headers.apikey !== secret) return res.writeHead(403).end();
-    if (
-      req.method === "GET" &&
-      req.url === "/auth/v1/user" &&
-      [resident, review, publish].some(
-        (k) => req.headers.authorization === "Bearer " + k,
-      )
-    )
-      return res.end(
-        JSON.stringify({
-          id:
-            req.headers.authorization === "Bearer " + review
-              ? city.reviewer
-              : req.headers.authorization === "Bearer " + publish
-                ? city.publisher
-                : city.actor,
-          email_confirmed_at: "2026-01-01",
-          identities: [
-            { provider: "google", identity_data: { email_verified: true } },
-          ],
-        }),
-      );
-    if (
-      req.method === "HEAD" &&
-      req.url === "/rest/v1/departments?select=department_id"
-    ) {
-      const count = await city.db.query(
-        "select count(*) as n from departments",
-      );
-      return res
-        .writeHead(200, {
-          "content-range": "*/" + (count.rows[0] as { n: number }).n,
-        })
-        .end();
-    }
-    const procedure = procedures.get(req.url ?? "");
-    if (
-      (!procedure && req.url !== "/rest/v1/rpc/resolution_workspace") ||
-      req.method !== "POST"
-    )
-      return res.writeHead(403).end();
     try {
-      let raw = "";
-      for await (const part of req) raw += part;
-      const { p_auth, p_op, p_input, p_actor } = JSON.parse(raw);
-      if (procedure) {
-        if (![city.actor, city.reviewer, city.publisher].includes(p_actor))
-          return res.writeHead(403).end();
-        const query = await city.db.query<{ result: unknown }>(
-          `select ${procedure}($1,$2) result`,
-          [p_actor, JSON.stringify(p_input)],
-        );
-        return res.end(JSON.stringify(query.rows[0]!.result));
+      const requestUrl = new URL(req.url ?? "/", "http://127.0.0.1");
+      const path = requestUrl.pathname;
+      if (path.startsWith("/rest/v1/rpc/") && req.method === "POST") {
+        const name = path.slice("/rest/v1/rpc/".length);
+        return await handleRpc(res, name, await readRequestBody(req));
       }
-      res.end(JSON.stringify(await city.rpc(p_auth, p_op, p_input)));
-    } catch (e) {
-      res.writeHead(400).end(
+      if (path.startsWith("/rest/v1/") && path !== "/rest/v1/") {
+        const table = path.slice("/rest/v1/".length);
+        if (!restTables.has(table)) return res.writeHead(404).end();
+        if (req.method === "GET" || req.method === "HEAD") {
+          return await handleRestSelect(req, res, table, requestUrl);
+        }
+        if (req.method === "POST") {
+          return await handleRestInsert(
+            req,
+            res,
+            table,
+            requestUrl,
+            await readRequestBody(req),
+          );
+        }
+        if (req.method === "PATCH") {
+          return await handleRestUpdate(
+            req,
+            res,
+            table,
+            requestUrl,
+            await readRequestBody(req),
+          );
+        }
+        if (req.method === "DELETE") {
+          return await handleRestDelete(req, res, table, requestUrl);
+        }
+        return res.writeHead(405).end();
+      }
+      if (req.method === "GET" && path === "/auth/v1/user") {
+        const auth = String(req.headers.authorization ?? "");
+        const user =
+          auth === "Bearer " + review
+            ? city.reviewer
+            : auth === "Bearer " + publish
+              ? city.publisher
+              : auth === "Bearer " + resident
+                ? city.actor
+                : null;
+        if (!user) return res.writeHead(401).end();
+        return res.end(
+          JSON.stringify({
+            id: user,
+            email_confirmed_at: "2026-01-01",
+            identities: [
+              { provider: "google", identity_data: { email_verified: true } },
+            ],
+          }),
+        );
+      }
+      return res.writeHead(403).end();
+    } catch (error) {
+      const failure = error as {
+        code?: string;
+        message?: string;
+        detail?: string;
+        hint?: string;
+      };
+      const status =
+        failure.code === "23505" || failure.code === "23503"
+          ? 409
+          : failure.code === "42501"
+            ? 403
+            : failure.code === "P0002" || failure.code === "PGRST116"
+              ? 404
+              : 400;
+      return res.writeHead(status).end(
         JSON.stringify({
-          message: "Rejected",
-          code: (e as { code: string }).code,
+          code: failure.code,
+          message: failure.message ?? "Rejected",
+          details: failure.detail ?? null,
+          hint: failure.hint ?? null,
         }),
       );
     }
@@ -364,7 +962,7 @@ async function main() {
       });
       try {
         if (
-          req.headers.host !== host + ":" + external ||
+          !isAllowedHost(req.headers.host, external) ||
           (req.headers.origin && req.headers.origin !== url(external))
         )
           return res.writeHead(403).end();
@@ -490,6 +1088,24 @@ async function main() {
             "Bearer " +
               (citizen ? resident : role === "officer" ? review : publish),
           );
+        } else if (
+          citizen &&
+          path === "/api/v1/open311/georeport/v2/requests" &&
+          req.method === "POST"
+        ) {
+          if (!req.headers["content-type"]?.startsWith("application/json"))
+            return res.writeHead(415).end();
+          body = "";
+          req.setEncoding("utf8");
+          for await (const part of req) {
+            body += part;
+            if (body.length > 64 * 1024) return res.writeHead(413).end();
+          }
+          headers.set("content-type", "application/json");
+          headers.set("authorization", "Bearer " + resident);
+          const idem = req.headers["idempotency-key"];
+          if (typeof idem === "string" && idem.trim())
+            headers.set("idempotency-key", idem.trim().slice(0, 128));
         } else if (path === "/api/v1/resolution" && req.method === "POST") {
           if (!req.headers["content-type"]?.startsWith("application/json"))
             return res.writeHead(415).end();
@@ -522,6 +1138,7 @@ async function main() {
             path === "/" ||
             (dev && /^\/_next\/static\/[\w./%+@\[\]()-]+$/.test(path)) ||
             (role === "admin" && path === "/api/v1/system/health") ||
+            /^\/api\/v1\/open311\/georeport\/v2\/(?:services|requests(?:\/[0-9a-f-]{36})?)$/.test(path) ||
             /^\/(?:_next\/static|paper|fonts)\/[\w./%+-]+$/.test(path) ||
             (citizen
               ? /^\/my-cases(?:\/GRV-\d+)?$/.test(path)
@@ -601,7 +1218,7 @@ async function main() {
         if (dev)
           server.on("upgrade", (req, socket, head) => {
             if (
-              req.headers.host !== host + ":" + external ||
+              !isAllowedHost(req.headers.host, external) ||
               req.headers.origin !== url(external) ||
               !["/_next/hmr", "/_next/webpack-hmr"].includes(
                 req.url?.split("?")[0] ?? "",

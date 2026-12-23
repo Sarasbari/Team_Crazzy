@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
+import {
+  applyRateLimitHeaders,
+  enforceDistributedRateLimitDecision,
+  ROUTE_RATE_BUDGETS,
+} from "@/lib/http/rate-limit-redis";
 import { jsonError } from "@/lib/http/responses";
 import { toPublicOpen311Request } from "@/lib/open311";
 
@@ -9,12 +13,12 @@ import { toPublicOpen311Request } from "@/lib/open311";
  * Applies the exact same privacy rules as the list endpoint.
  */
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
-  const limited = await enforceDistributedRateLimit(
+  const limit = await enforceDistributedRateLimitDecision(
     request,
     "open311:read",
     ROUTE_RATE_BUDGETS["open311:read"]
   );
-  if (limited) return limited;
+  if (limit.response) return limit.response;
 
   const { id } = await context.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
@@ -36,8 +40,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (error) return jsonError("Could not load request.", 500, "DB_ERROR");
   if (!data) return jsonError("Request not found.", 404, "NOT_FOUND");
 
-  return NextResponse.json([toPublicOpen311Request(data)], {
-    status: 200,
-    headers: { "Cache-Control": "public, max-age=60" },
-  });
+  return applyRateLimitHeaders(
+    NextResponse.json([toPublicOpen311Request(data)], {
+      status: 200,
+      headers: { "Cache-Control": "public, max-age=60" },
+    }),
+    limit
+  );
 }

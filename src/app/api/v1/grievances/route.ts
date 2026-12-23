@@ -7,7 +7,11 @@ import {
   normalizeTaluka,
 } from "@/lib/constants/nanded";
 import { rejectOversizedBody } from "@/lib/http/guards";
-import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
+import {
+  applyRateLimitHeaders,
+  enforceDistributedRateLimitDecision,
+  ROUTE_RATE_BUDGETS,
+} from "@/lib/http/rate-limit-redis";
 import { jsonError } from "@/lib/http/responses";
 import { digest, newReceipt } from "@/lib/auth/receipt";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
@@ -20,12 +24,12 @@ import {
 const MAX_BODY_BYTES = 64 * 1024;
 
 export async function POST(request: Request) {
-  const rateLimited = await enforceDistributedRateLimit(
+  const limit = await enforceDistributedRateLimitDecision(
     request,
     "grievances:create",
     ROUTE_RATE_BUDGETS["grievances:create"]
   );
-  if (rateLimited) return rateLimited;
+  if (limit.response) return limit.response;
 
   const oversized = rejectOversizedBody(request, MAX_BODY_BYTES);
   if (oversized) return oversized;
@@ -114,11 +118,14 @@ export async function POST(request: Request) {
         deduplicated: true,
       }
     : createGrievanceResponseSchema.parse(result);
-  return NextResponse.json(
-    {
-      ...payload,
-      ...(receipt_hash === digest(receipt) ? { receipt_token: receipt } : {}),
-    },
-    { status: result.deduplicated ? 200 : 201, headers: { "Cache-Control": "no-store" } }
+  return applyRateLimitHeaders(
+    NextResponse.json(
+      {
+        ...payload,
+        ...(receipt_hash === digest(receipt) ? { receipt_token: receipt } : {}),
+      },
+      { status: result.deduplicated ? 200 : 201, headers: { "Cache-Control": "no-store" } }
+    ),
+    limit
   );
 }

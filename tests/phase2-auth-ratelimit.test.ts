@@ -2,8 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { authenticateStaff } from "@/lib/auth/staff";
-import { isValidOfficerToken } from "@/lib/auth/officer";
-import { checkDistributedRateLimit, hashActorKey } from "@/lib/http/rate-limit-redis";
+import { isValidOfficerToken, requireStaffAuth } from "@/lib/auth/officer";
+import { NextResponse } from "next/server";
+import {
+  applyRateLimitHeaders,
+  checkDistributedRateLimit,
+  hashActorKey,
+} from "@/lib/http/rate-limit-redis";
 import { exportOtlpLogHttp, redactTelemetryAttributes } from "@/lib/telemetry/otel-edge";
 
 function stubSupabase(params: {
@@ -147,6 +152,48 @@ test("Task 4: live resolution_members RBAC covers 401, 403, scopes, clearance, a
   assert.equal(revoked.response.status, 403);
 });
 
+test("Task 4: legacy test-harness token still honors role, district and appeal constraints", async () => {
+  const prevNode = process.env.NODE_ENV;
+  const prevToken = process.env.OFFICER_DEMO_TOKEN;
+  const prevHook = process.env.NIVARAN_ENABLE_TEST_DB_HOOK;
+  try {
+    (process.env as Record<string, string | undefined>).NODE_ENV = "test";
+    process.env.NIVARAN_ENABLE_TEST_DB_HOOK = "true";
+    process.env.OFFICER_DEMO_TOKEN = "legacy-test-token";
+    const request = (headers: Record<string, string> = {}) =>
+      new Request("http://localhost/api/v1/officer/queue", {
+        headers: { "x-officer-token": "legacy-test-token", ...headers },
+      });
+
+    const ok = await requireStaffAuth(request());
+    assert.equal(ok.ok, true);
+    if (ok.ok) {
+      assert.equal(ok.member.role, "officer");
+      assert.equal(ok.member.can_review_appeals, false);
+    }
+
+    const wrongRole = await requireStaffAuth(request(), { allowedRoles: ["admin"] });
+    assert.equal(wrongRole.ok, false);
+    assert.equal(wrongRole.response.status, 403);
+
+    const appeals = await requireStaffAuth(request(), { requireAppeals: true });
+    assert.equal(appeals.ok, false);
+    assert.equal(appeals.response.status, 403);
+
+    const wrongDistrict = await requireStaffAuth(request(), { district: "Pune" });
+    assert.equal(wrongDistrict.ok, false);
+    assert.equal(wrongDistrict.response.status, 403);
+
+    const staleMember = await requireStaffAuth(request({ "x-staff-member-id": "11111111-1111-4111-8111-111111111111" }));
+    assert.equal(staleMember.ok, false);
+    assert.equal(staleMember.response.status, 403);
+  } finally {
+    (process.env as Record<string, string | undefined>).NODE_ENV = prevNode;
+    process.env.OFFICER_DEMO_TOKEN = prevToken;
+    process.env.NIVARAN_ENABLE_TEST_DB_HOOK = prevHook;
+  }
+});
+
 test("Task 5: distributed sliding window allows exact 20/25 across two processes and fails closed on sensitive outage", async () => {
   // In-memory mock Upstash Redis sorted-set shared by two simulated app processes.
   const store = new Map<string, string[]>();
@@ -219,6 +266,21 @@ test("Task 5: distributed sliding window allows exact 20/25 across two processes
   assert.equal(readOutage.unavailable, false);
   assert.equal(readOutage.degraded, true);
   assert.equal(readOutage.allowed, true);
+});
+
+test("Task 5: degraded rate-limit fallback is visible on allowed responses", () => {
+  const degraded = applyRateLimitHeaders(NextResponse.json({ ok: true }), {
+    response: null,
+    degraded: true,
+  });
+  assert.equal(degraded.headers.get("x-ratelimit-degraded"), "1");
+  assert.equal(degraded.status, 200);
+
+  const healthy = applyRateLimitHeaders(NextResponse.json({ ok: true }), {
+    response: null,
+    degraded: false,
+  });
+  assert.equal(healthy.headers.get("x-ratelimit-degraded"), null);
 });
 
 test("Task 5: OTLP HTTP exporter strips sensitive fields and swallows outages", async () => {

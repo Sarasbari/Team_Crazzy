@@ -22,7 +22,7 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const authError = requireOfficerAuth(request);
+  const authError = await requireOfficerAuth(request);
   if (authError) return authError;
 
   const { id } = await context.params;

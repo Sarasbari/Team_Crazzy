@@ -75,7 +75,9 @@ export function logEvent(
   }
 
   emitOtelLog(level, event, safeFields);
-  recordLogEventMetric(level, event);
+  const source =
+    typeof safeFields.source === "string" ? safeFields.source : undefined;
+  recordLogEventMetric(level, event, source);
 }
 
 export function logRequest(params: {

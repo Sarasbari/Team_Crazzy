@@ -9,7 +9,8 @@ import {
 } from "@/lib/auth/officer";
 import { authenticateStaff } from "@/lib/auth/staff";
 import {
-  enforceDistributedRateLimit,
+  applyRateLimitHeaders,
+  enforceDistributedRateLimitDecision,
   ROUTE_RATE_BUDGETS,
 } from "@/lib/http/rate-limit-redis";
 import { jsonError } from "@/lib/http/responses";
@@ -42,12 +43,12 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const limited = await enforceDistributedRateLimit(
+  const limit = await enforceDistributedRateLimitDecision(
     request,
     "officer:session",
     ROUTE_RATE_BUDGETS["officer:session"]
   );
-  if (limited) return limited;
+  if (limit.response) return limit.response;
 
   let body: { access_token?: string; member_id?: string; token?: string };
   try {
@@ -70,13 +71,16 @@ export async function POST(request: Request) {
     });
     if (!outcome.ok) return outcome.response;
 
-    const response = NextResponse.json(
-      {
-        authenticated: true,
-        member: outcome.member,
-        memberships: outcome.memberships,
-      },
-      { status: 200, headers: { "Cache-Control": "no-store" } }
+    const response = applyRateLimitHeaders(
+      NextResponse.json(
+        {
+          authenticated: true,
+          member: outcome.member,
+          memberships: outcome.memberships,
+        },
+        { status: 200, headers: { "Cache-Control": "no-store" } }
+      ),
+      limit
     );
     const cookieOpts = {
       httpOnly: true,
@@ -100,7 +104,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const response = NextResponse.json({ authenticated: true }, { status: 200 });
+  const response = applyRateLimitHeaders(
+    NextResponse.json({ authenticated: true }, { status: 200 }),
+    limit
+  );
   response.cookies.set(OFFICER_COOKIE_NAME, body.token!.trim(), {
     httpOnly: true,
     sameSite: "lax",

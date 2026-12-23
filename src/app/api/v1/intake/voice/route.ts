@@ -6,7 +6,11 @@ import { AI_MODELS } from "@/lib/constants/enums";
 import { SARVAM_NANDED_KEYTERMS } from "@/lib/constants/nanded";
 import { jsonError } from "@/lib/http/responses";
 import { rejectOversizedBody } from "@/lib/http/guards";
-import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
+import {
+  applyRateLimitHeaders,
+  enforceDistributedRateLimitDecision,
+  ROUTE_RATE_BUDGETS,
+} from "@/lib/http/rate-limit-redis";
 import { voiceIntakeResponseSchema } from "@/lib/schemas";
 import { scheduleLangfuseFlush, withTracedSpan } from "@/lib/telemetry/langfuse";
 
@@ -16,12 +20,12 @@ const MAX_AUDIO_BYTES = 15 * 1024 * 1024;
 const MAX_DURATION_SECONDS = 30;
 
 export async function POST(request: Request) {
-  const rateLimited = await enforceDistributedRateLimit(
+  const limit = await enforceDistributedRateLimitDecision(
     request,
     "intake:voice",
     ROUTE_RATE_BUDGETS["intake:voice"]
   );
-  if (rateLimited) return rateLimited;
+  if (limit.response) return limit.response;
 
   const oversized = rejectOversizedBody(request, MAX_AUDIO_BYTES + 1024 * 1024);
   if (oversized) return oversized;
@@ -141,7 +145,10 @@ export async function POST(request: Request) {
     );
 
     const refine=incomingForm.get("refine")==="1" && process.env.DICTATION_REVIEW!=="false";
-    return NextResponse.json(refine?{...result,...reviewDictation(result.transcript)}:result, { status: 200,headers:{"Cache-Control":"no-store"} });
+    return applyRateLimitHeaders(
+      NextResponse.json(refine?{...result,...reviewDictation(result.transcript)}:result, { status: 200,headers:{"Cache-Control":"no-store"} }),
+      limit
+    );
   } catch {
     return jsonError(
       "Voice transcription unavailable. Please try again or type.",

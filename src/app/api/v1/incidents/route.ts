@@ -5,7 +5,7 @@ import { REDACTED_COMPLAINT_PLACEHOLDER } from "@/lib/constants/enums";
 import { jsonError } from "@/lib/http/responses";
 
 export async function GET(request: Request) {
-  const authError = requireOfficerAuth(request);
+  const authError = await requireOfficerAuth(request);
   if (authError) return authError;
 
   const supabase = getSupabaseAdmin();

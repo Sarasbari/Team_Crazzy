@@ -6,7 +6,7 @@ import { webhookDeliveriesQuerySchema } from "@/lib/schemas";
 import { sanitizeWebhookPayload } from "@/lib/webhooks/outbox";
 
 export async function GET(request: Request) {
-  const authError = requireOfficerAuth(request);
+  const authError = await requireOfficerAuth(request);
   if (authError) return authError;
 
   const url = new URL(request.url);

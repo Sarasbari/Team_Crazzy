@@ -8,7 +8,7 @@ import {
 import { jsonError } from "@/lib/http/responses";
 
 export async function GET(request: Request) {
-  const authError = requireOfficerAuth(request);
+  const authError = await requireOfficerAuth(request);
   if (authError) return authError;
 
   const supabase = getSupabaseAdmin();
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const authError = requireOfficerAuth(request);
+  const authError = await requireOfficerAuth(request);
   if (authError) return authError;
 
   try {

@@ -80,6 +80,7 @@ test("Next.js server request spans emit http.request logs with route and trace i
   assert.equal(logs[0]!.route, "/api/v1/resolution");
   assert.equal(logs[0]!.method, "POST");
   assert.equal(logs[0]!.status, 200);
+  assert.equal(logs[0]!.source, "next");
   assert.equal(logs[0]!.duration_ms, 1250);
   assert.equal(logs[0]!.trace_id, "1346330bff8c035c294f718bee345c71");
 });

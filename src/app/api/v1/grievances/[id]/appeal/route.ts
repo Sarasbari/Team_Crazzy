@@ -4,7 +4,11 @@ import { ownsReceipt } from "@/lib/auth/receipt";
 import { citizenId } from "@/lib/auth/citizen";
 import { appealDeadlineFrom, isWithinAppealWindow } from "@/lib/engines/appeals";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
+import {
+  applyRateLimitHeaders,
+  enforceDistributedRateLimitDecision,
+  ROUTE_RATE_BUDGETS,
+} from "@/lib/http/rate-limit-redis";
 import { jsonError, normalizeGrievanceIdParam } from "@/lib/http/responses";
 
 const appealSchema = z.object({
@@ -17,12 +21,12 @@ const appealSchema = z.object({
  * Authenticated receipt holder only; idempotent; prevents duplicates on same decision.
  */
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  const limited = await enforceDistributedRateLimit(
+  const limit = await enforceDistributedRateLimitDecision(
     request,
     "appeals:create",
     ROUTE_RATE_BUDGETS["appeals:create"]
   );
-  if (limited) return limited;
+  if (limit.response) return limit.response;
 
   const { id } = await context.params;
   const grievanceId = normalizeGrievanceIdParam(id);
@@ -72,11 +76,24 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   // Idempotent replay check.
   const { data: existing } = await supabase
     .from("grievance_appeals")
-    .select("id, state, sla_due")
+    .select("id, state, sla_due, grievance_id")
     .eq("idempotency_key", idemKey)
     .maybeSingle();
   if (existing) {
-    return NextResponse.json({ ...existing, deduplicated: true }, { status: 200 });
+    if (existing.grievance_id !== grievanceId) {
+      return jsonError(
+        "This idempotency key was already used for a different grievance.",
+        409,
+        "IDEMPOTENCY_KEY_CONFLICT"
+      );
+    }
+    return applyRateLimitHeaders(
+      NextResponse.json(
+        { id: existing.id, state: existing.state, sla_due: existing.sla_due, deduplicated: true },
+        { status: 200 }
+      ),
+      limit
+    );
   }
 
   const actor = await citizenId(supabase, request);
@@ -102,5 +119,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return jsonError("Could not file appeal.", 500, "DB_ERROR");
   }
 
-  return NextResponse.json({ ...appeal, deduplicated: false }, { status: 201 });
+  return applyRateLimitHeaders(
+    NextResponse.json({ ...appeal, deduplicated: false }, { status: 201 }),
+    limit
+  );
 }

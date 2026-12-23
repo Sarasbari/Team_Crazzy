@@ -293,6 +293,95 @@ async function main() {
     assert.ok(Array.isArray(board.items));
   });
 
+  console.log("\nPublic Open311 adapter (read-only)");
+  let open311FirstId = "";
+  await step("citizen can read the 30 seeded Open311 services", async () => {
+    const res = await call("citizen", "/api/v1/open311/georeport/v2/services");
+    status(res, 200, "open311 services");
+    const services = json<
+      Array<{
+        service_code: string;
+        service_name: string;
+        description: string;
+        metadata: boolean;
+        type: string;
+        group: string;
+      }>
+    >(res, "open311 services");
+    assert.equal(services.length, 30);
+    for (const service of services) {
+      assert.match(service.service_code, /^C\d{3}$/);
+      assert.equal(typeof service.service_name, "string");
+      assert.equal(service.metadata, false);
+      assert.equal(service.type, "realtime");
+      assert.equal(typeof service.group, "string");
+    }
+  });
+  await step("Open311 request list is masked and excludes private fields", async () => {
+    const res = await call(
+      "citizen",
+      "/api/v1/open311/georeport/v2/requests?limit=5",
+    );
+    status(res, 200, "open311 requests");
+    const rows = json<
+      Array<{
+        service_request_id: string;
+        status: string;
+        status_notes: string;
+        service_code: string | null;
+        service_name: string | null;
+        requested_datetime: string;
+        updated_datetime: string;
+        address_area: string | null;
+      }>
+    >(res, "open311 requests");
+    assert.ok(rows.length > 0 && rows.length <= 5);
+    const allowed = new Set([
+      "service_request_id",
+      "status",
+      "status_notes",
+      "service_code",
+      "service_name",
+      "requested_datetime",
+      "updated_datetime",
+      "address_area",
+    ]);
+    for (const row of rows) {
+      assert.match(row.service_request_id, /^[0-9a-f-]{36}$/i);
+      assert.ok(row.status === "open" || row.status === "closed");
+      assert.ok(row.status_notes.length > 0);
+      for (const key of Object.keys(row)) {
+        assert.ok(allowed.has(key), `unexpected Open311 field: ${key}`);
+      }
+    }
+    open311FirstId = rows[0]!.service_request_id;
+  });
+  await step("Open311 request detail matches the list projection", async () => {
+    assert.ok(open311FirstId, "no Open311 request id was loaded");
+    const res = await call(
+      "citizen",
+      `/api/v1/open311/georeport/v2/requests/${open311FirstId}`,
+    );
+    status(res, 200, "open311 detail");
+    const rows = json<Array<{ service_request_id: string }>>(res, "open311 detail");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0]!.service_request_id, open311FirstId);
+    assert.doesNotMatch(
+      res.text,
+      /receipt_hash|complaint_text|identity_hiding|sensitive|public_request_id/i,
+    );
+  });
+  await step("Open311 unknown request id returns 404", async () => {
+    status(
+      await call(
+        "citizen",
+        "/api/v1/open311/georeport/v2/requests/00000000-0000-0000-0000-000000000000",
+      ),
+      404,
+      "open311 unknown detail",
+    );
+  });
+
   console.log("\nStaff sessions, role scopes and desk reads");
   for (const role of ["officer", "department", "worker", "admin"] as const) {
     await step(`${role} injected session is scoped correctly`, async () => {

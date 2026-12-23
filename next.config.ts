@@ -24,6 +24,10 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  allowedDevOrigins: [
+  "yash-ideapad-slim-3-15iah8.tail900624.ts.net",
+  "*.ts.net",
+],
   serverExternalPackages: [
     "@opentelemetry/api",
     "@opentelemetry/api-logs",

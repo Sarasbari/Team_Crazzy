@@ -1,5 +1,7 @@
 import { priorityIds } from "@/lib/officer-priority";
 import {
+  buildQueueCursorFilter,
+  compareQueueOrder,
   decodeQueueCursor,
   encodeQueueCursor,
   isStrictlyAfterCursor,
@@ -252,7 +254,10 @@ export async function getOfficerQueue(
     .order("created_at", { ascending: false })
     .order("submission_date", { ascending: false })
     .order("grievance_id",{ascending:false});
-  if (!decodedCursor) {
+  if (decodedCursor) {
+    query = query.or(buildQueueCursorFilter(decodedCursor));
+    query = query.range(0, limit);
+  } else {
     query = query.range(offset, offset + limit);
   }
 
@@ -440,10 +445,7 @@ export async function getOfficerQueue(
 
   items.sort((a, b) => {
     if (top) return top.indexOf(a.grievance_id) - top.indexOf(b.grievance_id);
-    if (a.data_origin !== b.data_origin) {
-      return a.data_origin === "LIVE" ? -1 : 1;
-    }
-    return b.created_at.localeCompare(a.created_at);
+    return compareQueueOrder(a, b);
   });
 
   const talukaHotspots = [...talukaCounts.entries()]

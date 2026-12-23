@@ -159,11 +159,27 @@ export async function checkDistributedRateLimit(params: {
   }
 }
 
-export async function enforceDistributedRateLimit(
+export interface DistributedRateLimitDecision {
+  /** Present when the request must be rejected (429 or fail-closed 503). */
+  response: NextResponse | null;
+  /** True when Redis was configured but unreachable and fallback/logic applied. */
+  degraded: boolean;
+}
+
+/** Copies the degraded fallback signal onto an otherwise allowed response. */
+export function applyRateLimitHeaders<T extends NextResponse>(
+  response: T,
+  decision: DistributedRateLimitDecision
+): T {
+  if (decision.degraded) response.headers.set("X-RateLimit-Degraded", "1");
+  return response;
+}
+
+export async function enforceDistributedRateLimitDecision(
   request: Request,
   scope: string,
   opts: { limit: number; windowMs: number; failClosed?: boolean; actor?: string }
-): Promise<NextResponse | null> {
+): Promise<DistributedRateLimitDecision> {
   const actor = opts.actor ?? getTrustedClientIp(request);
   const result = await checkDistributedRateLimit({
     scope,
@@ -181,7 +197,7 @@ export async function enforceDistributedRateLimit(
     );
     res.headers.set("Retry-After", String(result.retryAfterSeconds));
     res.headers.set("X-RateLimit-Degraded", "1");
-    return res;
+    return { response: res, degraded: true };
   }
 
   if (!result.allowed) {
@@ -194,8 +210,16 @@ export async function enforceDistributedRateLimit(
     res.headers.set("X-RateLimit-Limit", String(opts.limit));
     res.headers.set("X-RateLimit-Remaining", "0");
     if (result.degraded) res.headers.set("X-RateLimit-Degraded", "1");
-    return res;
+    return { response: res, degraded: result.degraded };
   }
 
-  return null;
+  return { response: null, degraded: result.degraded };
+}
+
+export async function enforceDistributedRateLimit(
+  request: Request,
+  scope: string,
+  opts: { limit: number; windowMs: number; failClosed?: boolean; actor?: string }
+): Promise<NextResponse | null> {
+  return (await enforceDistributedRateLimitDecision(request, scope, opts)).response;
 }

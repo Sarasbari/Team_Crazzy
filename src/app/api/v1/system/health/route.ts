@@ -4,8 +4,10 @@ import { getSupabaseAdmin } from "@/lib/db/supabase";
 export const dynamic = "force-dynamic";
 
 /**
- * Lightweight liveness/readiness probe. Public and intentionally discloses no
- * configuration details beyond whether the database is reachable.
+ * Lightweight liveness/readiness probe. Public on the app server and
+ * intentionally discloses no configuration details beyond whether the database
+ * is reachable. The local demo portal gateway exposes it only on the admin
+ * portal so the training portals stay role-isolated.
  */
 export async function GET() {
   const startedAt = Date.now();

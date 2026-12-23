@@ -5,7 +5,11 @@ import { digest, newReceipt } from "@/lib/auth/receipt";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
 import { inferTalukaFromLocality, normalizeLocality, normalizeTaluka } from "@/lib/constants/nanded";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { enforceDistributedRateLimit, ROUTE_RATE_BUDGETS } from "@/lib/http/rate-limit-redis";
+import {
+  applyRateLimitHeaders,
+  enforceDistributedRateLimitDecision,
+  ROUTE_RATE_BUDGETS,
+} from "@/lib/http/rate-limit-redis";
 import { jsonError } from "@/lib/http/responses";
 import { toPublicOpen311Request } from "@/lib/open311";
 
@@ -19,12 +23,12 @@ import { toPublicOpen311Request } from "@/lib/open311";
  */
 
 export async function GET(request: Request) {
-  const limited = await enforceDistributedRateLimit(
+  const rateLimit = await enforceDistributedRateLimitDecision(
     request,
     "open311:read",
     ROUTE_RATE_BUDGETS["open311:read"]
   );
-  if (limited) return limited;
+  if (rateLimit.response) return rateLimit.response;
 
   const url = new URL(request.url);
   const serviceCode = url.searchParams.get("service_code")?.trim() || null;
@@ -48,10 +52,13 @@ export async function GET(request: Request) {
   const { data, error } = await query;
   if (error) return jsonError("Could not load Open311 requests.", 500, "DB_ERROR");
 
-  return NextResponse.json((data ?? []).map(toPublicOpen311Request), {
-    status: 200,
-    headers: { "Cache-Control": "public, max-age=60" },
-  });
+  return applyRateLimitHeaders(
+    NextResponse.json((data ?? []).map(toPublicOpen311Request), {
+      status: 200,
+      headers: { "Cache-Control": "public, max-age=60" },
+    }),
+    rateLimit
+  );
 }
 
 const open311CreateSchema = z.object({
@@ -63,12 +70,12 @@ const open311CreateSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const limited = await enforceDistributedRateLimit(
+  const rateLimit = await enforceDistributedRateLimitDecision(
     request,
     "open311:write",
     ROUTE_RATE_BUDGETS["open311:write"]
   );
-  if (limited) return limited;
+  if (rateLimit.response) return rateLimit.response;
 
   const supabase = getSupabaseAdmin();
   const actor = await citizenId(supabase, request);
@@ -118,13 +125,16 @@ export async function POST(request: Request) {
     .select("public_request_id")
     .single();
 
-  return NextResponse.json(
-    [
-      {
-        service_request_id: pubRow?.public_request_id ?? null,
-        service_notice: "Request recorded via Open311 adapter and queued for policy review.",
-      },
-    ],
-    { status: 201, headers: { "Cache-Control": "no-store" } }
+  return applyRateLimitHeaders(
+    NextResponse.json(
+      [
+        {
+          service_request_id: pubRow?.public_request_id ?? null,
+          service_notice: "Request recorded via Open311 adapter and queued for policy review.",
+        },
+      ],
+      { status: 201, headers: { "Cache-Control": "no-store" } }
+    ),
+    rateLimit
   );
 }
