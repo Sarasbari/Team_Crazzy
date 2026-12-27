@@ -14,7 +14,7 @@ export function intervention(c:DistrictCase, now:number){
   if(c.alert||remaining<=86400000)return "risk";
   return null;
 }
-const order=["urgent","challenge","owner","blocked","repeat","risk","late"];
+const order=["urgent","challenge","owner","blocked","late","repeat","risk"];
 export function morningBrief<T extends DistrictCase>(rows:T[], now:number){
  const ranked=rows.flatMap(row=>{
    const issue=intervention(row,now);
