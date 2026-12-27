@@ -10,14 +10,14 @@ const copy = {
     title: ["Your city.", "Your ", "voice"],
     voice: "Record voice",
     type: "Type report",
-    track: "Track ID",
+    track: "Track a report",
     play: "Play",
     pause: "Pause",
     replay: "Replay",
     steps: [
       "Speak or type in your language.",
-      "Review details and department.",
-      "Save your ID to track progress.",
+      "Check your details before sending.",
+      "Follow updates in My Cases.",
     ],
     scenes: [
       "A resident reports a water leak.",
@@ -37,7 +37,7 @@ const copy = {
     replay: "फिर से देखें",
     steps: [
       "अपनी भाषा में बोलें या लिखें।",
-      "विवरण और विभाग जाँचें।",
+      "भेजने से पहले जानकारी जाँचें।",
       "स्थिति जानने के लिए आईडी रखें।",
     ],
     scenes: [
@@ -209,7 +209,7 @@ export function Welcome({
                 <span>
                   <Mic size={19} />
                 </span>
-                {lang==="mr"?"बोला किंवा लिहा":lang==="hi"?"बोलें या लिखें":"Speak or type"}
+                {lang==="mr"?"बोला किंवा लिहा":lang==="hi"?"बोलें या लिखें":"Report a problem"}
               </button>
             )}
             {training && <button className={training ? "pc-primary" : undefined} onClick={() => start("edit")}>
@@ -241,7 +241,7 @@ export function Welcome({
                   ? {
                       en: [
                         "Describe the issue in your own words.",
-                        "Add a photo, pin or landmark.",
+                        "Check your report before sending.",
                         "Keep your receipt to follow the repair.",
                       ],
                       hi: [

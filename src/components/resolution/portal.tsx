@@ -1,4 +1,6 @@
 "use client";
+import {dueDate,staffName} from "./staff-copy";
+import {publicLabel} from "../citizen/public-label";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { ClipboardCheck, Building2, HardHat, ShieldCheck } from "lucide-react";
@@ -20,6 +22,7 @@ import { CitizenDesk } from "./citizen";
 import "../../app/staff.css";
 import { StaffScene } from "./staff-scene";
 import {StaffDestination} from "./staff-tools";
+import {queueViews} from "@/lib/engines/staff-queue";
 import {DeskPage,stages} from "./pages";
 import {ScreenMenu} from "../showcase/navigation";
 import {caption,type Screen} from "../showcase/screens";
@@ -198,6 +201,8 @@ export function ResolutionPortal({
   const [success, setSuccess] = useState(false);
   const dirty = useRef(false);
   const [screen,openPage]=useState<Screen>();
+  // Keep the displayed range tied to the rows that have actually arrived.
+  const [loaded,setLoaded]=useState<{screen?:Screen;page:number;size:number}>({page,size});
   const [admin, setAdmin] = useState(false);
   const [operations, setOperations] = useState(false);
   const [unit, setUnit] = useState("");
@@ -279,7 +284,7 @@ export function ResolutionPortal({
         background.current = false;
         try {
           const data = await api<Desk>(
-            { op: "list", filter: tab, offset: (page - 1) * size, limit: size, search },
+            { op: "list", filter: screen&&Object.hasOwn(queueViews,screen)?"view:"+screen:tab, offset: (page - 1) * size, limit: size, search },
             undefined,
             ctrl.signal,
           );
@@ -288,6 +293,7 @@ export function ResolutionPortal({
             setPage(Math.max(1, Math.ceil(data.total / size)));
             return;
           }
+          setLoaded({screen,page,size});
           setDesk(data);
           hasDeskRef.current = true;
           setLogin(false);
@@ -313,7 +319,7 @@ export function ResolutionPortal({
       ctrl.abort();
       clearTimeout(timeout);
     };
-  }, [enabled, staff, version, page, size, tab, search, lang, login]);
+  }, [enabled, staff, version, page, size, tab, search, lang, login, screen]);
   async function account(payload: Record<string, unknown>) {
     if (!safe()) return;
     reset();
@@ -410,7 +416,7 @@ export function ResolutionPortal({
           </button>
         </nav>}
         {isolated&&desk?.trainingPeople&&<label className="pc-person">
-          {t("Training account","प्रशिक्षण खाता","प्रशिक्षण खाते")}
+          {t("Demo","डेमो","डेमो")}
           <select value={desk.person} disabled={busy} onChange={e=>{
             if(!safe())return;
             const destination=new URL(location.href);
@@ -418,7 +424,10 @@ export function ResolutionPortal({
             destination.searchParams.set("lang",lang);
             window.location.href=destination.href;
           }}>
-            {desk.trainingPeople.map(name=><option key={name} value={name}>{name} {catalog.departments.find(d=>name.endsWith(d.id))?.name}</option>)}
+            {desk.trainingPeople.map(name=>{
+              const unit=catalog.departments.find(d=>name.endsWith(d.id));
+              return <option key={name} value={name}>{unit?(name.startsWith("Relief ")?staffName(t,name)+" · ":"")+publicLabel(t,unit.id):name}</option>
+            })}
           </select>
         </label>}
         <LanguageBar lang={lang} change={setLang}/>
@@ -583,21 +592,15 @@ export function ResolutionPortal({
                 <div className="sd-banner">
                   <div className="sd-heading">
                     <div className="pc-eyebrow">
-                      {desk.district} · {word(t, desk.role)}
-                      {desk.role !== "officer" && " · " + desk.person}
+                      {desk.district} · {person==="admin"?t("District Collector","जिलाधिकारी","जिल्हाधिकारी"):person==="department"?t("Department head","विभाग प्रमुख","विभाग प्रमुख"):word(t,desk.role)}
                     </div>
                     <h1>
                       {person === "officer"
-                        ? t(
-                            desk.person + "’s desk",
-                            desk.person + " का डेस्क",
-                            desk.person + " यांचे काम",
-                          )
+                        ? t("Case review","मामलों की समीक्षा","तक्रार आढावा")
                         : person === "worker"
                           ? t("Field visits", "स्थल दौरे", "क्षेत्रभेटी")
                           : person === "department"
-                            ? (catalog.departments.find((d) => d.id === desk.department)?.name ??
-                              word(t, "department"))
+                            ? (desk.department?publicLabel(t,desk.department):word(t,"department"))
                             : t("District overview", "ज़िला अवलोकन", "जिल्हा आढावा")}
                       <em>.</em>
                     </h1>
@@ -609,9 +612,12 @@ export function ResolutionPortal({
                           onClick={() => filter(k)}
                         >
                           <b>{k === "all" ? all : (counts[k] ?? 0)}</b>
-                          {k === "all"
-                            ? t("All reports", "सभी शिकायतें", "सर्व तक्रारी")
-                            : person==="officer"&&k==="VERIFY"?t("Pending completion","पूर्णता लंबित","पूर्णत्व प्रलंबित"):word(t, k)}
+                          {k==="all" ? person==="worker"?t("All visits","सभी दौरे","सर्व भेटी"):t("All reports","सभी शिकायतें","सर्व तक्रारी")
+                            : person==="officer"&&k==="VERIFY"?t("Check work","काम जाँचें","काम तपासा")
+                            : person==="worker"&&k==="ALLOCATED"?t("To start","शुरू करें","सुरू करा")
+                            : person==="department"&&k==="ASSIGNED"?t("To accept","स्वीकार करें","स्वीकारा")
+                            : person==="department"&&k==="ACKNOWLEDGED"?t("To assign","काम सौंपें","काम नेमा")
+                            : word(t,k)}
                         </button>
                       ))}
                     </div>
@@ -638,7 +644,7 @@ export function ResolutionPortal({
                       aria-pressed={!admin && !operations && tab === "exceptions"}
                       onClick={() => filter("exceptions")}
                     >
-                      {t("Exceptions", "अपवाद", "अपवाद")}
+                      {t("Needs attention","ध्यान दें","लक्ष द्या")}
                     </button>
                     <button
                       aria-pressed={operations}
@@ -652,7 +658,7 @@ export function ResolutionPortal({
                     >
                       {person === "admin"
                         ? t("Outcomes", "परिणाम", "निकाल")
-                        : t("Parallel tasks", "समानांतर कार्य", "समांतर कामे")}
+                        : t("Shared work","साझा काम","सामायिक काम")}
                     </button>
                     {person === "admin" && (
                       <button
@@ -701,7 +707,7 @@ export function ResolutionPortal({
                     {t("Saved. The queue has been updated.", "सहेजा गया।", "जतन केले.")}
                   </p>
                 )}
-                {person==="admin"&&!screen&&!operations&&!admin&&tab==="all"&&!search&&<DistrictBoard t={t} catalog={catalog} version={version} demo={demo||isolated} open={id=>{filter("all");setSearch(id);setSelected(id)}}/>}
+                {person==="admin"&&!screen&&!operations&&!admin&&tab==="all"&&!search&&<DistrictBoard total={all} t={t} catalog={catalog} version={version} demo={demo||isolated} open={id=>{filter("all");setSearch(id);setSelected(id)}}/>}
                 {screen?<section className="js-connected" aria-busy={busy} data-screen={screen}>
                   <h1>{caption(screen,t)}</h1>
                   {error? <button onClick={refresh}>{t("Retry","फिर प्रयास करें","पुन्हा प्रयत्न करा")}</button>:
@@ -711,8 +717,9 @@ export function ResolutionPortal({
                     <p>{t("Select an authorised training account for this desk.","अधिकृत प्रशिक्षण खाता चुनें।","अधिकृत प्रशिक्षण खाते निवडा.")}</p>):
                   desk.role==="admin"&&["directory","access","audit","settings"].includes(screen)?
                     <Admin key={screen} start={screen==="audit"?2:screen==="settings"?1:0} desk={desk} t={t} reload={done} catalog={catalog}/>:
+                    loaded.screen!==screen?<progress/>:
                     <DeskPage key={screen} desk={desk} catalog={catalog} t={t} screen={screen} selected={selected} select={setSelected} reload={done} safe={safe}
-                      dirty={v=>{dirty.current=v}} page={page} size={size} move={(n,s)=>{setSize(s);setPage(n);setSelected("")}}
+                      dirty={v=>{dirty.current=v}} page={loaded.page} size={loaded.size} move={(n,s)=>{setSize(s);setPage(n);setSelected("")}}
                       search={search} find={v=>{setSearch(v);setPage(1);setSelected("")}}/>}
                 </section>:operations ? (
                   person === "admin" ? (
@@ -761,7 +768,7 @@ export function ResolutionPortal({
 
                         <div className="rv-flex">
                           <input
-                            placeholder="GRV-00801 · C007 · D003"
+                            placeholder={t("Search by report number","शिकायत क्रमांक खोजें","तक्रार क्रमांक शोधा")}
                             aria-label={t("Search","खोजें","शोधा")}
                             maxLength={60}
                             value={search}
@@ -785,7 +792,7 @@ export function ResolutionPortal({
                               </option>
                             )}
                             <option value="due">{t("Overdue", "विलंबित", "विलंबित")}</option>
-                            <option value="exceptions">{t("Exceptions", "अपवाद", "अपवाद")}</option>
+                            <option value="exceptions">{t("Needs attention","ध्यान दें","लक्ष द्या")}</option>
                             {tabs.map((k) => (
                               <option key={k} value={k}>
                                 {word(t, k)}
@@ -808,7 +815,7 @@ export function ResolutionPortal({
                             }}
                           >
                             <span>
-                              <code>{r.report}</code> · {r.category} {lang==="en"?r.department:catalog.departments.find(d=>d.id===r.department)?.name??r.department}
+                              <code>{r.report}</code>{r.department&&!r.protected&&(person==="officer"||person==="admin")&&" · "+publicLabel(t,r.department)}
                             </span>
                             <strong>{caseHeading(t,r)}</strong>
                             {r.hasSite && (
@@ -817,7 +824,7 @@ export function ResolutionPortal({
                               </small>
                             )}
                             <span>
-                              {word(t, r.stage)} · {date(r.due,t)}
+                              {word(t, r.stage)} · {dueDate(t,r.due)}
                             </span>
                           </button>
                         ))}
@@ -825,8 +832,8 @@ export function ResolutionPortal({
                         <ReportPager
                           lang={lang}
                           total={desk.total}
-                          page={page}
-                          size={size}
+                          page={loaded.page}
+                          size={loaded.size}
                           onPage={(n) => {
                             if (safe()) {
                               setPage(n);
@@ -872,7 +879,7 @@ export function ResolutionPortal({
                             ‹ {t("Previous", "पिछला", "मागील")}
                           </button>
                           <span>
-                            {(page - 1) * size + idx + 1} / {desk.total}
+                            {(loaded.page - 1) * loaded.size + idx + 1} / {desk.total}
                           </span>
                           <button
                             disabled={busy || (page - 1) * size + idx + 1 >= desk.total}

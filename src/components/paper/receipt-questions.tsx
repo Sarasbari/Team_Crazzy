@@ -1,7 +1,7 @@
 "use client";
 import {useState} from "react";
 import {type Copy, type Row, word,date} from "../resolution/model";
-import {catalogLabel} from "@/lib/i18n/catalog";
+import {publicLabel} from "../citizen/public-label";
 
 // All answers are derived from the already-authorized receipt. Questions stay in memory.
 export function ReceiptQuestions({row,t}:{row:Row;t:Copy}){
@@ -17,7 +17,7 @@ export function ReceiptQuestions({row,t}:{row:Row;t:Copy}){
        t("Explain the problem below and select the unresolved or appeal option. A question alone does not reopen a case.","नीचे कारण लिखकर आपत्ति दर्ज करें। केवल सवाल से मामला नहीं खुलता।","खाली कारण लिहून आक्षेप नोंदवा. फक्त प्रश्नाने तक्रार पुन्हा उघडत नाही."):
        t("The report is still active.","शिकायत सक्रिय है।","तक्रार सुरू आहे.");
    if(asked===owner||/who|department|विभाग|किसके|कोणाकडे/i.test(asked))
-     return row.protected?t("Protected review","सुरक्षित समीक्षा","संरक्षित तपासणी"):row.department?catalogLabel(t,row.department,row.department):t("District office","जिला कार्यालय","जिल्हा कार्यालय");
+     return row.protected?t("Protected review","सुरक्षित समीक्षा","संरक्षित तपासणी"):row.department?publicLabel(t,row.department):t("District office","जिला कार्यालय","जिल्हा कार्यालय");
    if(asked===when||/last|update|बदल|कब|कधी/i.test(asked))
      return last?word(t,last.stage)+" · "+date(last.at,t)+" IST":t("No update recorded.","अपडेट नहीं है।","नोंद उपलब्ध नाही.");
    if(asked===status||/status|where|track|स्थिति|स्थिती|कुठे/i.test(asked))return row.report+" · "+word(t,row.stage);

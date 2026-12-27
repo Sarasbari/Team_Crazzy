@@ -1,4 +1,5 @@
 "use client";
+import {publicLabel} from "../citizen/public-label";
 import {useState,useEffect} from "react";
 import {trainingHeaders,type Copy,type Catalog,type Row} from "./model";
 import {Village} from "../citizen/village";
@@ -31,24 +32,27 @@ export function RoutingReview({row,t,catalog}:{row:Row;t:Copy;catalog:Catalog}){
    finally{wait(false)}
  }
  return <section className="pc-review">
- <button type="button" disabled={busy} onClick={()=>load()}>{t("Check routing and SLA","विभाग और समय सीमा जाँचें","विभाग व मुदत तपासा")}</button>
+ <button type="button" disabled={busy} onClick={()=>load()}>{t("Review routing and deadline","विभाग और समय सीमा जाँचें","विभाग आणि मुदत तपासा")}</button>
  {error&&<p role="alert">{t("Review unavailable. Check the case manually.","मैन्युअल जाँच करें।","स्वतः तपासा.")}</p>}
  {data&&<div className="pn-fold">
- <b>{t("Why this route?","यह विभाग क्यों?","हा विभाग का?")} · {row.category} → {data.department} · {row.days} {t("days","दिन","दिवस")}</b>
- {data.deadline&&<p role="status">Training deadline · {data.deadline.event} · {data.deadline.count} alert(s) · Mock webhook {data.deadline.delivery}</p>}
- {data.narration&&<p><b>{data.fallback?t("Policy summary","नीति सारांश","धोरण सारांश"):t("AI rationale · Unverified","एआई विवरण · अपुष्ट","एआय स्पष्टीकरण · अप्रमाणित")}</b> {data.reason} · {data.narration}</p>}
- {!!data.retrieval?.length&&<details><summary>{t("Semantic matches","समान शिकायतें","समान तक्रारी")}</summary>
+ <b>{t("Why this route?","यह विभाग क्यों?","हा विभाग का?")} · {publicLabel(t,row.category)} → {publicLabel(t,data.department)} · {row.days} {t("days","दिन","दिवस")}</b>
+ {data.deadline&&<p role="status">{t("Deadline alerts in demo","डेमो में समय सीमा अलर्ट","डेमोमधील मुदतीच्या सूचना")} · {data.deadline.count}</p>}
+ {data.narration&&<p><b>{data.fallback?t("Policy summary","नीति सारांश","धोरण सारांश"):t("AI rationale · Unverified","एआई विवरण · अपुष्ट","एआय स्पष्टीकरण · अप्रमाणित")}</b> {data.narration}</p>}
+ {!!data.retrieval?.length&&<details><summary>{t("Similar cases","समान शिकायतें","समान तक्रारी")}</summary>
  {data.retrieval.map(r=><p key={r.id}>{r.id} · {Math.round(r.similarity*100)}%</p>)}</details>}
- {data.rules?.length?<p>{data.rules.join(" · ")}</p>:null}
- {data.proposal&&<p>{t("Review this past intervention before acting","कार्रवाई से पहले पुराना उपाय जाँचें","कारवाईपूर्वी हा पूर्वीचा उपाय तपासा")} · {data.proposal.id} · {data.proposal.intervention}</p>}
+ <details><summary>{t("Decision record","निर्णय का विवरण","निर्णयाचा तपशील")}</summary>
+ <p>{data.reason} · {data.rules?.join(" · ")}</p>
+ {data.deadline&&<p>{t("Simulated delivery","डेमो संदेश","डेमो संदेश")} · {data.deadline.event} · {data.deadline.delivery}</p>}
  {data.trace&&<a href={data.trace} target="_blank" rel="noreferrer">{t("View decision trace","निर्णय का विवरण","निर्णयाचा तपशील")} ↗</a>}
+ </details>
+ {data.proposal&&<p>{t("Review this past intervention before acting","कार्रवाई से पहले पुराना उपाय जाँचें","कारवाईपूर्वी हा पूर्वीचा उपाय तपासा")} · {data.proposal.id} · {data.proposal.intervention}</p>}
  {data.assessment?<p>{t("AI estimate · Unverified","एआई अनुमान · अपुष्ट","एआय अंदाज · अप्रमाणित")} · {Math.round(data.assessment.confidence*100)}% · {data.assessment.sentiment} · {data.assessment.summary}</p>:
  <p>{t("Training match only. Model confidence and sentiment unavailable.","प्रशिक्षण मिलान। एआई अनुमान उपलब्ध नहीं।","सरावातील जुळणी. एआय अंदाज उपलब्ध नाही.")}</p>}
- {data.archive?.length?<details><summary>{t("District archive · Word similarity","जिला संग्रह · शब्द समानता","जिल्हा संग्रह · शब्द साम्य")}</summary>
+ {data.archive?.length?<details><summary>{t("Other possible matches","जिला संग्रह · शब्द समानता","जिल्हा संग्रह · शब्द साम्य")}</summary>
  {data.archive.map(c=><p key={c.id}>{c.id} · {Math.round(c.similarity*100)}%</p>)}</details>:null}
- <p><strong>{data.department} · {t("SLA risk","समय सीमा जोखिम","मुदतीचा धोका")} {data.sla.risk_band}</strong> · {data.sla.resolved_sample_size} {t("resolved","हल","निकाली")} · {data.sla.open_backlog} {t("open","खुले","खुल्या")}</p>
- {data.suggestion&&<p>{ai?"Gemini":t("Closest historical category","मिलती हुई श्रेणी","जुळणारी श्रेणी")} · {catalog.categories.find(c=>c.id===data.suggestion)?.name??data.suggestion}</p>}
- {data.ai&&<button type="button" disabled={busy} onClick={()=>load(undefined,true)}>{t("Send to Gemini for classification","Gemini से वर्गीकरण","Gemini द्वारे वर्गीकरण")}</button>}
+ <p><strong>{t("Delay risk","समय सीमा जोखिम","मुदतीचा धोका")} {data.sla.risk_band}</strong> · {data.sla.resolved_sample_size} {t("resolved","हल","निकाली")} · {data.sla.open_backlog} {t("open","खुले","खुल्या")}</p>
+ {data.suggestion&&<p>{ai?"AI":t("Closest historical category","मिलती हुई श्रेणी","जुळणारी श्रेणी")} · {catalog.categories.find(c=>c.id===data.suggestion)?.name??data.suggestion}</p>}
+ {data.ai&&<button type="button" disabled={busy} onClick={()=>load(undefined,true)}>{t("Ask AI to check the category","एआई से श्रेणी जाँचें","एआयने प्रकार तपासा")}</button>}
  <p>{t("Possible repeats in this locality within 90 days. Linking keeps each receipt separate.","90 दिनों के संभावित दोहराव। रसीदें अलग रहेंगी।","९० दिवसांतील संभाव्य पुनरावृत्ती. पावत्या स्वतंत्र राहतील.")}</p>
  {data.incident&&<strong>{data.incident}</strong>}
  {data.related.length===0&&<p>{t("No matches","कोई मेल नहीं","जुळणारे अहवाल नाहीत")}</p>}

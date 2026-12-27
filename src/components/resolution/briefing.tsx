@@ -1,4 +1,6 @@
 "use client";
+import {staffName,dueDate} from "./staff-copy";
+import {useState} from "react";
 import { GeoMap } from "./geo";
 import { date, word, type Catalog, type Copy, type Desk } from "./model";
 
@@ -15,6 +17,7 @@ export function Briefing({
   open: (id: string) => void;
   catalog: Catalog;
 }) {
+  const [expanded,setExpanded]=useState(false);
   const reasons = [
     "",
     t("Needs review", "समीक्षा", "पुनरावलोकन"),
@@ -66,6 +69,7 @@ export function Briefing({
             )}
           </p>
         </details>
+        <details><summary>{t("Compare departments","विभागों की तुलना","विभागांची तुलना")}</summary>
         <div className="rv-scroll">
           <table>
             <thead>
@@ -98,7 +102,7 @@ export function Briefing({
               ))}
             </tbody>
           </table>
-        </div>
+        </div></details>
         <details>
           <summary>
             {t("Evidence access history", "प्रमाण का इतिहास", "पुरावा इतिहास")} ·{" "}
@@ -140,7 +144,7 @@ export function Briefing({
           )}
           {crew.map((m) => (
             <div key={m.id}>
-              <b>{m.person}</b>
+              <b>{staffName(t,m.person)}</b>
               <span className="sd-meter">
                 <i style={{ width: (100 * desk.loads![m.id]!) / peak + "%" }} />
               </span>
@@ -152,7 +156,7 @@ export function Briefing({
         </div>
       )}
       <div className="rv-focus">
-        {desk.focus?.map((x, i) => (
+        {desk.focus?.slice(0,expanded?undefined:3).map((x, i) => (
           <button
             type="button"
             key={x.report}
@@ -167,11 +171,14 @@ export function Briefing({
             </span>
             <span>
               <strong>{reasons[x.urgency]}</strong>
-              <small>{x.due ? date(x.due,t) + " IST" : "—"}</small>
+              <small>{x.due ? dueDate(t,x.due) : "—"}</small>
             </span>
           </button>
         ))}
       </div>
+      {(desk.focus?.length??0)>3&&<button type="button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>
+        {expanded?t("Show fewer","कम दिखाएँ","कमी दाखवा"):t("Show all","सब दिखाएँ","सर्व दाखवा")+" ("+desk.focus?.length+")"}
+      </button>}
       {!desk.focus?.length && (
         <p>{t("No active cases.", "सक्रिय शिकायत नहीं।", "सक्रिय तक्रारी नाहीत.")}</p>
       )}

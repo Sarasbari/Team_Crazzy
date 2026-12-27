@@ -1,9 +1,10 @@
 "use client";
 
+import {EvidenceNotices} from "../paper/evidence-check";
 import { useEffect, useState } from "react";
 import { Bell, Compass, House, MapPin, PenLine, Star } from "lucide-react";
 import { NANDED_HQ_LOCALITIES } from "@/lib/constants/nanded";
-import { catalogLabel } from "@/lib/i18n/catalog";
+import {publicLabel} from "./public-label";
 import type { Filters, Page, Issue, Subscription, Point } from "@/lib/discovery";
 import type { Copy } from "@/components/resolution/model";
 import { IssueMap } from "./issue-map";
@@ -61,8 +62,7 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
     following:t("Following","फ़ॉलो कर रहे हैं","फॉलो करत आहात"),resolved:t("Resolved","हल किया गया","निराकरण झाले"),
     inbox:t("Inbox","इनबॉक्स","इनबॉक्स"),
   };
-  const categoryEn: Record<string, string> = { C001: "Road damage", C003: "Pipeline leak", C007: "Open dumping" };
-  const categoryName=(code:string)=>catalogLabel(t,code,categoryEn[code]??code);
+  const categoryName=(code:string)=>publicLabel(t,code);
   const statuses:Record<string,string>={"Submitted":t("Submitted","दर्ज","दाखल"),"In Progress":t("In progress","कार्य जारी","काम सुरू"),
     Resolved:labels.resolved,Closed:t("Closed","बंद","बंद"),published:t("Published","प्रकाशित","प्रकाशित"),overdue:t("Overdue","समय सीमा पार","मुदत संपली")};
   const reasons={home:t("In your home area","आपके क्षेत्र में","तुमच्या परिसरात"),area:t("Followed locality","चुना क्षेत्र","निवडलेला परिसर"),
@@ -161,13 +161,13 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
         <button type="button" onClick={()=>{page(undefined);nextMail(undefined);reload();}}>{t("Refresh","रीफ़्रेश","रीफ्रेश")}</button>
         <button type="button" onClick={back}>{t("Back home","होम पर लौटें","मुख्यपृष्ठावर परत")}</button>
       </div>
-      {data?.home && <p>{t("Saved home","घर","घर")} · {data.home}</p>}
+      {inbox&&<EvidenceNotices key={revision} t={t} access={token}/> }{!inbox&&data?.home && <p>{t("Saved home","घर","घर")} · {data.home}</p>}
       {(failed || feed?.error || detail?.error || messages?.error) && <p role="alert">{t("Unavailable. Refresh or sign in again.","उपलब्ध नहीं। रीफ़्रेश करें या दोबारा साइन इन करें।","उपलब्ध नाही. रीफ्रेश करा किंवा पुन्हा साइन इन करा.")}</p>}
       {selected ? <>
         <button type="button" onClick={()=>{open("");reload();}}>← {labels[mode]}</button>
         {item && <article>
           <h3>{categoryName(item.category)}</h3>
-          <p>{item.locality} · {catalogLabel(t,item.department)} · {statuses[item.status]}</p>
+          <p>{item.locality} · {publicLabel(t,item.department)} · {statuses[item.status]}</p>
           <a href={"#issue="+item.id}>{t("Issue link","समस्या का लिंक","समस्येची लिंक")}</a>
           {item.affected!==undefined && <p>{t("Affected","प्रभावित","बाधित")} · {item.affected}</p>}
           {item.confirmations!==undefined && <p>{t("Community confirmations","स्थानीय पुष्टि","स्थानिक पुष्टी")} · {item.confirmations}</p>}
@@ -192,20 +192,20 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
         {process.env.NEXT_PUBLIC_M4_VILLAGE==="true" && process.env.NEXT_PUBLIC_M5_INTELLIGENCE==="true" && token &&
           <IntelligenceInbox token={token} t={t} revision={revision}/>}
         {process.env.NEXT_PUBLIC_M3_COLLECTIVE==="true" && token &&
-          <CollectiveInbox t={t} token={token} revision={revision} open={open}/>}
+          <details><summary>{t("Community activity","समुदाय की गतिविधियाँ","समुदायातील घडामोडी")}</summary><CollectiveInbox t={t} token={token} revision={revision} open={open}/></details>}
         {token && <details>
           <summary>{t("Followed updates","फ़ॉलो किए अपडेट","फॉलो केलेले अपडेट")}</summary>
           {data && <>
           <label><input type="checkbox" checked={!!data.daily} disabled={busy} onChange={e=>void mutate({
-            op:"preferences",daily:e.target.checked,quiet:!!data.quiet})}/>{t("Daily batch at 8 am IST","रोज़ सुबह 8 बजे","दररोज सकाळी ८ वाजता")}</label>
+            op:"preferences",daily:e.target.checked,quiet:!!data.quiet})}/>{t("Daily summary at 8 am","रोज़ सुबह 8 बजे","दररोज सकाळी ८ वाजता")}</label>
           <label><input type="checkbox" checked={!!data.quiet} disabled={busy} onChange={e=>void mutate({
-            op:"preferences",daily:!!data.daily,quiet:e.target.checked})}/>{t("Quiet hours · 10 pm to 8 am IST","शांत समय · रात 10 से सुबह 8","शांत वेळ · रात्री १० ते सकाळी ८")}</label>
+            op:"preferences",daily:!!data.daily,quiet:e.target.checked})}/>{t("Mute alerts from 10 pm to 8 am","शांत समय · रात 10 से सुबह 8","शांत वेळ · रात्री १० ते सकाळी ८")}</label>
           </>}
         </details>}
         {messages?.value?.messages.map(e=><article key={e.event}>
           <small>{date(e.at)}</small>
           <h3>{e.category?categoryName(e.category):e.receipt} · {statuses[e.label]}</h3>
-          <p>{e.locality??catalogLabel(t,e.department??"")} {e.due && " · "+t("Due","समय सीमा","मुदत")+" "+date(e.due)}</p>
+          <p>{[e.locality||(e.department?publicLabel(t,e.department):""),e.due&&t("Due","समय सीमा","मुदत")+" "+date(e.due)].filter(Boolean).join(" · ")}</p>
           <div className={s.row}>
             {e.id && <button type="button" onClick={()=>open(e.id!)}>{t("View timeline","घटनाक्रम","घटनाक्रम")}</button>}
             {!e.seen && <button type="button" disabled={busy} onClick={()=>void mutate({op:"seen",event:e.event})}>{t("Mark read","पढ़ा हुआ चिह्नित करें","वाचले म्हणून नोंदवा")}</button>}
@@ -224,7 +224,7 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
             {select(t("Radius","दूरी","अंतर"),String(filter.radius),{"500":"500 m","1000":"1 km","5000":"5 km","10000":"10 km"},v=>change({radius:Number(v) as Filters["radius"]}))}
           </div>
           {geo && <p>{t("Current location · distances to area centres","वर्तमान स्थान से क्षेत्र केंद्रों की दूरी","सध्याच्या ठिकाणापासून केंद्रांचे अंतर")}</p>}
-          {manual && <p role="status">{denied?t("Location unavailable or stale. Choose a locality.","स्थान उपलब्ध नहीं। क्षेत्र चुनें।","स्थान उपलब्ध नाही. परिसर निवडा."):t("Choose a locality or use GPS.","क्षेत्र चुनें या GPS का उपयोग करें।","परिसर निवडा किंवा GPS वापरा.")}</p>}
+          {manual && <p role="status">{denied?t("We couldn’t find your location. Choose a locality.","स्थान उपलब्ध नहीं। क्षेत्र चुनें।","स्थान उपलब्ध नाही. परिसर निवडा."):t("Choose a locality or use GPS.","क्षेत्र चुनें या GPS का उपयोग करें।","परिसर निवडा किंवा GPS वापरा.")}</p>}
         </>}
         <div className={s.filters}>
           {select(t("Locality","क्षेत्र","परिसर"),area,{"":nearby?"—":all,...Object.fromEntries(NANDED_HQ_LOCALITIES.map(a=>[a,a]))},
@@ -236,9 +236,9 @@ export function Discovery({token,t,report,initialMode,issue,back}:{token?:string
         <details>
           <summary>{t("Search and filters","खोज और फ़िल्टर","शोध आणि फिल्टर")}</summary>
           <div className={s.filters}>
-            <label>{t("Area, code or issue ID","क्षेत्र, कोड या आईडी","परिसर, कोड किंवा आयडी")}<input maxLength={80} value={filter.query??""} onChange={e=>change({query:e.target.value})}/></label>
+            <label>{t("Area or report number","क्षेत्र या शिकायत क्रमांक","परिसर किंवा तक्रार क्रमांक")}<input maxLength={80} value={filter.query??""} onChange={e=>change({query:e.target.value})}/></label>
             {select(t("Category","श्रेणी","प्रकार"),filter.category,{"":all,...Object.fromEntries(["C001","C003","C007"].map(id=>[id,categoryName(id)]))},v=>change({category:v||undefined}))}
-            {select(t("Department","विभाग","विभाग"),filter.department,{"":all,...Object.fromEntries(["D001","D002","D003"].map(id=>[id,catalogLabel(t,id)]))},v=>change({department:v||undefined}))}
+            {select(t("Department","विभाग","विभाग"),filter.department,{"":all,...Object.fromEntries(["D001","D002","D003"].map(id=>[id,publicLabel(t,id)]))},v=>change({department:v||undefined}))}
             {select(t("Urgency","प्राथमिकता","प्राधान्य"),filter.urgency,{"":all,LOW:t("Low","कम","कमी"),MEDIUM:t("Medium","मध्यम","मध्यम"),HIGH:t("High","उच्च","उच्च"),CRITICAL:t("Critical","अति आवश्यक","तातडीचे")},v=>change({urgency:v||undefined}))}
             {select(t("Status","स्थिति","स्थिती"),filter.status,{"":all,...Object.fromEntries(["Submitted","In Progress","Resolved","Closed"].map(v=>[v,statuses[v]!]))},v=>change({status:v||undefined}))}
             {select(t("Updated within days","दिनों के भीतर अपडेट","दिवसांत अपडेट"),String(filter.days??""),{"":all,1:"1",7:"7",30:"30",90:"90"},v=>change({days:Number(v)||undefined}))}

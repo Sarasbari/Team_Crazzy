@@ -1,8 +1,10 @@
 "use client";
+import {publicLabel} from "../citizen/public-label";
+import {alertNames,dueDate} from "./staff-copy";
 import {useState,useEffect,useRef} from "react";
 import {useVoiceRecorder} from "../citizen/use-voice-recorder";
 import {proposals} from "@/lib/engines/staff-actions";
-import {api,actionLabel,word,date,type Desk,type Row,type Copy} from "./model";
+import {api,actionLabel,type Desk,type Row,type Copy} from "./model";
 
 type Answer={advice:string;topic:string;proposal:string|null};
 type Turn=Answer&{question:string};
@@ -38,7 +40,7 @@ export function CaseGuide({desk,row,t,review}:{desk:Desk;row:Row;t:Copy;review:(
     department:row.job?t("Check crew progress and blockers.","दल की प्रगति और बाधाएँ देखें।","पथकाची प्रगती व अडथळे तपासा."):t("Check jurisdiction and crew capacity before allocating.","बाँटने से पहले क्षेत्र और क्षमता देखें।","वाटपापूर्वी कार्यक्षेत्र व क्षमता तपासा."),
     worker:row.stage==="BLOCKED"?t("Record the obstacle and wait for instructions.","बाधा लिखें और निर्देश की प्रतीक्षा करें।","अडथळा नोंदवून सूचनेची वाट पाहा."):t("Check the work order. Record safe before and after views.","आदेश देखें। सुरक्षित रूप से पहले और बाद की स्थिति दर्ज करें।","आदेश तपासा. आधीची व नंतरची स्थिती सुरक्षितपणे नोंदवा.")})[desk.role];
  const count=(kind:string)=>row.photos?.filter(x=>x.kind===kind).length??0;
- const replies=[next,[row.department,date(row.due,t),event].filter(Boolean).join(" · "),
+ const replies=[next,[row.department&&publicLabel(t,row.department),dueDate(t,row.due),event&&alertNames(t)[event]].filter(Boolean).join(" · "),
    row.protected?next:t("Visible photos · before","उपलब्ध फोटो · पहले","उपलब्ध फोटो · आधी")+" "+count("before")+" · "+t("after","बाद","नंतर")+" "+count("after")+" · "+t("Verify independently.","स्वतंत्र जाँच करें।","स्वतंत्र तपासणी करा.")];
  async function ask(){
   const question=message.trim();
@@ -53,20 +55,20 @@ export function CaseGuide({desk,row,t,review}:{desk:Desk;row:Row;t:Copy;review:(
   }catch(e){
    if(!ctrl.signal.aborted)fail(["401","403","409"].includes((e as Error).message)?
     t("Check access, remove private details or refresh this case.","अनुमति जाँचें, निजी विवरण हटाएँ या फिर से खोलें।","परवानगी तपासा, खाजगी तपशील काढा किंवा पुन्हा उघडा."):
-    t("Gemini unavailable. Use the local guidance or retry.","Gemini उपलब्ध नहीं। स्थानीय मार्गदर्शन देखें।","Gemini उपलब्ध नाही. स्थानिक मार्गदर्शन वापरा."));
+    t("Try again or use the guidance above.","फिर कोशिश करें या ऊपर दिए सुझाव देखें।","पुन्हा प्रयत्न करा किंवा वरील सूचना पाहा."));
   }finally{if(!ctrl.signal.aborted)wait(false)}
  }
  const proposal=turns.at(-1)?.proposal;
  return <details className="pc-guide" onToggle={e=>{if(!e.currentTarget.open)voice.cancelRecording()}}>
-  <summary>{t("Case assistant","मामला सहायक","तक्रार सहाय्यक")} · {row.report}</summary>
-  <small>{word(t,desk.role)} · {word(t,row.stage)} · {t("Local guidance","स्थानीय मार्गदर्शन","स्थानिक मार्गदर्शन")}</small>
+  <summary>{t("Nivaran assistant","निवारण सहायक","निवारण सहाय्यक")}</summary>
   <div>{labels.map((label,i)=><button type="button" aria-pressed={topic===i} key={i} onClick={()=>select(i)}>{label}</button>)}</div>
   <p role="status">{replies[topic]}</p>
   {!row.protected&&<>
-   <small>{t("Gemini sees your questions and selected workflow facts. Sarvam transcribes audio. Omit personal details.","Gemini प्रश्न और कार्य स्थिति देखता है। Sarvam आवाज़ लिखता है। निजी जानकारी न दें।","Gemini प्रश्न व कामाची स्थिती पाहतो. Sarvam आवाज लिहितो. वैयक्तिक माहिती टाळा.")}</small>
+   <button type="button" disabled={busy||micBusy} onClick={()=>set(({admin:t("How does this case compare with district overdue totals?","जिले में कितने मामले लंबित हैं?","जिल्ह्यात किती प्रकरणे मुदतबाह्य आहेत?"),officer:t("What should I check before routing?","भेजने से पहले क्या जाँचें?","पाठवण्याआधी काय तपासावे?"),worker:t("What proof is still needed?","कौन सा प्रमाण चाहिए?","कोणता पुरावा हवा?"),department:t("What could delay this job?","देरी का जोखिम क्या है?","विलंबाचा धोका काय आहे?")})[desk.role])}>{t("Suggest a question","प्रश्न सुझाएँ","प्रश्न सुचवा")}</button>
+   <small>{t("AI uses your question and case status. Voice is transcribed. Leave out personal details.","एआई सवाल और मामले की स्थिति देखता है। आवाज़ को लिखता है। निजी जानकारी न दें।","एआय प्रश्न व तक्रारीची स्थिती वापरतो. आवाजाचे लेखन होते. वैयक्तिक माहिती देऊ नका.")}</small>
    <div className="pc-dialog" aria-live="polite">{turns.map((turn,i)=><div key={i}>
      <p dir="auto">{turn.question}</p>
-     <p><strong>Gemini · {t("Suggestion","सुझाव","सूचना")}</strong> {turn.advice}</p>
+     <p><strong>AI · {t("Suggestion","सुझाव","सूचना")}</strong> {turn.advice}</p>
    </div>)}</div>
    {proposal&&proposals(desk,row).includes(proposal)&&!busy&&!message&&!micBusy&&!error&&
     <button type="button" className="pc-propose" onClick={()=>review(proposal)}>

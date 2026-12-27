@@ -1,5 +1,6 @@
 "use client";
 
+import {publicLabel} from "./public-label";
 import {useEffect,useState,type FormEvent} from "react";
 import {Volume2} from "lucide-react";
 import type {Copy} from "@/components/resolution/model";
@@ -125,14 +126,14 @@ type Panel=Props & {place:Place;publisher:boolean;revision:number;open:(id:strin
 export function Intelligence(props:Panel & {initialOpen?:boolean}){
   const [active,set]=useState(!!props.initialOpen);
   return <details open={active} className={s.card} onToggle={e=>{if(e.currentTarget.open)props.pin();set(e.currentTarget.open);}}>
-    <summary>{props.t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</summary>
+    <summary>{props.t("Nivaran assistant","निवारण सहायक","निवारण सहाय्यक")}</summary>
     {active&&<Assistant {...props}/>}
   </details>;
 }
 function Generated({value,t}:{value:Answer["ai"];t:Copy}){
   if(value===undefined)return null;
   return value?<div data-gemini={value.model} className={s.source}>
-    <strong className={s.badge}>Gemini · {t("Check against sources","स्रोतों से जाँचें","स्रोतांशी पडताळा")}</strong>
+    <strong className={s.badge}>{t("AI answer · Check the sources","स्रोतों से जाँचें","स्रोतांशी पडताळा")}</strong>
     <p>{value.text}</p>
   </div>:<p role="status">{t("Showing local sources only.","केवल स्थानीय स्रोत दिखाए गए हैं।","फक्त स्थानिक स्रोत दाखवले आहेत.")}</p>;
 }
@@ -175,28 +176,26 @@ function Assistant({place,token,t:copy,publisher,revision,open,imported}:Panel){
     catch(err){
       const code=err instanceof Error?err.message:"";
       fail(code==="SIGN_IN"?t("Sign in for private cases.","पहले साइन इन करें।","आधी साइन इन करा."):
-        code==="RECEIPT"?t("Enter one GRV receipt.","एक GRV रसीद दें।","एक GRV पावती द्या."):
+        code==="RECEIPT"?t("Enter one report number.","एक GRV रसीद दें।","एक GRV पावती द्या."):
         code==="UNAVAILABLE"?t("Case unavailable. Check My Cases.","मेरी शिकायतें देखें।","माझ्या तक्रारी पहा."):unavailable);
     }finally{lock(false);}
   }
   const n=brief?.trends;
-  return <section aria-label={copy("Civic assistant","नागरिक सहायक","नागरिक सहाय्यक")} lang={lang}>
+  return <section aria-label={copy("Nivaran assistant","नागरिक सहायक","नागरिक सहाय्यक")} lang={lang}>
     <div className={s.row}><strong>{locality}</strong>
       <select aria-label={copy("Answer language","उत्तर की भाषा","उत्तराची भाषा")} disabled={busy} value={lang} onChange={e=>{language(e.target.value as Language);show(undefined);summary(undefined);fail("");}}>
         <option value="en">English</option><option value="hi">हिन्दी</option><option value="mr">मराठी</option>
       </select>
     </div>
     <form onSubmit={ask}>
-      <label>{t("Ask about a service or enter your GRV receipt","सेवा पूछें या अपनी GRV रसीद दें","सेवा विचारा किंवा GRV पावती द्या")}
+      <label>{t("Ask about a service or enter your report number","सेवा पूछें या अपनी GRV रसीद दें","सेवा विचारा किंवा GRV पावती द्या")}
         <textarea required maxLength={400} disabled={busy} value={question} onChange={e=>{type(e.target.value);show(undefined);fail("");}}
           placeholder={t("When will water supply resume?","पानी कब आएगा?","पाणी कधी येईल?")}/>
       </label>
       <button className={s.primary} disabled={busy||!question.trim()}>{t("Ask","पूछें","विचारा")}</button>
       {brief?.canGenerate&&<>
-        <button type="submit" value="gemini" disabled={busy||!question.trim()}>{t("Ask Gemini","Gemini से पूछें","Gemini ला विचारा")}</button>
-        <small>{t("Gemini uses public notices and trends. Your question and private cases stay with NivaranOS.",
-          "Gemini सार्वजनिक सूचनाओं और रुझानों का उपयोग करता है। आपके सवाल और निजी मामले निवारण में रहते हैं।",
-          "Gemini सार्वजनिक सूचना आणि कल वापरते. तुमचे प्रश्न व खाजगी प्रकरणे निवारणमध्येच राहतात.")}</small>
+        <button type="submit" value="gemini" disabled={busy||!question.trim()}>{t("Ask with AI","एआई से पूछें","एआयला विचारा")}</button>
+        <small>{t("AI uses public updates. Your private reports stay with Nivaran.","एआई केवल सार्वजनिक जानकारी देखता है। आपकी शिकायतें निजी हैं।","एआय सार्वजनिक माहिती वापरते. तुमच्या तक्रारी खाजगी राहतात.")}</small>
       </>}
     </form>
     {busy&&<p role="status">{t("Checking sources…","स्रोत जाँच रहे हैं…","स्रोत तपासत आहोत…")}</p>}
@@ -213,18 +212,18 @@ function Assistant({place,token,t:copy,publisher,revision,open,imported}:Panel){
       <Sources refs={result.refs} lang={lang} open={open}/>
     </div>}
     {brief&&n?<><details>
-      <summary>{t("Weekly brief and trends","साप्ताहिक सारांश और रुझान","साप्ताहिक सारांश आणि कल")}</summary>
+      <summary>{t("This week in your area","साप्ताहिक सारांश और रुझान","साप्ताहिक सारांश आणि कल")}</summary>
       <small>{t("Public issues","सार्वजनिक समस्याएँ","सार्वजनिक समस्या")} · {formatTime(n.from,lang)} – {formatTime(n.asOf,lang)}</small>
       {brief.canGenerate&&<div className={s.row}><button type="button" disabled={busy} onClick={generateBrief}>
-        {t("Summarise with Gemini","Gemini से सारांश","Gemini सारांश")}</button></div>}
+        {t("Summarise with AI","एआई से सारांश","एआय सारांश")}</button></div>}
       <Generated value={brief.ai} t={t}/>
-      {brief.lines.map((line,i)=><p key={line}>{i===0&&brief.ai&&"[T] "}{line}</p>)}
+      {brief.lines.map(line=><p key={line}>{line}</p>)}
       <p>{t("Repeated resolutions","बार-बार समाधान","पुन्हा निराकरण")} · {n.repeat}/{n.resolved}</p>
-      <p>{t("Issues with approved disputes","स्वीकृत आपत्ति वाले मामले","मान्य आक्षेप असलेली प्रकरणे")} · {n.disputed===null?t("Below reporting threshold","न्यूनतम संख्या से कम","किमान संख्येपेक्षा कमी"):n.disputed+"/"+n.total}</p>
+      <p>{t("Issues with approved disputes","स्वीकृत आपत्ति वाले मामले","मान्य आक्षेप असलेली प्रकरणे")} · {n.disputed===null?t("Too few reports to show","न्यूनतम संख्या से कम","किमान संख्येपेक्षा कमी"):n.disputed+"/"+n.total}</p>
       <small>{t("Previous → current week","पिछला → वर्तमान सप्ताह","मागील → चालू आठवडा")} · {formatTime(n.previousFrom,lang)}</small>
-      {n.topics.map(row=><p key={row.category}>{row.category} · {row.previous} → {row.current}</p>)}
+      {n.topics.map(row=><p key={row.category}>{publicLabel(t,row.category)} · {row.previous} → {row.current}</p>)}
       {n.backlog.length>0&&<details><summary>{taluka} · {t("Overdue by locality","क्षेत्रवार देरी","परिसरानुसार विलंब")}</summary>
-        <small>{t("Overdue / active public cases above the reporting threshold","विलंबित / सक्रिय सार्वजनिक मामले, न्यूनतम सीमा लागू","विलंबित / सक्रिय सार्वजनिक प्रकरणे, किमान मर्यादा लागू")}</small>
+        <small>{t("Late reports out of all open reports. Small groups are hidden for privacy.","विलंबित / सक्रिय सार्वजनिक मामले, न्यूनतम सीमा लागू","विलंबित / सक्रिय सार्वजनिक प्रकरणे, किमान मर्यादा लागू")}</small>
         {n.backlog.map(row=><p key={row.locality}>{row.locality} · {row.overdue}/{row.active}</p>)}
       </details>}
       <Sources refs={brief.refs} lang={lang} open={open}/>

@@ -215,11 +215,11 @@ export function SiteInput({
     <fieldset className="rv-site" disabled={busy}>
       <legend>
         <MapPin size={17} />
-        {t("Incident site · optional", "घटना स्थल · वैकल्पिक", "घटनास्थळ · ऐच्छिक")}
+        {t("Add a location or site photo", "घटना स्थल · वैकल्पिक", "घटनास्थळ · ऐच्छिक")}
       </legend>
       <p>
         {t(
-          "Photograph the issue. Avoid faces, plates and personal documents. Check the suggested location before sharing.",
+          "Check the location before sharing. Keep faces, number plates and documents out of photos.",
           "चेहरे और निजी जानकारी न दिखाएँ। स्थान जाँचें।",
           "चेहरे व खाजगी माहिती टाळा. स्थान तपासा.",
         )}
@@ -266,7 +266,7 @@ export function SiteInput({
       {message && <p role="status">{message}</p>}
       <button type="button" onClick={locate}>
         <LocateFixed size={16} />{" "}
-        {t("Use my location at the site", "यहाँ का स्थान लें", "येथील स्थान घ्या")}
+        {t("Use my current location", "यहाँ का स्थान लें", "येथील स्थान घ्या")}
       </button>
       <GeoMap
         point={pin}
@@ -286,7 +286,7 @@ export function SiteInput({
       )}
       <label>
         {t(
-          "Incident address, landmark or directions",
+          "Address or nearby landmark",
           "पता, निशानी या दिशा",
           "पत्ता, खूण किंवा दिशा",
         )}

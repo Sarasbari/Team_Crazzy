@@ -4,7 +4,7 @@ import {useState} from "react";
 import {Bars} from "../showcase/navigation";
 import {caption,type Screen} from "../showcase/screens";
 
-import {actions,CaseActions} from "./actions";
+import {CaseActions} from "./actions";
 import {GeoMap} from "./geo";
 import {SiteView} from "./site";
 import {Timeline} from "./citizen";
@@ -48,13 +48,8 @@ function WorkChecklist({row,t}:{row:Row;t:Copy}){
 export function DeskPage({desk:d,t,catalog,screen:s,selected,select,reload,dirty,safe,page,size,move,search,find}:Props){
  const language=t("en","hi","mr") as "en"|"hi"|"mr";
  const command=commands[s];
- const items=d.cases.filter(x=>{
-   if(command)return actions(d,x).includes(command);
-   if(s==="escalations")return x.escalated;
-   if(s==="cleanup")return x.category==="C007"&&x.department==="D003";
-   if(s==="map")return x.hasSite&&!x.protected;
-   return true;
- });
+ // The workspace returns a page of matches and its matching total together.
+ const items=d.cases;
  const row=items.find(x=>x.report===selected)??items[0];
  const branch=(id:string)=>catalog.departments.find(x=>x.id===id)?.name??(id==="Routing"?t("Routing","विभाग चयन","विभाग निवड"):id);
  const totals=d.performance??[];
