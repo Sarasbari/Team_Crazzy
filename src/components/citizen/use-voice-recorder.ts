@@ -64,6 +64,7 @@ function voiceReducer(state: VoiceState, action: VoiceAction): VoiceState {
 }
 
 interface UseVoiceRecorderOptions {
+  transcribe?: (file: Blob, signal: AbortSignal) => Promise<{transcript:string}>;
   lang: UiLang;
   errMicDenied: string;
   onTranscript: (transcript: string, draft?: string, clarify?: boolean, protect?: boolean) => void;
@@ -72,6 +73,7 @@ interface UseVoiceRecorderOptions {
 export function useVoiceRecorder({
   lang,
   errMicDenied,
+  transcribe,
   onTranscript,
 }: UseVoiceRecorderOptions) {
   const [state, dispatch] = useReducer(voiceReducer, INITIAL_VOICE_STATE);
@@ -142,6 +144,15 @@ export function useVoiceRecorder({
         try {
           const mime = recorder.mimeType || chunks[0]?.type || "audio/webm";
           const file = new Blob(chunks, { type: mime });
+          if (transcribe) {
+            const result = await transcribe(file, signal);
+            if (!result.transcript?.trim()) throw Error();
+            if (!signal.aborted) {
+              onTranscriptRef.current(result.transcript);
+              dispatch({ type: "SUCCEEDED" });
+            }
+            return;
+          }
           const form = new FormData();
           form.append("refine", "1");
           form.append(

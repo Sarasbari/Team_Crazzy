@@ -123,6 +123,33 @@ export async function POST(request: NextRequest) {
     const citizen = ["demo_intake", "comparison", "track", "enroll", "respond"].includes(op);
     const secret = citizen ? request.headers.get("x-receipt-token") : session;
     if (!secret || !/^[a-f0-9]{64}$/.test(secret)) return reply({}, 401);
+    if(op==="staff_chat"||op==="staff_voice"){
+      const limited=enforceRateLimit(request,op,{limit:18,windowMs:60000});
+      if(limited)return limited;
+      const {authorizeCase,staffChat}=await import("@/lib/services/staff-assistant");
+      const read=async()=>{
+        const desk=await resolutionRpc(digest(secret),"list",{filter:"all",offset:0,limit:10,search:body.report});
+        return {desk,row:authorizeCase(desk,body)};
+      };
+      const {desk,row}=await read();
+      if(op==="staff_voice"){
+        const [header,encoded]=body.audio.split(",");
+        const mime=header!.slice(5).split(";")[0]!;
+        const form=new FormData();
+        form.append("file",new Blob([new Uint8Array(Buffer.from(encoded!,"base64"))],{type:mime}),"staff."+mime.split("/")[1]);
+        form.append("language_code",body.language+"-IN");
+        const {POST:transcribe}=await import("../intake/voice/route");
+        const response=await transcribe(new Request(request.url,{method:"POST",body:form,signal:request.signal}));
+        if(!response.ok)return reply({},response.status);
+        await read();
+        return reply({transcript:(await response.json()).transcript});
+      }
+      const answer=await staffChat(desk,row,body,request.signal);
+      if(!answer)return reply({},503);
+      const current=await read();
+      if(current.desk.role!==desk.role)return reply({},403);
+      return reply(answer);
+    }
     if (op === "provision") {
       const code = randomBytes(32).toString("hex");
       const result = await resolutionRpc(digest(secret), op, {

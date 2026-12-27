@@ -65,7 +65,12 @@ const enroll = {
   origin: report.optional(),
   siteProof: siteProof.optional(),
 };
+const staffScope={report,revision:z.int().nonnegative(),member:membership,language:z.enum(["mr","hi","en"])};
+const question=z.string().trim().min(1).max(500);
 export const resolutionRequest = z.discriminatedUnion("op", [
+  z.strictObject({op:z.literal("staff_chat"),...staffScope,question,history:z.array(question).max(3)}),
+  z.strictObject({op:z.literal("staff_voice"),...staffScope,
+    audio:z.string().max(6000000).regex(/^data:audio\/(webm|ogg|mp4)(;codecs=opus)?;base64,[A-Za-z0-9+/]+={0,2}$/i)}),
   z.strictObject({op:z.literal("draft"),description:z.string().trim().min(5).max(5000)}),
   z.strictObject({op:z.literal("mine"),report}),
   z.strictObject({op:z.literal("interest"),id:z.uuid(),kind:z.enum(["follow","affected"]),enabled:z.boolean()}),
