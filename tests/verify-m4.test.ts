@@ -453,6 +453,7 @@ class InMemorySupabase {
         error: null,
       };
     }
+    if(fnName==="monitor_deadlines") return {data:0,error:null};
     if(fnName==="citizen_account") return {data:{complete:true},error:null};
     if (fnName === "create_intake") {
       const existing =

@@ -5,6 +5,8 @@ import { isVerifiedStaff } from "@/lib/auth/officer";
 import { jsonError } from "@/lib/http/responses";
 import { reapStuckAnalyses, sweepOutboxRetries } from "@/lib/services/maintenance";
 
+import {getSupabaseAdmin} from "@/lib/db/supabase";
+
 const maintenanceRequestSchema = z.object({
   reap_stuck_analyses: z.boolean().default(true),
   sweep_outbox: z.boolean().default(true),
@@ -62,6 +64,8 @@ async function runMaintenance(request: Request, rawBody: unknown): Promise<NextR
   }
 
   try {
+    const monitored = request.method==="GET" ? await getSupabaseAdmin().rpc("monitor_deadlines") : null;
+    if(monitored?.error) throw new Error("Deadline monitor failed");
     const reaped = options.reap_stuck_analyses
       ? await reapStuckAnalyses({
           olderThanMinutes: options.stuck_analysis_minutes,
@@ -73,6 +77,7 @@ async function runMaintenance(request: Request, rawBody: unknown): Promise<NextR
 
     return NextResponse.json(
       {
+        alerts: monitored?.data ?? null,
         ran_at: new Date().toISOString(),
         reap_stuck_analyses: reaped,
         sweep_outbox: outbox,

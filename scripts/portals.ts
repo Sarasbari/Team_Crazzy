@@ -319,6 +319,7 @@ async function main() {
     "publication_review",
     "reconcile_queue_counters",
     "refresh_department_sla_rollups",
+    "receipt_activity",
     "resolution_workspace",
     "resolve_staff_memberships",
     "reveal_identity",
