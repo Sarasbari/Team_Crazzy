@@ -1,9 +1,13 @@
 "use client";
+import {publicLabel} from "../citizen/public-label";
+import {relevantTurns} from "@/lib/engines/dialogue";
+import {Check} from "../paper/evidence-check";
 import { useEffect, useRef, useState } from "react";
 import {useVoiceRecorder} from "../citizen/use-voice-recorder";
 import {ReceiptQuestions} from "../paper/receipt-questions";
-import {reportFields} from "@/lib/engines/report-chat";
-import {ReportChat} from "../paper/report-chat";
+
+import {Issues,splitIssues,useAutoCategory} from "../paper/issues";
+import {ReportChat,useDialogue} from "../paper/report-chat";
 import {suggestCategory,DraftNote,TrainingFlight,ReceiptUpdates} from "../paper/desk-notes";
 import { Journey } from "../paper/journey";
 import { catalogLabel } from "@/lib/i18n/catalog";
@@ -145,7 +149,7 @@ export function PrivateReceipt({
           {row && (
             <p>
               {row.department
-                ? catalogLabel(t, row.department, departments?.find((d) => d.id === row.department)?.name ?? row.department)
+                ? catalogLabel(t, row.department, departments?.find((d) => d.id === row.department)?.name ?? publicLabel(t,row.department))
                 : t("District office", "ज़िला कार्यालय", "जिल्हा कार्यालय")}{" "}
               · {row.days} {t("days", "दिन", "दिवस")}
             </p>
@@ -153,19 +157,19 @@ export function PrivateReceipt({
           {(managed || trainingReceipt) && !row && (
             <p role="status">
               {trainingReceipt
-                ? t("Sent to Mira’s training inbox", "मीरा को भेजा गया", "मीराकडे पाठवले")
+                ? t("Demo report received", "नमूना शिकायत मिली", "नमुना तक्रार मिळाली")
                 : t(
-                    "Delivered to the district officer’s queue",
+                    "Sent to the district office",
                     "जिला अधिकारी को भेजा गया",
                     "जिल्हा अधिकाऱ्यांकडे पाठवले",
                   )}
             </p>
           )}
-          {siteProof && !row && <p>{t("Site details will be sent when you join managed resolution.","समाधान प्रक्रिया से जुड़ने पर स्थल का विवरण भेजा जाएगा।","निवारण प्रक्रियेत सहभागी झाल्यावर स्थळाची माहिती पाठवली जाईल.")}</p>}
+          {siteProof && !row && <p>{t("Your location will only be shared if you choose to send it.","समाधान प्रक्रिया से जुड़ने पर स्थल का विवरण भेजा जाएगा।","निवारण प्रक्रियेत सहभागी झाल्यावर स्थळाची माहिती पाठवली जाईल.")}</p>}
           {(row?.hasSite || siteSaved) && (
             <p className="pj-attachment">
               <Paperclip size={16} />
-              {t("Site evidence attached", "स्थल का प्रमाण जोड़ा गया", "स्थळाचा पुरावा जोडला")}
+              {t("Location details attached", "स्थल का प्रमाण जोड़ा गया", "स्थळाचा पुरावा जोडला")}
             </p>
           )}
           {(siteSaved === false || (siteProof && row && !row.hasSite)) && (
@@ -177,7 +181,7 @@ export function PrivateReceipt({
             </summary>
             <p>
               {t(
-                "Keep this code private. It is required after you leave this page.",
+                "Save this code to track your report later. Do not share it.",
                 "यह कोड गोपनीय रखें।",
                 "हा कोड गोपनीय ठेवा.",
               )}
@@ -187,12 +191,12 @@ export function PrivateReceipt({
           <div className="rv-flex">
             {!row && !trainingReceipt && !managed && (
               <button type="button" disabled={busy} onClick={() => setReady("enroll")}>
-                {t("Join managed resolution", "समाधान प्रक्रिया जोड़ें", "निराकरण प्रक्रिया जोडा")}
+                {t("Send to the district team", "समाधान प्रक्रिया जोड़ें", "निराकरण प्रक्रिया जोडा")}
               </button>
             )}
             {back && (
               <button type="button" onClick={back}>
-                {t("Other receipt", "अन्य रसीद", "इतर पावती")}
+                {t("Track another report", "अन्य रसीद", "इतर पावती")}
               </button>
             )}
           </div>
@@ -355,7 +359,7 @@ export function CitizenDesk({
   };
   const [skips,setSkips]=useState<string[]>([]);
   const [sent,setSent]=useState("");
-  const [speech,enableSpeech]=useState(false);
+  const [speech,enableSpeech]=useState(!isolated);
   const [analysis,enableAnalysis]=useState(false);
   useEffect(()=>{
     if(!isolated)return;
@@ -363,14 +367,14 @@ export function CitizenDesk({
     fetch("/training/features",{signal:ctrl.signal}).then(r=>r.json()).then(x=>{enableSpeech(x.speech===true);enableAnalysis(x.analysis===true)}).catch(()=>{});
     return ()=>ctrl.abort();
   },[isolated]);
+  const dialogue=useDialogue();
   const voice=useVoiceRecorder({lang:lang??"en",errMicDenied:t("Microphone unavailable","माइक्रोफ़ोन उपलब्ध नहीं","मायक्रोफोन उपलब्ध नाही"),onTranscript:(text,_,__,protectedCase)=>{
-    const fields=reportFields(draft,"",cat,skips);
-    const label=fields.next==="location"?t("Location","स्थान","ठिकाण"):fields.next==="since"?t("Since","शुरुआत","सुरुवात"):fields.next==="impact"?t("Impact","प्रभाव","परिणाम"):"";
-    const next=[draft,label?label+": "+text:text].filter(Boolean).join("\n");
-    if(next.length>2000){setError(t("Recording too long for draft.","रिकॉर्डिंग लंबी है।","रेकॉर्डिंग मोठे आहे."));return}
-    setDraft(next);setSent(next);
+    dialogue.record(text);
     if(protectedCase)setProtect(true);
   }});
+  const [merged,merge]=useState("");
+  const ai=useAutoCategory(draft,setCat,sent===draft&&analysis&&!protect,lang??"en",dialogue.turns.at(-2)?.body??"");
+  const multiple=!ai.pending&&merged!==draft&&(ai.answer?.issues.length??splitIssues(draft).length)>1;
   const [section,visit]=useState<"village"|"ask"|"profile"|"nearby"|"inbox">();
   // The local gateway supplies the actual training identity server-side.
   const resident="training";
@@ -429,11 +433,11 @@ export function CitizenDesk({
         )}
         labels={[
           t("Describe", "विवरण", "वर्णन"),
-          t("Add evidence", "प्रमाण जोड़ें", "पुरावा जोडा"),
+          t("Check your report", "शिकायत जाँचें", "तक्रार तपासा"),
           t("Track progress", "प्रगति देखें", "प्रगती पहा"),
         ]}
         intro={t(
-          "Report a neighbourhood issue in your language and follow it from the district office to the field team.",
+          "Tell us what’s wrong in your language. Follow your report in My Cases.",
           "अपनी भाषा में समस्या दर्ज करें और प्रगति देखें।",
           "तुमच्या भाषेत समस्या नोंदवा आणि प्रगती पाहा.",
         )}
@@ -462,7 +466,7 @@ export function CitizenDesk({
             {t("Home", "मुख्य पृष्ठ", "मुख्यपृष्ठ")}
           </button>
         )}
-        {receipt.analysis==="manual" && <p role="status">{t("AI unavailable. Sent for officer review.","एआई उपलब्ध नहीं है। अधिकारी समीक्षा करेंगे।","एआय उपलब्ध नाही. अधिकारी तपासणी करतील.")}</p>}
+        {receipt.analysis==="manual" && <p role="status">{t("An officer will review your report.","एआई उपलब्ध नहीं है। अधिकारी समीक्षा करेंगे।","एआय उपलब्ध नाही. अधिकारी तपासणी करतील.")}</p>}
         <PrivateReceipt
           key={receipt.report}
           {...receipt}
@@ -509,7 +513,7 @@ export function CitizenDesk({
             setMode(false);
           }}
         >
-          {t("Track existing complaint", "शिकायत की स्थिति", "तक्रार तपासा")}
+          {t("Track a report", "शिकायत की स्थिति", "तक्रार तपासा")}
         </button>
       </div>
       {mode && demo ? (
@@ -517,7 +521,7 @@ export function CitizenDesk({
           className="pj-compose"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (site.pending || busy || voice.recording || voice.transcribing) return;
+            if (ai.pending || multiple || site.pending || busy || voice.recording || voice.transcribing) return;
             if (!window.confirm([draft,catalog.categories.find(c=>c.id===cat)?.name,
               t("Confirm and submit?", "शिकायत दर्ज करें?", "तक्रार नोंदवायची का?")].join("\n"))) return;
             setBusy(true);
@@ -532,7 +536,8 @@ export function CitizenDesk({
               const result = await api<{ report: string; siteSaved?: boolean; analysis?:string }>(
                 {
                   op: "demo_intake", confirmed: true,
-                  description: draft,
+                  dialogue: protect?[]:relevantTurns(dialogue.turns,draft),
+            description: draft,
                   category: cat,
                   siteProof: site.proof, attachments,
                   key,language:lang,
@@ -553,7 +558,7 @@ export function CitizenDesk({
               attach([]);setSite({ pending: false });
               setRestored({ version: 0 });
               setDraft("");
-              setOriginal("");setSent("");setSkips([]);
+              setOriginal("");setSent("");setSkips([]);dialogue.log([]);
               setPrior(undefined);
               setProtect(false);
             } catch (e) {
@@ -564,10 +569,10 @@ export function CitizenDesk({
           }}
         >
           <div className="pj-description">
-            <h1>{t("What happened?", "क्या हुआ?", "काय झाले?")}</h1>
+            <h1>{t("Report a problem", "समस्या बताएँ", "समस्या सांगा")}</h1>
             <p>
               {t(
-                "This report goes to Mira on this training server. Use fictional examples only.",
+                "Demo only. Please use made-up details.",
                 "प्रशिक्षण के लिए केवल काल्पनिक जानकारी दें।",
                 "प्रशिक्षणासाठी फक्त काल्पनिक माहिती द्या.",
               )}
@@ -575,33 +580,19 @@ export function CitizenDesk({
             <div className="pj-town" aria-hidden="true" />
             <div className="rv-card">
               {prior && <p>{t("Related to","संबंधित शिकायत","संबंधित तक्रार")} {prior.report}</p>}
-              <ReportChat text={draft} t={t} limit={2000} category={cat} choose={setCat} change={setDraft}
+              <ReportChat ai={ai} split={multiple} dialogue={dialogue} voice={voice} enabled={speech} text={draft} t={t} limit={2000} category={cat} choose={setCat} change={setDraft}
                 check={setSent} skips={skips} onSkip={setSkips} protect={protect} suggestion={suggestCategory(draft)} attached={attachments.length}>
-              {speech&&<div className="rv-flex">
-                <button type="button" disabled={voice.transcribing} onClick={()=>void voice.toggleVoiceRecording()}>{voice.recording?t("Stop","रोकें","थांबा")+" · "+voice.recordSeconds+"s":t("Dictate with Sarvam","आवाज़ से लिखें","बोलून लिहा")}</button>
-                <small role="status">{voice.voiceError||(voice.transcribing?t("Transcribing…","लिख रहे हैं…","लिहीत आहोत…"):t("Review the transcript before saving.","सहेजने से पहले जाँचें।","जतन करण्यापूर्वी तपासा."))}</small>
-              </div>}
+                <Evidence t={t} items={attachments} change={attach}/>{!multiple&&!protect&&attachments.map((file,index)=><Check key={index} index={index} file={file} change={attach} category={cat} text={draft} t={t}/>)}
               </ReportChat>
             </div>
           </div>
           <div className="rv-card pj-evidence">
-            <DraftNote auto={sent===draft&&!protect} choose={analysis?setCat:undefined} text={draft} t={t} category={cat} name={catalog.categories.find(c=>c.id===cat)?.name}/>
+            {multiple?<Issues initial={ai.answer?.issues} turns={dialogue.turns} update={attach} key={draft} text={draft} t={t} files={attachments} catalog={catalog.categories} language={lang??"en"} demo protectedVoice={protect} merge={()=>merge(draft)} pending={!!dialogue.reply||voice.recording||voice.transcribing}/>:<>
+            <DraftNote choose={analysis&&sent!==draft&&!protect?setCat:undefined} text={draft} t={t} category={cat} name={catalog.categories.find(c=>c.id===cat)?.name}/>
               <label>
-                {t("Training category", "प्रशिक्षण श्रेणी", "प्रशिक्षण प्रकार")}
-                <select required value={cat} onChange={(e) => setCat(e.target.value)}>
-                  <option value="">{t("Choose a category","श्रेणी चुनें","वर्ग निवडा")}</option>
-                  {catalog.categories.map((c) => (
-                    <option value={c.id} key={c.id}>
-                      {c.id} · {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {cat&&<p>{catalog.categories.find((c) => c.id === cat)?.days} {t("days", "दिन", "दिवस")}</p>}
-              <label>
-                {t("Describe the issue", "समस्या लिखें", "समस्या लिहा")}
+                {t("Your description", "समस्या लिखें", "समस्या लिहा")}
                 <textarea
-                  name="description"
+                  name="description" placeholder={t("Write here or use the assistant.","यहाँ लिखें या सहायक का उपयोग करें।","इथे लिहा किंवा सहाय्यक वापरा.")}
                   required
                   minLength={5}
                   maxLength={2000}
@@ -609,7 +600,20 @@ export function CitizenDesk({
                   onChange={(e) => setDraft(e.target.value)}
                 />
               </label>
-            <Evidence t={t} items={attachments} change={attach}/>
+
+            <details className="pc-options" open={sent===draft&&!!draft.trim()&&!cat&&!ai.pending}>
+              <summary>{t("More options","और विकल्प","आणखी पर्याय")}</summary>
+              <label>
+                {t("Type of problem","सुझाई श्रेणी","सुचवलेला वर्ग")}
+                <select onInvalid={e=>{const panel=e.currentTarget.closest("details");if(panel)panel.open=true}} required value={cat} onChange={(e) => setCat(e.target.value)}>
+                  <option value="">{t("Choose a category","श्रेणी चुनें","वर्ग निवडा")}</option>
+                  {catalog.categories.map((c) => (
+                    <option value={c.id} key={c.id}>
+                      {catalogLabel(t,c.id,c.name)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={t} />
             <Vault<DraftData>
               scope="citizen-demo"
@@ -622,7 +626,7 @@ export function CitizenDesk({
                 setRestored({ proof: d.proof, version: restored.version + 1 });
               }}
             />
-            <div className="rv-flex">
+            {(original||dialogue.turns.some(turn=>turn.via==="voice"))&&<div className="rv-flex">
               <button
                 type="button"
                 onClick={() => {
@@ -637,7 +641,7 @@ export function CitizenDesk({
                   );
                 }}
               >
-                {t("Review dictation", "आवाज़ जाँचें", "मजकूर तपासा")}
+                {t("Check voice text", "आवाज़ जाँचें", "मजकूर तपासा")}
               </button>
               {original && (
                 <button
@@ -650,10 +654,16 @@ export function CitizenDesk({
                   {t("Use original", "मूल पाठ", "मूळ वापरा")}
                 </button>
               )}
-              <button disabled={busy || site.pending} className="rv-primary">
+            </div>}
+            </details>
+            {site.pending&&<p role="status">{t("Open More options to finish or remove the location.","स्थान जाँचने या हटाने के लिए और विकल्प खोलें।","ठिकाण तपासण्यासाठी किंवा काढण्यासाठी आणखी पर्याय उघडा.")}</p>}
+            {site.proof&&<small>{t("Location details added. Change them in More options.","स्थान जोड़ा गया। और विकल्प में बदलें।","ठिकाण जोडले. आणखी पर्यायांमध्ये बदला.")}</small>}
+            <div className="rv-flex">
+              <button disabled={!draft.trim() || ai.pending || busy || site.pending} className="rv-primary">
                 {t("Review & confirm", "जाँचें और दर्ज करें", "तपासा व नोंदवा")}
               </button>
             </div>
+          </>}
           </div>
         </form>
       ) : (
@@ -674,14 +684,14 @@ export function CitizenDesk({
             }}
           >
             <label>
-              {t("Receipt ID", "रसीद", "पावती")}
+              {t("Report number", "रसीद", "पावती")}
               <input name="id" required pattern="GRV-[0-9]{5,}" placeholder="GRV-00801" />
             </label>
             <label>
               {t("Private access code", "निजी कोड", "खाजगी कोड")}
               <input name="token" type="password" required pattern="[a-f0-9]{64}" />
             </label>
-            <button className="rv-primary">{t("Open receipt", "रसीद खोलें", "पावती उघडा")}</button>
+            <button className="rv-primary">{t("View report", "रसीद खोलें", "पावती उघडा")}</button>
           </form>
         </div>
       )}

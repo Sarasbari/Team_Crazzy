@@ -24,7 +24,7 @@ test("intake through photo review, confirmation and reopening with scoped eviden
   const profile={op:"profile",name:"Sample",surname:"Resident",taluka:"Nanded",locality:"New village",address:"Private house",phone:"9000000000"};
   await db.query("select citizen_account($1,$2)",[residentId,JSON.stringify(profile)]);
   const input = {
-    residentId,attachments:[{src:"private",share:false},{src:"work",share:true}],
+    residentId,dialogue:[{body:"private exchange"}],assessments:[{state:"uncertain",reason:"test marker"}],attachments:[{src:"private",share:false},{src:"work",share:true}],
     category: "C003",
     description: "Broken water main near east gate",
     siteProof: { consent: true, latitude: 19.14, longitude: 77.31, source: "device", capturedAt },
@@ -34,12 +34,16 @@ test("intake through photo review, confirmation and reopening with scoped eviden
   const inbox = await rpc(officer, "list", {});
   assert.equal((inbox.hotspots as unknown[]).length, 1);
   assert.equal((inbox.cases as { nearby: unknown[] }[])[0]!.nearby.length, 1);
+  assert.match(JSON.stringify(inbox),/private exchange/);
+  assert.match(JSON.stringify(await rpc(owner,"evidence_notices",{residentId})),/test marker/);
+  assert.deepEqual(await rpc(owner,"evidence_notices",{residentId:randomUUID()}),[]);
+  assert.doesNotMatch(JSON.stringify(await rpc(admin,"list",{})),/private exchange|test marker/);
   const evidence = await rpc(officer, "site_view", { report });
   assert.deepEqual(evidence.attachments,["private","work"]);
   assert.match(JSON.stringify(inbox),/Sample Resident/);
   assert.doesNotMatch(JSON.stringify(inbox),/Private house|9000000000/);
   const other=await login("Inspector");
-  assert.doesNotMatch(JSON.stringify(await rpc(other,"list",{})),/Sample Resident/);
+  assert.doesNotMatch(JSON.stringify(await rpc(other,"list",{})),/Sample Resident|private exchange|test marker/);
   assert.deepEqual((await rpc(other,"site_view",{report})).attachments,["work"]);
   const restricted=await rpc(digest(randomUUID()),"demo_intake",{...input,protect:true,key:randomUUID()});
   assert.equal((await db.query("select report from case_intake_private where report=$1",[restricted.report])).rows.length,0);

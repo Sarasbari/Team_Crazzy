@@ -14,6 +14,8 @@ export type Catalog = {
   departments: { id: string; name: string }[];
 };
 export type Row = {
+  dialogue?:import("@/lib/engines/dialogue").Exchange[];
+  assessments?:{state:string;reason:string}[];
   updates?: {event:string;at:string}[] | null;
   waitingDay?:boolean; comparison?:boolean;
   nearby?:{report:string;stage:string;meters:number}[]|null;

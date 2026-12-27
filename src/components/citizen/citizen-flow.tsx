@@ -1,6 +1,9 @@
 "use client";
 
-import {ReportChat} from "../paper/report-chat";
+import {relevantTurns} from "@/lib/engines/dialogue";
+import {Check} from "../paper/evidence-check";
+import {Issues,splitIssues,useAutoCategory} from "../paper/issues";
+import {ReportChat,useDialogue} from "../paper/report-chat";
 import { suggestCategory,DraftNote } from "../paper/desk-notes";
 import { useMemo, useState, useRef } from "react";
 import dynamic from "next/dynamic";
@@ -157,12 +160,17 @@ export function CitizenFlow({
   const [copiedId, setCopiedId] = useState(false);
 
   const [place, setPlace] = useState<ReturnType<typeof suggestPlace>>(null);
+  const dialogue=useDialogue();
+  const [merged,merge]=useState("");
+  const ai=useAutoCategory(step===1&&!record?complaintText:"",setCategory,sentMessage===complaintText&&!!account.session&&!protectVoice,lang,dialogue.turns.at(-2)?.body??"",account.session?.token);
+  const multiple=resolution&&!record&&!ai.pending&&merged!==complaintText&&(ai.answer?.issues.length??splitIssues(complaintText).length)>1;
   const voice = useVoiceRecorder({
     lang,
     errMicDenied: t.errMicDenied,
     onTranscript: (transcript, draft, clarify, protect) => {
       if (protect) setProtectVoice(true);
-      if (draft !== undefined) setSpeech({ original: transcript, draft, clarify: !!clarify });
+      if (step===1) dialogue.record(transcript);
+      else if (draft !== undefined) setSpeech({ original: transcript, draft, clarify: !!clarify });
       else appendSpeech(transcript);
       setStep1Error(null);
     },
@@ -188,7 +196,7 @@ export function CitizenFlow({
 
   async function handleSaveAndAnalyze(e: React.FormEvent) {
     e.preventDefault();
-    if (speech || voice.transcribing || voice.recording) return;
+    if (ai.pending || multiple || speech || voice.transcribing || voice.recording) return;
     if (site.pending) {
       setStep1Error("Check your site details and consent, or remove the attachment.");
       return;
@@ -424,6 +432,7 @@ export function CitizenFlow({
         const result = await api<{ report: string; siteSaved?: boolean; protected?: boolean }>(
           {
             op: "enroll",
+            dialogue: protectVoice?[]:relevantTurns(dialogue.turns,complaintText),
             report: record.grievance_id,
             category: category || undefined,
             siteProof: site.proof, attachments,
@@ -537,7 +546,7 @@ export function CitizenFlow({
     setPlace(null);
     setSimulation(undefined);
     setSaveWarning("");
-    setComplaintText("");
+    dialogue.log([]);dialogue.set("");setComplaintText("");
     setSelectedTaluka("");
     setSelectedLocality("");
     setRecord(null);
@@ -912,7 +921,8 @@ export function CitizenFlow({
             {/* Main Step Card */}
             {resolution && !lookup && (
               <>
-                {(step === 1 || (step === 2 && !analyzing && !record?.category_id)) && (
+                <details className="pc-options" hidden={multiple||step>2||(step===2&&(analyzing||!!record?.category_id))} open={step===2}><summary>{copy("More options","और विकल्प","आणखी पर्याय")}</summary>
+                {((step === 1 && !multiple) || (step === 2 && !analyzing && !record?.category_id)) && (
                   <div className="rv-card">
                     <label>
                       {copy("Report category", "श्रेणी", "तक्रार वर्ग")}
@@ -930,7 +940,7 @@ export function CitizenFlow({
                         </option>
                         {categories?.map((c) => (
                           <option key={c.id} value={c.id}>
-                            {c.id} · {catalogLabel(copy, c.id, c.name)}
+                            {catalogLabel(copy, c.id, c.name)}
                           </option>
                         ))}
                       </select>
@@ -946,9 +956,9 @@ export function CitizenFlow({
                     )}
                   </div>
                 )}
-                <div hidden={step !== 1}>
+                <div hidden={step !== 1||multiple}>
                   <div className="rv-card">
-                    <Evidence t={copy} items={attachments} change={attach}/>
+
                     <SiteInput
                       key={restored.version}
                       initial={restored.proof}
@@ -957,13 +967,14 @@ export function CitizenFlow({
                     />
                     <p>
                       {copy(
-                        "Confirmation shares consented site details with assigned staff. Protected reports exclude site details.",
+                        "Only the assigned team can see the location you agree to share. We leave it out of protected reports.",
                         "सुरक्षित शिकायतों में स्थल विवरण नहीं भेजा जाएगा।",
                         "संरक्षित तक्रारींसाठी स्थळाचा तपशील पाठवला जाणार नाही.",
                       )}
                     </p>
                   </div>
                 </div>
+                </details>
               </>
             )}
             <div
@@ -973,13 +984,13 @@ export function CitizenFlow({
                 " rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 civic-card-shadow sm:p-5"
               }
             >
-              {draftPanel}
+              {!multiple&&draftPanel}
               {step===1 && <>
-                <ReportChat t={copy} check={setSentMessage} category={category} choose={resolution?setCategory:undefined} protect={protectVoice} attached={attachments.length} suggestion={suggestCategory(complaintText)} site={selectedLocality} text={complaintText} limit={5000} change={setComplaintText}/>
-                <DraftNote auto={sentMessage===complaintText&&!protectVoice} choose={resolution&&account.session?setCategory:undefined} access={account.session?.token} t={copy} name={categories?.find(c=>c.id===category)?.name} site={[selectedLocality,selectedTaluka].filter(Boolean).join(", ")} category={category} text={complaintText}/>
+                <ReportChat ai={ai} split={multiple} dialogue={dialogue} voice={voice} t={copy} check={setSentMessage} category={category} choose={resolution?setCategory:undefined} protect={protectVoice} attached={attachments.length} suggestion={suggestCategory(complaintText)} site={selectedLocality} text={complaintText} limit={5000} change={setComplaintText}>{resolution&&<Evidence t={copy} items={attachments} change={attach}/>}{!multiple&&!protectVoice&&attachments.map((file,index)=><Check key={index} index={index} file={file} change={attach} category={category} text={complaintText} t={copy} access={account.session?.token}/>)}</ReportChat>
+                {multiple?<Issues initial={ai.answer?.issues} turns={dialogue.turns} update={attach} key={complaintText} text={complaintText} t={copy} files={attachments} catalog={categories??[]} language={lang} access={account.session?.token} protectedVoice={protectVoice} merge={()=>merge(complaintText)} pending={!!dialogue.reply||voice.recording||voice.transcribing}/>:<DraftNote choose={resolution&&account.session&&sentMessage!==complaintText&&!protectVoice?setCategory:undefined} access={account.session?.token} t={copy} name={categories?.find(c=>c.id===category)?.name} site={[selectedLocality,selectedTaluka].filter(Boolean).join(", ")} category={category} text={complaintText}/>}
               </>}
               <AnimatePresence mode="wait">
-                {step === 1 && (
+                {step === 1 && !multiple && (
                   <CitizenStep1Describe
                     t={t}
                     complaintText={complaintText}
@@ -997,12 +1008,9 @@ export function CitizenFlow({
                     availableLocalities={availableLocalities}
                     recording={voice.recording}
                     transcribing={voice.transcribing}
-                    recordSeconds={voice.recordSeconds}
-                    voiceError={voice.voiceError}
                     step1Error={step1Error}
                     shakeTrigger={shakeTrigger}
-                    submitting={submitting}
-                    onToggleVoice={speech ? () => {} : voice.toggleVoiceRecording}
+                    submitting={submitting||ai.pending||!!dialogue.reply.trim()}
                     onApplyPreset={applySamplePreset}
                     onSubmit={handleSaveAndAnalyze}
                   />
