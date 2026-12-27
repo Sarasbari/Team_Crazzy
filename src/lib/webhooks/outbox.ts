@@ -1,3 +1,4 @@
+import { withTracedSpan } from "@/lib/telemetry/langfuse";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { REDACTED_COMPLAINT_PLACEHOLDER, type OutboxStatus } from "@/lib/constants/enums";
 import type { NotificationOutboxRow } from "@/lib/db/types";
@@ -117,6 +118,21 @@ export function isDispatchDue(
  * with bounded exponential backoff retry tracking on failure.
  */
 export async function dispatchOutboxItem(params: {
+  outboxId: string;
+  origin?: string | null;
+  simulateFailure?: boolean;
+}): Promise<WebhookDispatchResult> {
+  const {result} = await withTracedSpan({name:"action.webhook_dispatch",observationType:"tool"},async span=>{
+    const delivery = await deliverOutbox(params);
+    span.setAttribute("langfuse.observation.output",JSON.stringify({
+      target:delivery.mock_webhook_id, status:delivery.outbox_status, http:delivery.http_status,
+    }));
+    return delivery;
+  });
+  return result;
+}
+
+async function deliverOutbox(params: {
   outboxId: string;
   origin?: string | null;
   simulateFailure?: boolean;

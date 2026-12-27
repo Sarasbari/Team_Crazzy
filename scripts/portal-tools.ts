@@ -75,6 +75,7 @@ export async function deskTool(city:City,role:string,session:string,path:string,
   const sla=evaluateSlaBandFromStats(stats.rows[0]!,row.days);
   const incident=(await db.query<{id:string}>("select incident_id id from incident_members where grievance_id=$1 and link_status='CONFIRMED'",[row.id])).rows[0]?.id;
   const ai=providers()&&!!process.env.GEMINI_API_KEY;
+  let assessment:{confidence:number; sentiment?:string;summary:string}|undefined;
   let suggestion=ranked[0]&&ranked[0].cosine>=.3?ranked[0].other.category:null;
   if(input.ai){
     if(!ai)return denied;
@@ -82,6 +83,8 @@ export async function deskTool(city:City,role:string,session:string,path:string,
     const categories=(await db.query<CategoryMasterRow>("select * from category_master")).rows;
     const {output}=await runGeminiCall1({normalizedText:safety.normalized_text,categories,talukaHint:row.taluka,localityHint:row.locality});
     suggestion=output.category_id;
+    assessment={confidence:output.confidence,sentiment:output.sentiment,summary:output.summary_en};
   }
-  return ok({incident,related,sla,department:row.department,ai,suggestion});
+  const archive=ranked.filter(x=>x.cosine>0&&["Resolved","Closed"].includes(x.other.status)).slice(0,5).map(x=>({id:x.other.id,similarity:x.cosine}));
+  return ok({incident,related,sla,department:row.department,ai,suggestion,assessment,archive});
 }

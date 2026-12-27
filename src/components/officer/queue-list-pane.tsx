@@ -112,6 +112,7 @@ export function QueueListPane({
                   </span>
 
                   <div className="flex flex-wrap items-center gap-1">
+                    {!item.identity_hiding&&item.decision_evidence?.confidence!=null&&<small>AI estimate · {Math.round(item.decision_evidence.confidence*100)}% · {item.decision_evidence.sentiment??"unknown"}</small>}
                     {item.sensitive && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[oklch(0.94_0.05_25)] px-2 py-0.5 text-[10px] font-semibold text-[oklch(0.40_0.17_25)] whitespace-nowrap">
                         <Lock className="h-2.5 w-2.5" />
