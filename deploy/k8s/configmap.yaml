@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nivaran-app-config
+  namespace: nivaran
+data:
+  NODE_ENV: production
+  NEXT_PUBLIC_BASE_URL: "https://app.example.com"
+  NEXT_PUBLIC_SUPABASE_URL: "https://<project-ref>.supabase.co"
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: "<supabase-anon-key>"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
+  OTEL_SERVICE_NAME: "nivaranos"
+  LANGFUSE_BASEURL: "https://cloud.langfuse.com"
+  LANGFUSE_PROJECT_ID: ""
+  # Keep false until a real queue worker consumes analysis_jobs.
+  NIVARAN_ASYNC_ANALYZE: "false"
+  NIVARAN_DEMO_SIMULATIONS: "false"
+  SANITATION_JOBS_ENABLED: "false"
+  # Feature flags are also Docker build args (Next inlines NEXT_PUBLIC_* at build).
+  NEXT_PUBLIC_M2_PREVIEW: "true"
+  NEXT_PUBLIC_M3_COLLECTIVE: "true"
+  NEXT_PUBLIC_M4_VILLAGE: "true"
+  NEXT_PUBLIC_M5_INTELLIGENCE: "true"
+  # Enable resolution workspace. Production staff auth additionally requires
+  # Supabase Auth users linked in resolution_members.auth_user_id.
+  RESOLUTION_ENABLED: "true"
+  # Hackathon hosted-demo mode: requires BOTH values below plus the demo
+  # RESOLUTION_MEMBERS, RESOLUTION_CODES, RESOLUTION_DEMO_ACCESS and
+  # RESOLUTION_LOCAL_RESIDENT values in the Secret. Disable both for production
+  # staff auth.
+  RESOLUTION_TRAINING: "hosted-demo"
+  NIVARAN_HOSTED_DEMO: "true"
+  MAINTENANCE_URL: "http://nivaran-app.nivaran.svc.cluster.local/api/v1/system/maintenance"

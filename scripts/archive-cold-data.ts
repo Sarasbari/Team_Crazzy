@@ -52,7 +52,7 @@ async function main() {
     return;
   }
 
-  if (!getR2Config()) throw new Error("R2 credentials required for --apply.");
+  if (!getR2Config()) throw new Error("Media storage credentials required for --apply.");
   const putUrl = await createPresignedR2Url({
     method: "PUT",
     objectKey,

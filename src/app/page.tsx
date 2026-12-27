@@ -12,7 +12,11 @@ import {
   STAFF_JWT_COOKIE,
 } from "@/lib/auth/officer";
 import type { UiLang } from "@/lib/i18n/ui-labels";
-import { resolutionEnabled, training } from "@/lib/services/resolution";
+import {
+  localTraining,
+  resolutionEnabled,
+  training,
+} from "@/lib/services/resolution";
 import { resolutionCatalog } from "@/lib/services/resolution-catalog";
 
 export default async function HomePage({
@@ -22,13 +26,16 @@ export default async function HomePage({
 }) {
   await connection();
   const params = searchParams ? await searchParams : {};
-  const host = (await headers()).get("host");
-  const role=liveRole(host,training());
-  if(role&&!params.desk)redirect("/resolution"+(params.lang?"?lang="+encodeURIComponent(params.lang):""));
-  const isolated = training() && process.env.PAPER_PORTALS === "1";
+  const local = localTraining();
+  const demo = training();
+  const h = await headers();
+  const host = h.get("host");
+  const role = liveRole(host, demo);
+  if (role && !params.desk)
+    redirect("/resolution" + (params.lang ? "?lang=" + encodeURIComponent(params.lang) : ""));
+  const isolated = local && process.env.PAPER_PORTALS === "1";
   const liveNoAuth = !isolated && isLiveNoAuthEnabled(host);
-  if (training() && process.env.PAPER_BASE) {
-    const h = await headers();
+  if (local && process.env.PAPER_BASE) {
     if (h.get("sec-fetch-dest") === "document" && !h.has("x-paper-gateway"))
       redirect("http://127.0.0.1:" + process.env.PAPER_BASE + "/");
   }

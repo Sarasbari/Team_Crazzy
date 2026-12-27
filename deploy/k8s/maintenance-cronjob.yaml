@@ -1,0 +1,49 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nivaran-maintenance
+  namespace: nivaran
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+          containers:
+            - name: maintenance
+              # Keep in sync with the app image (must contain node 22).
+              image: "<ACCOUNT_ID>.dkr.ecr.<REGION>.amazonaws.com/nivaranos-app:<GIT_SHA>"
+              env:
+                - name: MAINTENANCE_URL
+                  valueFrom:
+                    configMapKeyRef:
+                      name: nivaran-app-config
+                      key: MAINTENANCE_URL
+                - name: MAINTENANCE_CRON_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: nivaran-app-secrets
+                      key: MAINTENANCE_CRON_SECRET
+              command:
+                - node
+                - -e
+                - >-
+                  fetch(process.env.MAINTENANCE_URL, {
+                    headers: { Authorization: `Bearer ${process.env.MAINTENANCE_CRON_SECRET}` }
+                  }).then(async (res) => {
+                    const body = await res.text();
+                    console.log(res.status, body);
+                    process.exit(res.ok ? 0 : 1);
+                  }).catch((err) => {
+                    console.error(err);
+                    process.exit(1);
+                  });

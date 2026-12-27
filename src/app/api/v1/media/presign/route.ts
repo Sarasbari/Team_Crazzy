@@ -13,7 +13,7 @@ import { jsonError } from "@/lib/http/responses";
 import {
   buildServerObjectKey,
   createPresignedR2Url,
-  isR2Enabled,
+  isMediaStorageEnabled,
   validateUploadSpec,
   type MediaPurpose,
 } from "@/lib/storage/r2";
@@ -49,15 +49,20 @@ const EXT_BY_TYPE: Record<string, string> = {
 };
 
 /**
- * Private R2 upload grant endpoint (Task 3).
+ * Private S3-compatible (Backblaze B2 / R2) upload grant endpoint (Task 3).
  *
- * - Disabled by default until `NIVARAN_R2_ENABLED=true`.
+ * - Disabled by default until `NIVARAN_MEDIA_STORAGE_ENABLED=true`
+ *   (legacy alias: `NIVARAN_R2_ENABLED=true`).
  * - Authorizes every upload against the citizen receipt OR active staff membership.
  * - Server generates the quarantine key; client-supplied paths are never accepted.
  */
 export async function POST(request: Request) {
-  if (!isR2Enabled()) {
-    return jsonError("Private R2 media uploads are disabled on this deployment.", 404, "R2_DISABLED");
+  if (!isMediaStorageEnabled()) {
+    return jsonError(
+      "Private media uploads are disabled on this deployment.",
+      404,
+      "MEDIA_STORAGE_DISABLED"
+    );
   }
 
   const limit = await enforceDistributedRateLimitDecision(

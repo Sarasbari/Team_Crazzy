@@ -5,14 +5,42 @@ import { completionBlockers } from "@/lib/engines/capture";
 function runtimeValue(key: string) {
   return process.env[key];
 }
-export function training() {
+export function localTraining() {
   return (
     process.env.RESOLUTION_TRAINING === "local" &&
     /^http:\/\/127\.0\.0\.1:\d+$/.test(runtimeValue("NEXT_PUBLIC_SUPABASE_URL") ?? "")
   );
 }
+export function hostedDemo() {
+  return (
+    process.env.RESOLUTION_TRAINING === "hosted-demo" &&
+    process.env.NIVARAN_HOSTED_DEMO === "true"
+  );
+}
+export function training() {
+  return localTraining() || hostedDemo();
+}
 export function resolutionEnabled() {
   return process.env.RESOLUTION_ENABLED === "true";
+}
+export function resolutionCookieSecure(request: Request, demo: boolean) {
+  const forwarded = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  const https = forwarded === "https";
+  let secureUrl = false;
+  try {
+    secureUrl = new URL(request.url).protocol === "https:";
+  } catch {
+    // Fall through to the production default below.
+  }
+  if (https || secureUrl) return true;
+  // Preserve Secure cookies for production staff auth behind a TLS proxy that
+  // omits X-Forwarded-Proto. Hosted demo needs plain HTTP to work only until
+  // a domain/ACM certificate exists; HTTPS requests still get Secure cookies.
+  return !demo && process.env.NODE_ENV === "production";
 }
 export async function resolutionRpc(auth: string, op: string, input: Record<string, unknown>) {
   const { data, error } = await getSupabaseAdmin().rpc("resolution_workspace", {

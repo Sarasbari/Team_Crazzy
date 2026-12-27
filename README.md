@@ -44,9 +44,11 @@ Multilingual voice/text intake + deterministic Category Master policy (`C001–C
 ```bash
 npm install
 cp .env.example .env.local
-supabase db push                     # runs supabase/migrations/ (26 portable files)
+supabase db push                     # runs supabase/migrations/ (27 portable files)
 # On full Postgres/Supabase with PostGIS enabled, also apply:
 # supabase/migrations_pg_extensions/202612230101_ext_postgis.sql
+# Or, using DATABASE_URL from .env.local (idempotent):
+npm run aws:supabase -- --extensions
 npm run seed:csv
 npm run seed:embeddings
 ```
@@ -61,6 +63,19 @@ npm run test:db      # Real-Postgres PGlite tests (42/42 portable migrations + R
 npm run build        # Production Next.js build
 python -I map/_tools/links.py .
 ```
+
+## AWS EKS Deployment
+```bash
+npm run aws:status   # Read-only cluster/cost status
+npm run aws:up       # Create ephemeral EKS + ECR + LB controller + metrics-server
+npm run aws:supabase -- --dry-run
+npm run aws:supabase -- --seed --provision   # Migrations + seed + hosted-demo fixtures
+npm run aws:image    # Build/push app image with public NEXT_PUBLIC_* build args
+npm run aws:secret   # Apply nivaran-app-secrets from .env.local + private demo JSON
+npm run aws:alb      # Apply manifests and ALB Ingress (HTTP dev or HTTPS with ACM)
+npm run aws:down     # Delete cluster and billable ALB/node resources
+```
+See [`deploy/k8s/README.md`](deploy/k8s/README.md), [`deploy/eks/README.md`](deploy/eks/README.md), and the [AWS deployment plan](docs/aws_b2_kubernetes_deployment_plan.md).
 
 ## Load Testing
 - Portal VU smoke/load: `PROFILE=smoke npm run loadtest` (`tests/portals/loadtest.js`)
