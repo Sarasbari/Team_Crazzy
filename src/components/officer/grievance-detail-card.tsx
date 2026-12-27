@@ -281,6 +281,7 @@ export function GrievanceDetailCard({
         <p>Classification {selected.decision_evidence.confidence==null?"unavailable":Math.round(100*selected.decision_evidence.confidence)+"%"} · Tone {selected.decision_evidence.sentiment??"unknown"}</p>
         {selected.decision_evidence.reported_impact&&<p>Citizen reported {selected.decision_evidence.reported_impact.count} {selected.decision_evidence.reported_impact.unit}</p>}
         <p>{selected.decision_evidence.policy_rule_ids?.join(" · ")}</p>
+        {selected.decision_evidence.proposal&&<p>Proposed next step · Verify whether the response from {selected.decision_evidence.proposal.id} applies here. Historical record: {selected.decision_evidence.proposal.intervention}</p>}
         {selected.decision_evidence.resolution_eligible&&<p>Eligible for a proposal only. Verify the outcome before closure.</p>}
         {!!selected.decision_evidence.precedents?.length&&<details><summary>District archive · Synthetic precedents</summary>
         {selected.decision_evidence.precedents.map(p=><p key={p.id}><b>{p.id}</b> · {p.intervention}</p>)}</details>}

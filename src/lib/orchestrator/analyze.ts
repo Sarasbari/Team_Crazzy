@@ -33,6 +33,7 @@ const CALL_2_SKIP_AFTER_MS = 7_000;
 export async function analyzeGrievancePipeline(params: {
   grievanceId: string;
   claim: string;
+  citizenCategory?: string | null;
   simulation?: string | null;
   requestOrigin?: string | null;
 }): Promise<AnalyzeGrievanceResponse> {
@@ -67,6 +68,7 @@ export async function analyzeGrievancePipeline(params: {
   const categories = (catsData ?? []) as CategoryMasterRow[];
   const departments = (deptsData ?? []) as DepartmentRow[];
   const categoryMap = new Map(categories.map((c) => [c.category_id, c]));
+  const selected = categoryMap.get(params.citizenCategory ?? "");
   const deptMap = new Map(departments.map((d) => [d.department_id, d]));
 
   // Stage 1: Deterministic Pre-LLM Safety Screen
@@ -167,7 +169,7 @@ export async function analyzeGrievancePipeline(params: {
       } catch (err) {
         const reasonMsg =
           err instanceof GeminiAnalysisError ? err.code : "PROVIDER_UNAVAILABLE";
-        const failedSensitive = grievance.sensitive || preScreen.pre_screen_sensitive;
+        const failedSensitive = !!selected?.sensitive || !!selected?.identity_hiding || grievance.sensitive || preScreen.pre_screen_sensitive;
         const { error: failureError } = await supabase
           .from("grievances")
           .update({
@@ -232,11 +234,14 @@ export async function analyzeGrievancePipeline(params: {
       }
 
       // Stage 3: Deterministic Category Master lookup & Location normalization
-      const mappedCategory =
+      const inferredCategory =
         call1Output.category_id === "UNCLASSIFIED"
           ? null
           : (categoryMap.get(call1Output.category_id) ?? null);
 
+      const mappedCategory = selected ?? inferredCategory;
+      const categoryConflict = !!selected && selected.category_id !== inferredCategory?.category_id;
+      const protectEither = !!inferredCategory?.sensitive || !!inferredCategory?.identity_hiding;
       const rawLocality = grievance.broad_location_locality ?? call1Output.locality_extracted;
       const normalizedLocality = normalizeLocality(rawLocality);
       const rawTaluka =
@@ -246,10 +251,10 @@ export async function analyzeGrievancePipeline(params: {
       const normalizedTaluka = normalizeTaluka(rawTaluka);
 
       const initialPolicy = evaluateDeterministicPolicy({
-        categoryRow: mappedCategory,
+        categoryRow: mappedCategory, categoryConflict,
         injectionDetected: preScreen.prompt_injection_detected,
         preScreenSensitive:
-          grievance.sensitive ||
+          protectEither || grievance.sensitive ||
           preScreen.pre_screen_sensitive ||
           call1Output.sensitive_signals.length > 0,
         preScreenSignals: preScreen.signals,
@@ -298,12 +303,15 @@ export async function analyzeGrievancePipeline(params: {
               observationType: "tool",
               attributes: { include_sensitive: false, top_k: 5 },
             },
-            async () =>
-              retrieveSimilarCases({
+            async span => {
+              const value=await retrieveSimilarCases({
                 embedding: embeddingVector!,
                 excludeGrievanceId: grievance.grievance_id,
                 matchCount: 5,
-              })
+              });
+              span.setAttribute("langfuse.observation.output",JSON.stringify({matches:initialPolicy.identity_hiding?[]:value.map(c=>({id:c.grievance_id,similarity:c.similarity}))}));
+              return value;
+            }
           ),
           withTracedSpan(
             {
@@ -313,8 +321,8 @@ export async function analyzeGrievancePipeline(params: {
                 category_id: initialPolicy.category_id ?? "UNCLASSIFIED",
               },
             },
-            async () =>
-              evaluateAndLinkDuplicates({
+            async span => {
+              const value=await evaluateAndLinkDuplicates({
                 grievanceId: grievance.grievance_id,
                 categoryId: initialPolicy.category_id,
                 embedding: embeddingVector!,
@@ -322,7 +330,10 @@ export async function analyzeGrievancePipeline(params: {
                 normalizedLocality,
                 submissionDate: grievance.submission_date,
                 sensitive: initialPolicy.sensitive,
-              })
+              });
+              span.setAttribute("langfuse.observation.output",JSON.stringify({candidates:value.candidates.length,recurrence:value.recurrence_90d_count}));
+              return value;
+            }
           ),
           withTracedSpan(
             {
@@ -332,8 +343,11 @@ export async function analyzeGrievancePipeline(params: {
                 department_id: initialPolicy.department_id ?? "NONE",
               },
             },
-            async () =>
-              computeDepartmentSlaRisk(initialPolicy.department_id, initialPolicy.sla_days)
+            async span => {
+              const value=await computeDepartmentSlaRisk(initialPolicy.department_id, initialPolicy.sla_days);
+              span.setAttribute("langfuse.observation.output",JSON.stringify({band:value?.risk_band,sample:value?.resolved_sample_size}));
+              return value;
+            }
           ),
         ]);
 
@@ -359,10 +373,10 @@ export async function analyzeGrievancePipeline(params: {
         name: "policy.master_gate", observationType: "tool",
       }, async span => {
         const decision = evaluateDeterministicPolicy({
-        categoryRow: mappedCategory,
+        categoryRow: mappedCategory, categoryConflict,
         injectionDetected: preScreen.prompt_injection_detected,
         preScreenSensitive:
-          grievance.sensitive ||
+          protectEither || grievance.sensitive ||
           preScreen.pre_screen_sensitive ||
           call1Output.sensitive_signals.length > 0,
         preScreenSignals: preScreen.signals,
@@ -385,7 +399,7 @@ export async function analyzeGrievancePipeline(params: {
       const dueAt =
         finalPolicy.sla_days !== null
           ? new Date(
-              new Date(`${grievance.submission_date.slice(0, 10)}T00:00:00.000Z`).getTime() +
+              new Date(grievance.created_at || grievance.submission_date).getTime() +
                 finalPolicy.sla_days * 86_400_000
             ).toISOString()
           : null;
@@ -412,7 +426,7 @@ export async function analyzeGrievancePipeline(params: {
         identityHiding: finalPolicy.identity_hiding,
         policyReasons: finalPolicy.reasons,
         similarCaseIds: finalPolicy.identity_hiding ? [] : similarCases.map((s) => s.grievance_id),
-        precedents: finalPolicy.identity_hiding ? [] : similarCases.flatMap(s=>s.resolution?[{id:s.grievance_id, intervention:s.resolution}]:[]),
+        precedents: finalPolicy.identity_hiding ? [] : similarCases.flatMap(s=>s.category_id===finalPolicy.category_id && s.resolution?[{id:s.grievance_id, intervention:s.resolution}]:[]),
         duplicateCandidateIds: duplicateResult.candidates.map((c) => c.grievance_id),
         recurrence90dCount: duplicateResult.recurrence_90d_count,
         slaAssessment,
@@ -422,12 +436,13 @@ export async function analyzeGrievancePipeline(params: {
         extractionAttempts >= 2 ||
         finalPolicy.identity_hiding ||
         preScreen.prompt_injection_detected ||
-        Date.now() - analysisStartedAt > CALL_2_SKIP_AFTER_MS
+        Date.now() - analysisStartedAt > (process.env.RESOLUTION_TRAINING==='local'?20000:CALL_2_SKIP_AFTER_MS)
           ? Promise.resolve({
               result: {
                 output: buildDeterministicCall2Fallback(call2Params),
                 modelUsed: "deterministic-fallback",
-                fallbackUsed: true,
+                fallbackUsed: true,attempts:0,
+                reason:finalPolicy.identity_hiding?"PROTECTED":preScreen.prompt_injection_detected?"UNTRUSTED":extractionAttempts>=2?"EXTRACTION_RETRY":"TIME_BUDGET",
               },
               traceId,
             })
@@ -447,12 +462,18 @@ export async function analyzeGrievancePipeline(params: {
                   JSON.stringify({
                     fallback_used: res.fallbackUsed,
                     generated: !res.fallbackUsed,
+                    reason:res.reason,attempts:res.attempts,
                   })
                 );
                 return res;
               }
             );
 
+      const reference=finalPolicy.resolution_eligible && !finalPolicy.identity_hiding
+        ? similarCases.find(c=>c.category_id===finalPolicy.category_id && c.resolution && c.similarity>=0.65)
+        : undefined;
+      const proposal=reference?{id:reference.grievance_id,similarity:reference.similarity,
+        intervention:reference.resolution,department:finalPolicy.department_id,requires_verification:true}:null;
       const call2Res = await call2Promise;
       const { data: tx, error: txError } = await supabase.rpc("finish_analysis", {
         p_id: grievance.grievance_id,
@@ -491,15 +512,20 @@ export async function analyzeGrievancePipeline(params: {
             workflow_stage: finalPolicy.workflow_stage,
             department_id: finalPolicy.department_id,
             reasons: finalPolicy.reasons,
+            citizen_category: selected?.category_id ?? null,
+            model_category: inferredCategory?.category_id ?? null,
             policy_rule_ids: finalPolicy.rule_ids,
             resolution_eligible:finalPolicy.resolution_eligible,
             reported_impact: finalPolicy.identity_hiding ? null : impact,
+            proposal,
             precedents:call2Params.precedents,
+            retrieval:finalPolicy.identity_hiding?[]:similarCases.map(c=>({id:c.grievance_id,similarity:c.similarity})),
             urgency:call1Output.urgency_candidate,
             confidence: call1Output.confidence,
             sentiment: call1Output.sentiment ?? "UNKNOWN",
             extraction_attempts: extractionAttempts,
             fallback: call2Res.result.fallbackUsed,
+            narration_reason:call2Res.result.reason,narration_attempts:call2Res.result.attempts,
             simulation: params.simulation ?? null,
             recurrence: vectorsAvailable ? duplicateResult.recurrence_90d_count : null,
             duration_ms: Date.now() - analysisStartedAt,

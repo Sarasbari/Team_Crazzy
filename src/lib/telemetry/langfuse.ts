@@ -119,6 +119,8 @@ export function ensureLangfuseTelemetry(): LangfuseSpanProcessor | null {
   }
 
   const sdk = new NodeSDK({
+    // Hostnames, owner, paths and process arguments do not belong in a case trace.
+    autoDetectResources: false,
     ...(spanProcessors.length > 0 ? { spanProcessors } : {}),
     ...(otel.logRecordProcessor ? { logRecordProcessors: [otel.logRecordProcessor] } : {}),
     ...(otel.metricReader ? { metricReaders: [otel.metricReader] } : {}),

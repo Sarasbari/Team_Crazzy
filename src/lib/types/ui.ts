@@ -51,6 +51,7 @@ export interface OfficerQueueItem {
     reported_impact?: {count:number;unit:string};
     policy_rule_ids?: string[];
     resolution_eligible?: boolean;
+    proposal?: {id:string;intervention:string;similarity:number}|null;
     precedents?: {id:string;intervention:string}[];
     reasons?: string[];
     safety?: string[];

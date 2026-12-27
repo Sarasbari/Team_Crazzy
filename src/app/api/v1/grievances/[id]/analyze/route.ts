@@ -163,6 +163,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
 
   try {
     const result = await analyzeGrievancePipeline({
+      citizenCategory: request.headers.get("x-citizen-category"),
       grievanceId,
       requestOrigin,
       claim,
