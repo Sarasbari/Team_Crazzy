@@ -39,7 +39,14 @@
     "demo:reset": "tsx scripts/portals.ts reset",
     "loadtest": "k6 run tests/portals/loadtest.js",
     "test:portals": "tsx --test tests/portals/*.test.ts",
-    "test:portals:smoke": "tsx tests/portals/smoke.ts"
+    "test:portals:smoke": "tsx tests/portals/smoke.ts",
+    "aws:up": "bash scripts/aws/eks-up.sh",
+    "aws:down": "bash scripts/aws/eks-down.sh",
+    "aws:status": "bash scripts/aws/eks-status.sh",
+    "aws:image": "bash scripts/aws/image-push.sh",
+    "aws:secret": "bash scripts/aws/secret.sh",
+    "aws:alb": "bash scripts/aws/alb.sh",
+    "aws:supabase": "bash scripts/aws/supabase.sh"
   },
   "dependencies": {
     "@clerk/backend": "^3.41.0",

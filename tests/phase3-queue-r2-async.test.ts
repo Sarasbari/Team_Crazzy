@@ -113,6 +113,49 @@ test("Task 3: R2 keys, magic bytes, validation, and SigV4 presigner work without
   assert.ok(url.includes("X-Amz-Signature="));
 });
 
+test("Task 3: Backblaze B2 S3-compatible presigned PUT uses B2 region, endpoint and path style", async () => {
+  const objectKey = "quarantine/citizen_site/GRV-00801/site.webp";
+  const pathStyleUrl = await createPresignedR2Url({
+    method: "PUT",
+    objectKey,
+    contentType: "image/webp",
+    expiresSeconds: 300,
+    config: {
+      accessKeyId: "004examplekey",
+      secretAccessKey: "example-secret",
+      bucket: "nivaran-private-prod",
+      endpoint: "https://s3.us-west-004.backblazeb2.com",
+      region: "us-west-004",
+      forcePathStyle: true,
+    },
+    now: new Date("2026-12-22T12:00:00.000Z"),
+  });
+  const parsed = new URL(pathStyleUrl);
+  assert.equal(parsed.host, "s3.us-west-004.backblazeb2.com");
+  assert.equal(parsed.pathname, `/nivaran-private-prod/${objectKey}`);
+  assert.ok(parsed.searchParams.get("X-Amz-Credential")!.includes("/us-west-004/s3/aws4_request"));
+  assert.ok(parsed.searchParams.has("X-Amz-Signature"));
+
+  const virtualHostedUrl = await createPresignedR2Url({
+    method: "PUT",
+    objectKey,
+    contentType: "image/webp",
+    expiresSeconds: 300,
+    config: {
+      accessKeyId: "004examplekey",
+      secretAccessKey: "example-secret",
+      bucket: "nivaran-private-prod",
+      endpoint: "https://s3.us-west-004.backblazeb2.com",
+      region: "us-west-004",
+      forcePathStyle: false,
+    },
+    now: new Date("2026-12-22T12:00:00.000Z"),
+  });
+  const virtualParsed = new URL(virtualHostedUrl);
+  assert.equal(virtualParsed.host, "nivaran-private-prod.s3.us-west-004.backblazeb2.com");
+  assert.equal(virtualParsed.pathname, `/${objectKey}`);
+});
+
 test("Task 6: exact decision cache scopes by policy/lang/model and blocks sensitive or injection text", () => {
   assert.equal(normalizeTextForCache("  Water   leak\nnear  gate  "), "water leak near gate");
   const k1 = buildDecisionCacheKey({
