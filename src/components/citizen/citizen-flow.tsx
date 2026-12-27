@@ -199,6 +199,8 @@ export function CitizenFlow({
       return;
     }
 
+    if (!window.confirm([trimmed, selectedTaluka, selectedLocality, categories?.find(c=>c.id===category)?.name,
+      copy("Confirm and register this report?", "शिकायत दर्ज करें?", "तक्रार नोंदवायची का?")].filter(Boolean).join("\n"))) return;
     setStep1Error(null);
     setSubmitting(true);
 
@@ -225,6 +227,7 @@ export function CitizenFlow({
           headers: {
             "content-type": "application/json",
             "Idempotency-Key": key,
+              "x-citizen-confirmed":"1",
             ...(account.session?.token
               ? { authorization: "Bearer " + account.session.token }
               : {}),

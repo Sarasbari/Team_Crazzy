@@ -498,6 +498,8 @@ export function CitizenDesk({
           onSubmit={async (e) => {
             e.preventDefault();
             if (site.pending || busy || voice.recording || voice.transcribing) return;
+            if (!window.confirm([draft,catalog.categories.find(c=>c.id===cat)?.name,
+              t("Confirm and submit?", "शिकायत दर्ज करें?", "तक्रार नोंदवायची का?")].join("\n"))) return;
             setBusy(true);
             setError("");
             const secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
@@ -506,7 +508,7 @@ export function CitizenDesk({
             try {
               const result = await api<{ report: string; siteSaved?: boolean }>(
                 {
-                  op: "demo_intake",
+                  op: "demo_intake", confirmed: true,
                   description: draft,
                   category: cat,
                   siteProof: site.proof, attachments,
@@ -623,7 +625,7 @@ export function CitizenDesk({
                 </button>
               )}
               <button disabled={busy || site.pending} className="rv-primary">
-                {t("Save report", "दर्ज करें", "नोंदवा")}
+                {t("Review & confirm", "जाँचें और दर्ज करें", "तपासा व नोंदवा")}
               </button>
             </div>
           </div>
