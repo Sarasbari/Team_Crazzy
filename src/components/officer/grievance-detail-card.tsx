@@ -268,7 +268,7 @@ export function GrievanceDetailCard({
         </div>
         <div className="flex flex-col rounded-[10px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
-            English Summary
+            AI summary · Unverified
           </span>
           <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-primary)]">
             {selected.summary_en || selected.complaint_text}
@@ -276,6 +276,16 @@ export function GrievanceDetailCard({
         </div>
       </div>
 
+      {selected.decision_evidence && !selected.identity_hiding && <aside className="pn-fold">
+        <b>Routing &amp; SLA · AI estimates</b>
+        <p>Classification {selected.decision_evidence.confidence==null?"unavailable":Math.round(100*selected.decision_evidence.confidence)+"%"} · Tone {selected.decision_evidence.sentiment??"unknown"}</p>
+        {selected.decision_evidence.reported_impact&&<p>Citizen reported {selected.decision_evidence.reported_impact.count} {selected.decision_evidence.reported_impact.unit}</p>}
+        <p>{selected.decision_evidence.policy_rule_ids?.join(" · ")}</p>
+        {selected.decision_evidence.resolution_eligible&&<p>Eligible for a proposal only. Verify the outcome before closure.</p>}
+        {!!selected.decision_evidence.precedents?.length&&<details><summary>District archive · Synthetic precedents</summary>
+        {selected.decision_evidence.precedents.map(p=><p key={p.id}><b>{p.id}</b> · {p.intervention}</p>)}</details>}
+        {selected.langfuse_trace_url&&<a href={selected.langfuse_trace_url} target="_blank" rel="noreferrer">View trace ↗</a>}
+      </aside>}
       {/* 4-column policy strip */}
       <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-2.5">

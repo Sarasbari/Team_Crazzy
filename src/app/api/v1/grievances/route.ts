@@ -79,6 +79,8 @@ export async function POST(request: Request) {
   const {data:profile,error:failure}=await supabase.rpc("citizen_account",{p_actor:actor,p_input:{op:"read"}});
   if(failure)return jsonError("Profile unavailable.",503,"PROFILE_UNAVAILABLE");
   if(!profile?.complete)return jsonError("Complete your profile first.",422,"PROFILE_REQUIRED");
+  if (request.headers.get("x-citizen-confirmed") !== "1")
+    return jsonError("Review the draft before submitting.", 422, "CONFIRMATION_REQUIRED");
   const receipt = newReceipt(request);
   const screen = runPreLlmSafetyScreen(complaint_text);
   const { data, error } = await supabase.rpc("create_intake", {

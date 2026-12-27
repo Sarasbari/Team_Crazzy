@@ -403,6 +403,7 @@ export async function getOfficerQueue(
         identity_hiding: row.sensitive || row.identity_hiding,
         ...(row.identity_hiding || row.sensitive
           ? {
+              decision_evidence: undefined,
               summary_en: null,
               officer_rationale: null,
               citizen_ack: null,

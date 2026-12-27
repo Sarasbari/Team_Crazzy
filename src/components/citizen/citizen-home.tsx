@@ -1,4 +1,5 @@
 "use client";
+import { Flight } from "../paper/desk-notes";
 import {Badge,useProfile} from "./residence";
 import {useEffect,useState,useRef} from "react";
 import {Bell,ChevronRight,Compass,LogOut,MapPin,Megaphone,MessagesSquare,Mic,Newspaper,PenLine,Search,TriangleAlert} from "lucide-react";
@@ -214,7 +215,7 @@ function Overview({account,t,revision,manage,profileOpen,navigate,track,browse}:
   const current=(board?.data?.items??[]).filter(i=>i.state==="published"||i.state==="corrected");
   const news=current.filter(i=>i.kind!=="community"&&i.kind!=="poll"&&!i.content.urgent)
     .sort((a,b)=>Number(!!b.correction)-Number(!!a.correction)||Date.parse(b.updated??b.starts)-Date.parse(a.updated??a.starts));
-  const urgent=current.filter(i=>i.content.urgent);
+  const urgent=current.filter(i=>i.content.urgent&&i.kind!=="poll"&&i.kind!=="community");
   const cards=feed?.data?.cards.filter(i=>place.taluka==="Nanded"&&i.locality===place.locality)??[];
   const loading=t("Loading…","लोड हो रहा है…","लोड होत आहे…");
   const offline=t("Updates unavailable","अपडेट उपलब्ध नहीं","अपडेट उपलब्ध नाहीत");
@@ -241,8 +242,7 @@ function Overview({account,t,revision,manage,profileOpen,navigate,track,browse}:
     {urgent.map(i=><button className={s.urgent} key={i.id} onClick={()=>navigate("village",i.id,place)}><TriangleAlert/>{i.office} · {i.content.title}<ChevronRight/></button>)}
     {token&&<section className={s.box}>
       <h2>{t("My complaint updates","मेरी शिकायतों के अपडेट","माझ्या तक्रारींची स्थिती")}<button onClick={manage}>{t("All cases","सभी मामले","सर्व तक्रारी")} →</button></h2>
-      {history?.data?.items.length?history.data.items.slice(0,1).map(c=><button className={s.item} key={c.id} onClick={()=>track?.(c.id)}>
-        <span><strong>{c.id}</strong><small>{date(c.filed)}</small></span><b>{status(c.status)}</b><ChevronRight/></button>):
+      {history?.data?.items.length?history.data.items.slice(0,1).map(c=><Flight id={c.id} stage={c.status} t={t} key={c.id} open={()=>track?.(c.id)}/>):
         <p>{!history?loading:history.data?t("No saved complaints yet.","अभी कोई शिकायत सहेजी नहीं गई।","अजून तक्रारी जतन केल्या नाहीत."):offline}</p>}
     </section>}
     <div className={s.columns}>

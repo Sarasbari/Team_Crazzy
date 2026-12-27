@@ -46,6 +46,12 @@ export interface OfficerOutboxSummary {
 
 export interface OfficerQueueItem {
   decision_evidence?: {
+    confidence?: number;
+    sentiment?: string;
+    reported_impact?: {count:number;unit:string};
+    policy_rule_ids?: string[];
+    resolution_eligible?: boolean;
+    precedents?: {id:string;intervention:string}[];
     reasons?: string[];
     safety?: string[];
     injection?: boolean;

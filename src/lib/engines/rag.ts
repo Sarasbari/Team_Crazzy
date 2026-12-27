@@ -11,6 +11,7 @@ export interface SimilarCaseResult {
   normalized_locality: string | null;
   submission_date: string;
   summary_en: string | null;
+  resolution?: string;
 }
 
 interface MatchSimilarRpcRow {
@@ -58,7 +59,19 @@ export async function retrieveSimilarCases(params: {
     throw new Error(`RAG match_similar_grievances failed: ${error.message}`);
   }
 
-  return ((data ?? []) as MatchSimilarRpcRow[]).map((row) => ({
+  const matches = ((data ?? []) as MatchSimilarRpcRow[]).filter(row=>!row.sensitive && !row.identity_hiding);
+  const ids = matches.filter(r=>r.data_origin==="SYNTHETIC_DEMO" && ["Closed","Resolved"].includes(r.status)).map(r=>r.grievance_id);
+  // Only synthetic precedents may carry intervention text into the model context.
+  const outcomes=new Map<string,string>();
+  if(ids.length){
+    const {data:history,error:historyError}=await supabase.from("grievances")
+      .select("grievance_id,resolution_text").in("grievance_id",ids)
+      .eq("sensitive",false).eq("identity_hiding",false).eq("data_origin","SYNTHETIC_DEMO");
+    if(!historyError) for(const h of history??[]) if(h.resolution_text)
+      outcomes.set(h.grievance_id,String(h.resolution_text).slice(0,350));
+  }
+  return matches.map((row) => ({
+    resolution: outcomes.get(row.grievance_id),
     grievance_id: row.grievance_id,
     data_origin: row.data_origin,
     status: row.status,

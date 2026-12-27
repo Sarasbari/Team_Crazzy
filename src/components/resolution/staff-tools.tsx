@@ -6,7 +6,7 @@ import {Residence} from "../citizen/residence";
 
 import type {Screen} from "../showcase/screens";
 
-type Review={department:string;incident?:string;ai:boolean;suggestion:string|null;
+type Review={assessment?:{confidence:number;sentiment?:string;summary:string};archive?:{id:string;similarity:number}[];department:string;incident?:string;ai:boolean;suggestion:string|null;
  sla:{risk_band:string;resolved_sample_size:number;open_backlog:number;p75_resolution_days:number};
  related:{id:string;daysDiff:number;scoreTotal:number;status:string}[]};
 type Incident={id:string;locality:string;category:string;reports:string[]};
@@ -32,7 +32,12 @@ export function RoutingReview({row,t,catalog}:{row:Row;t:Copy;catalog:Catalog}){
  return <section className="pc-review">
  <button type="button" disabled={busy} onClick={()=>load()}>{t("Check routing and SLA","विभाग और समय सीमा जाँचें","विभाग व मुदत तपासा")}</button>
  {error&&<p role="alert">{t("Review unavailable. Check the case manually.","मैन्युअल जाँच करें।","स्वतः तपासा.")}</p>}
- {data&&<div>
+ {data&&<div className="pn-fold">
+ <b>{t("Why this route?","यह विभाग क्यों?","हा विभाग का?")} · {row.category} → {data.department} · {row.days} {t("days","दिन","दिवस")}</b>
+ {data.assessment?<p>{t("AI estimate · Unverified","एआई अनुमान · अपुष्ट","एआय अंदाज · अप्रमाणित")} · {Math.round(data.assessment.confidence*100)}% · {data.assessment.sentiment} · {data.assessment.summary}</p>:
+ <p>{t("Training match only. Model confidence and sentiment unavailable.","प्रशिक्षण मिलान। एआई अनुमान उपलब्ध नहीं।","सरावातील जुळणी. एआय अंदाज उपलब्ध नाही.")}</p>}
+ {data.archive?.length?<details><summary>{t("District archive · Word similarity","जिला संग्रह · शब्द समानता","जिल्हा संग्रह · शब्द साम्य")}</summary>
+ {data.archive.map(c=><p key={c.id}>{c.id} · {Math.round(c.similarity*100)}%</p>)}</details>:null}
  <p><strong>{data.department} · {t("SLA risk","समय सीमा जोखिम","मुदतीचा धोका")} {data.sla.risk_band}</strong> · {data.sla.resolved_sample_size} {t("resolved","हल","निकाली")} · {data.sla.open_backlog} {t("open","खुले","खुल्या")}</p>
  {data.suggestion&&<p>{ai?"Gemini":t("Closest historical category","मिलती हुई श्रेणी","जुळणारी श्रेणी")} · {catalog.categories.find(c=>c.id===data.suggestion)?.name??data.suggestion}</p>}
  {data.ai&&<button type="button" disabled={busy} onClick={()=>load(undefined,true)}>{t("Send to Gemini for classification","Gemini से वर्गीकरण","Gemini द्वारे वर्गीकरण")}</button>}

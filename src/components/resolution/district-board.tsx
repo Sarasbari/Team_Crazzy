@@ -3,7 +3,8 @@ import {useEffect,useState} from "react";
 import {api,type Copy,type Catalog,word} from "./model";
 import {ArrowUpRight,Clock3,CheckCircle2,Inbox,RotateCcw} from "lucide-react";
 
-type Case={id:string;stage:string;department:string;category:string;area:string;worker:string;filed:string;submitted:string;due:string;closed:string;job:string;returned:boolean;confirmed:boolean};
+import {morningBrief,intervention,type DistrictCase} from "@/lib/engines/brief";
+type Case=DistrictCase & {id:string;stage:string;department:string;category:string;area:string;worker:string;filed:string;submitted:string;due:string;closed:string;job:string;returned:boolean;confirmed:boolean};
 const day=86400000;
 const done=(x:Case)=>x.stage==="CLOSED";
 const pct=(a:number,b:number)=>b?Math.round(100*a/b)+"%":"—";
@@ -20,11 +21,12 @@ const count=(rows:Case[],key:keyof Case)=>{
 export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Catalog;version:number;open:(id:string)=>void;demo:boolean}){
  const [data,set]=useState<Case[]>(),[failed,fail]=useState(false),[period,days]=useState(0),[unit,select]=useState("");
  const [focus,choose]=useState<{name:string;match:(x:Case)=>boolean}>(),[limit,more]=useState(8);
+ const [limited,setLimited]=useState(false);
  const [now,stamp]=useState(0);
  useEffect(()=>{
   const ctrl=new AbortController();
-  const refresh=()=>api<{items:Case[]}>({op:"dashboard"},undefined,ctrl.signal).then(r=>{
-   if(!ctrl.signal.aborted){set(r.items);stamp(Date.now());fail(false)}
+  const refresh=()=>api<{items:Case[];limited?:boolean}>({op:"dashboard"},undefined,ctrl.signal).then(r=>{
+   if(!ctrl.signal.aborted){set(r.items);setLimited(!!r.limited);stamp(Date.now());fail(false)}
   }).catch(()=>{if(!ctrl.signal.aborted)fail(true)});
   void refresh();
   return ()=>ctrl.abort()
@@ -34,6 +36,16 @@ export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Cata
  const disputed=(x:Case)=>["APPEAL","DISPUTED"].includes(x.stage);
  const tasks=(x:Case)=>pending(x)||late(x)||disputed(x);
  const rows=(data??[]).filter(x=>(!unit||unit===x.department)&&(!period||Date.parse(x.filed)>=now-period*day));
+ const brief=morningBrief(rows,now);
+ const reasons:Record<string,string>={
+   urgent:t("Critical priority","अति आवश्यक","अत्यावश्यक"),
+   challenge:t("Closure challenged","समाधान पर आपत्ति","निकालावर आक्षेप"),
+   owner:t("Check ownership","जिम्मेदारी तय करें","जबाबदारी ठरवा"),
+   blocked:t("Blocked work","रुका काम","अडकलेले काम"),
+   repeat:t("Repeat or returned work","दोबारा काम","पुन्हा काम"),
+   risk:t("Deadline at risk","समय सीमा का जोखिम","मुदतीचा धोका"),
+   late:t("Overdue","विलंबित","मुदत संपली")
+ };
  const closed=rows.filter(done),due=closed.filter(x=>x.due&&x.closed);
  const tiles=[
   {name:t("Reports","शिकायतें","तक्रारी"),icon:Inbox,match:()=>true},
@@ -73,6 +85,26 @@ export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Cata
  <select aria-label="Department filter" value={unit} onChange={e=>{select(e.target.value);choose(undefined)}}><option value="">{t("All departments","सभी विभाग","सर्व विभाग")}</option>{catalog.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></nav></header>
  {failed&&<p role="alert">{t("Refresh failed. Check the last update time.","अपडेट विफल","अद्ययावत झाले नाही")}</p>}
  <div className="p9-tiles">{tiles.map(({icon:Icon,name,match})=><button key={name} onClick={()=>pick(name,match)}><Icon size={19}/><b>{rows.filter(match).length}</b>{name}</button>)}</div>
+ <section className="pn-brief">
+  <div className="pn-controls">
+   <h3>{t("For your decision","आपके निर्णय के लिए","तुमच्या निर्णयासाठी")}</h3>
+   <small>{demo?t("Training","प्रशिक्षण","सराव"):t("District","ज़िला","जिल्हा")} · {dates(now)} · {rows.length} {t("reports","शिकायतें","तक्रारी")}</small>
+   <button type="button" onClick={()=>window.print()}>{t("Print daily brief","दैनिक सार छापें","दैनिक आढावा छापा")} ↗</button>
+  </div>
+  {limited&&<p role="status">{t("Priority feed unavailable. Showing workflow and deadline exceptions only.","केवल समय और स्थिति उपलब्ध है।","फक्त स्थिती व मुदत उपलब्ध आहे.")}</p>}
+  {!brief.length&&<p>{t("No exceptions in this selection.","कोई अपवाद नहीं।","या निवडीत अपवाद नाहीत.")}</p>}
+  <div className="pn-decisions">{brief.map(({row:x,issue},i)=>
+    <article key={x.id}>
+      <small>0{i+1} / {reasons[issue]}</small>
+      <strong>{x.area||t("District","ज़िला","जिल्हा")} · {x.category||t("Restricted","सुरक्षित","संरक्षित")}</strong>
+      <p>{!x.category?t("Restricted desk","सुरक्षित कक्ष","संरक्षित कक्ष"):x.department?unitName(x.department):t("Coordination required","समन्वय आवश्यक","समन्वय आवश्यक")}</p>
+      <p><span className="pn-reference">{x.id} · </span>{word(t,x.stage)}</p>
+      {x.due&&<p>{late(x)?t("Overdue since","लंबित","विलंबित"):t("Due","अंतिम तिथि","मुदत")} · {dates(Date.parse(x.due))}</p>}
+      {x.alert&&<p>{t("Alert logged","सूचना दर्ज","सूचना नोंदली")} · {x.alert}</p>}
+      <button type="button" onClick={()=>open(x.id)}>{issue==="owner"?t("Review routing","विभाग जाँचें","विभाग तपासा"):t("Review case","शिकायत देखें","तक्रार पहा")} →</button>
+    </article>)}</div>
+  <button type="button" onClick={()=>pick(metric,x=>!!intervention(x,now))}>{t("All exceptions","सभी अपवाद","सर्व अपवाद")} · {rows.filter(x=>intervention(x,now)).length} ↓</button>
+ </section>
  <div className="p9-charts">
  <article className="p9-trend"><h3>{labels.join(" / ")}</h3>
  <svg viewBox="0 0 400 150" role="img" aria-label={labels.join(" / ")}>

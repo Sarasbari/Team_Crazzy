@@ -22,14 +22,6 @@ Run `npm run demo:all` to open Citizen, Officer, Water Supply, Crew and District
 
 **Proposed** — one application with two entry points, Citizen and Staff. Keep Officer as a familiar shortcut to staff sign-in during migration. Citizen tracking remains available without a staff account. Staff land directly in their assigned workspace. A person with multiple authorized roles can switch workspaces through the header. Switching clears the previous workspace’s data. A role switch never grants a permission.
 
-## Open the working cleanup rehearsal today
-
-1. From the project root run `npm run build` if the build is missing or stale, then `npm run demo:cleanup`.
-2. Visit [the local cleanup desk](http://127.0.0.1:3467/cleanup-demo). Use the temporary code printed in the terminal. This is a separate local rehearsal for a presenter, sanitation supervisor or trainee. Citizens do not need this code.
-3. Choose A → Rear plot → Open a separate job → Confirm decision. Choose B → Rear plot → Attach to this job. Confirm. Choose C → Front gate across the road → Open a separate job. Confirm.
-4. On A, confirm Start cleanup, Crew reports completion and Verify clear in order. On D, choose Rear plot and confirm Open recurrence. Refresh to see four reports, three jobs, one recurrence and three local acknowledgments.
-5. Restart for a clean run. This time skip Verify clear. D should request reinspection, leaving two jobs and no verified recurrence. Stop with Ctrl+C. See the [rehearsal runbook](cleanup_rehearsal.md) for test limits.
-
 The sections below describe the target journeys. For the current pilot, use the [working role paths and known limits](resolution_runbook.md).
 
 ## 1. Citizen · Report an issue and check the result

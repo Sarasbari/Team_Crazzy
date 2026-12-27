@@ -9,7 +9,6 @@
     "dev:live": "next dev --turbopack -H 127.0.0.1 -p 3200",
     "build": "next build",
     "start": "next start",
-    "demo:cleanup": "tsx scripts/rehearse-cleanup.ts",
     "demo:resolution": "tsx scripts/rehearse-resolution.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

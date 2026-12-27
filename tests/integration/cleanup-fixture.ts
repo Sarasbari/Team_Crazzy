@@ -103,7 +103,7 @@ export async function rehearsal(classify?: (text: string) => Promise<CategoryFix
       const response = await submit(
         new Request("http://localhost/api/v1/grievances", {
           method: "POST",
-          headers: { authorization:"Bearer fixture", "Idempotency-Key": randomUUID() },
+          headers: { "x-citizen-confirmed":"1", authorization:"Bearer fixture", "Idempotency-Key": randomUUID() },
           body: JSON.stringify({
             complaint_text: fixture.text,
             language: fixture.language,

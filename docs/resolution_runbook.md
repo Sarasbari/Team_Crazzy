@@ -72,7 +72,7 @@ Return to Citizen → View progress → Acknowledge update. Choose **Yes, it's f
 
 Create separate receipts for A and B before verifying either. Allocate A to Rear plot and attach B using the same site, worker and **Same site and active crew**. Give C a different entrance. Finish the shared work once and verify A and B separately. Create D after verification and select **Returned after verified cleanup** at Rear plot. A late observation cannot establish recurrence. A dispute flags affected proof, including dependent orders, for review. Signed outcomes remain separate.
 
-For the timed inspection queue, sign in as Inspector → Stage → My inspections. The first independent officer available at verification receives the 48-hour and seven-day tasks. Record a reference and result when due. The database test moves deadlines in isolation. For a shorter, simulated presentation use `npm run demo:cleanup` and the [four-report rehearsal](cleanup_rehearsal.md) on port 3467. The two launchers never exchange reports.
+For the timed inspection queue, sign in as Inspector → Stage → My inspections. The first independent officer available at verification receives the 48-hour and seven-day tasks. Record a reference and result when due. The database test moves deadlines in isolation.
 
 ## Before a real pilot
 

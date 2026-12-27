@@ -5,6 +5,7 @@ import {
   normalizeLocality,
   normalizeTaluka,
 } from "@/lib/constants/nanded";
+import { reportedImpact } from "@/lib/engines/impact";
 import { evaluateDeterministicPolicy } from "@/lib/engines/policy";
 import {
   buildDeterministicCall2Fallback,
@@ -352,8 +353,12 @@ export async function analyzeGrievancePipeline(params: {
         });
       }
 
+      const impact = reportedImpact(grievance.complaint_text);
       // Stage 5: Final Deterministic Action Gate
-      const finalPolicy = evaluateDeterministicPolicy({
+      const {result: finalPolicy} = await withTracedSpan({
+        name: "policy.master_gate", observationType: "tool",
+      }, async span => {
+        const decision = evaluateDeterministicPolicy({
         categoryRow: mappedCategory,
         injectionDetected: preScreen.prompt_injection_detected,
         preScreenSensitive:
@@ -363,8 +368,18 @@ export async function analyzeGrievancePipeline(params: {
         preScreenSignals: preScreen.signals,
         llmUrgencyCandidate: call1Output.urgency_candidate,
         llmConfidence: call1Output.confidence,
+        impact, recurrence:duplicateResult.recurrence_90d_count,
         vectorUnavailable: !vectorsAvailable,
         hasHighConfidenceDuplicate: duplicateResult.has_high_confidence_duplicate,
+      });
+
+        span.setAttribute("langfuse.observation.output", JSON.stringify({
+          category: decision.category_id, stage: decision.workflow_stage,
+          confidence: call1Output.confidence, protected: decision.identity_hiding,
+          evidence: decision.identity_hiding ? [] : similarCases.map(c=>c.grievance_id),
+          rules: decision.rule_ids, priority:decision.priority, eligible:decision.resolution_eligible,
+        }));
+        return decision;
       });
 
       const dueAt =
@@ -396,7 +411,8 @@ export async function analyzeGrievancePipeline(params: {
         sensitive: finalPolicy.sensitive,
         identityHiding: finalPolicy.identity_hiding,
         policyReasons: finalPolicy.reasons,
-        similarCaseIds: similarCases.map((s) => s.grievance_id),
+        similarCaseIds: finalPolicy.identity_hiding ? [] : similarCases.map((s) => s.grievance_id),
+        precedents: finalPolicy.identity_hiding ? [] : similarCases.flatMap(s=>s.resolution?[{id:s.grievance_id, intervention:s.resolution}]:[]),
         duplicateCandidateIds: duplicateResult.candidates.map((c) => c.grievance_id),
         recurrence90dCount: duplicateResult.recurrence_90d_count,
         slaAssessment,
@@ -475,6 +491,13 @@ export async function analyzeGrievancePipeline(params: {
             workflow_stage: finalPolicy.workflow_stage,
             department_id: finalPolicy.department_id,
             reasons: finalPolicy.reasons,
+            policy_rule_ids: finalPolicy.rule_ids,
+            resolution_eligible:finalPolicy.resolution_eligible,
+            reported_impact: finalPolicy.identity_hiding ? null : impact,
+            precedents:call2Params.precedents,
+            urgency:call1Output.urgency_candidate,
+            confidence: call1Output.confidence,
+            sentiment: call1Output.sentiment ?? "UNKNOWN",
             extraction_attempts: extractionAttempts,
             fallback: call2Res.result.fallbackUsed,
             simulation: params.simulation ?? null,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireOfficerAuth } from "@/lib/auth/officer";
+import { requireStaffAuth } from "@/lib/auth/officer";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { jsonError, normalizeGrievanceIdParam } from "@/lib/http/responses";
 import { unmaskGrievanceRequestSchema, unmaskGrievanceResponseSchema } from "@/lib/schemas";
@@ -8,8 +8,8 @@ import { scheduleLangfuseFlush, withTracedSpan } from "@/lib/telemetry/langfuse"
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   scheduleLangfuseFlush();
 
-  const authError = await requireOfficerAuth(request);
-  if (authError) return authError;
+  const staff = await requireStaffAuth(request, { allowedRoles: ["officer", "admin"], district: "Nanded", requireClearance: true });
+  if (!staff.ok) return staff.response;
 
   const { id } = await context.params;
   const grievanceId = normalizeGrievanceIdParam(id);
@@ -51,7 +51,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         supabase.rpc("reveal_identity", {
           p_id: grievanceId,
           p_reason: parsed.data.reason,
-          p_key: idempotencyKey,
+          p_key: "unmask:" + staff.member.member_id + ":" + (idempotencyKey || crypto.randomUUID()),
         })
       )
   );

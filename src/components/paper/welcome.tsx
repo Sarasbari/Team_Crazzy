@@ -205,14 +205,14 @@ export function Welcome({
           <p>{intro}</p>
           <div className="pc-actions">
             {!training && (
-              <button className="pc-primary" onClick={() => start("voice")}>
+              <button className="pc-primary" onClick={() => start("edit")}>
                 <span>
                   <Mic size={19} />
                 </span>
-                {t.voice}
+                {lang==="mr"?"बोला किंवा लिहा":lang==="hi"?"बोलें या लिखें":"Speak or type"}
               </button>
             )}
-            <button className={training ? "pc-primary" : undefined} onClick={() => start("edit")}>
+            {training && <button className={training ? "pc-primary" : undefined} onClick={() => start("edit")}>
               {training ? (
                 <span>
                   <Pencil size={17} />
@@ -221,7 +221,7 @@ export function Welcome({
                 <Pencil size={17} />
               )}
               {t.type}
-            </button>
+            </button>}
             <button className="pc-link" onClick={() => start("track")}>
               <Search size={16} />
               {t.track}

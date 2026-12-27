@@ -186,6 +186,8 @@ export function CaseActions({
     }
   }
   const list = actions(desk, row, nowMs);
+  const hoursLeft=Math.ceil((Date.parse(row.due)-nowMs)/3600000);
+  const elapsed=Math.max(0,Math.min(100,Math.round(100*(1-hoursLeft/(24*row.days)))));
   return (
     <section className="rv-card rv-detail" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
       <div className="rv-flex">
@@ -203,8 +205,24 @@ export function CaseActions({
           .join(" · ")}{" "}
         · {row.days} {t("days", "दिन", "दिवस")}
       </p>
+      {row.due&&row.days>0&&row.stage!=="CLOSED"&&Number.isFinite(hoursLeft)&&<div className="pn-clock">
+        <span>{t("Service deadline","सेवा समय सीमा","सेवेची मुदत")} · {elapsed}% {t("elapsed","बीता","कालावधी पूर्ण")}</span>
+        <progress style={{accentColor:elapsed>=90?"#b94320":"#165b50"}} aria-label={t("Time used","बीता समय","गेलेला वेळ")} value={elapsed} max="100"/>
+        <b>{hoursLeft<=0?t("Due or overdue","समय समाप्त","मुदत संपली"):hoursLeft+" "+t("hours left","घंटे शेष","तास शिल्लक")}</b>
+      </div>}
+      {desk.role==="department"&&suggested&&list.includes("ALLOCATE")&&<div className="pn-fold">
+        <strong>{t("Lowest current workload","सबसे कम कार्यभार","सर्वात कमी काम")} · {suggested.person}</strong>
+        <p>{desk.loads?.[suggested.id]} {t("active. Confirm availability before allocation.","सक्रिय। उपलब्धता जाँचें।","सक्रिय. उपलब्धता तपासा.")}</p>
+      </div>}
+      {desk.role==="worker"&&row.stage==="STARTED"&&repair&&<div className="pn-fold">
+        <strong>{t("Site evidence","स्थल प्रमाण","स्थळाचा पुरावा")}</strong>
+        <div className="pn-controls">{["before","after"].map(k=><span key={k} className={missing.includes(k)?"":"pn-stamp"}>
+          {missing.includes(k)?"○ ":"✓ "}{k==="before"?t("Before photo","पहले","आधी"):t("After photo","बाद में","नंतर")}</span>)}</div>
+        <small>{t("An officer verifies the repair.","अधिकारी जाँच करेंगे।","अधिकारी तपासणी करतील.")}</small>
+      </div>}
       {desk.role === "officer" && row.stage === "ROUTING" && (
         <div className="rv-guidance">
+          {row.category==="C001"&&<p>{t("Confirm road ownership before dispatch. If unclear, refer to district coordination.","सड़क का स्वामित्व जाँचें। अस्पष्ट होने पर जिला समन्वय से संपर्क करें।","रस्त्याची मालकी तपासा. शंका असल्यास जिल्हा समन्वयाकडे पाठवा.")}</p>}
           {t("Suggested by category", "श्रेणी के अनुसार", "श्रेणीनुसार")} ·{" "}
           {catalog.departments.find((d) => d.id === def)?.name ?? def}
         </div>

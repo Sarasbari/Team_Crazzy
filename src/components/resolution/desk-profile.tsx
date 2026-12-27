@@ -16,6 +16,7 @@ export function DeskProfile({desk,t,catalog,choose}:{desk:Desk;t:Copy;catalog:Ca
   const [panel,set]=useState("");
   const department=catalog.departments.find(d=>d.id===desk.department);
   const focus=desk.focus??[];
+  const labels=["",t("Needs review","समीक्षा","पुनरावलोकन"),t("Escalated","वरिष्ठ समीक्षा","वरिष्ठांकडे"),t("Overdue","विलंबित","मुदत संपली"),t("Due within 24 h","२४ घंटे में","२४ तासांत"),t("Next deadline","अगली समय सीमा","पुढील मुदत")];
   return <section className="js-desk">
     <div className="js-desk-actions">
       <button type="button" aria-expanded={panel==="profile"} onClick={()=>set(panel==="profile"?"":"profile")}><UserRound size={17}/>{desk.person}</button>
@@ -28,7 +29,7 @@ export function DeskProfile({desk,t,catalog,choose}:{desk:Desk;t:Copy;catalog:Ca
       {desk.memberships.filter(m=>m.active&&m.id!==desk.member).map(m=><p key={m.id}>{word(t,m.role)} · {m.department||m.district}</p>)}
     </div>}
     {panel==="alerts"&&<div className="js-profile">{focus.length?focus.map(x=>
-      <button type="button" key={x.report} onClick={()=>{choose(x.report);set("")}}>{x.report} · {word(t,x.stage)} →</button>):
+      <button type="button" key={x.report} onClick={()=>{choose(x.report);set("")}}>{labels[x.urgency]} · {x.report} · {word(t,x.stage)} →</button>):
       t("No priority alerts","कोई प्राथमिक सूचना नहीं","प्राधान्य सूचना नाहीत")}</div>}
   </section>
 }

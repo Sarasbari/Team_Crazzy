@@ -140,6 +140,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
   }),
   z.strictObject({
     op: z.literal("demo_intake"),
+    confirmed: z.literal(true),
     description: z.string().trim().min(5).max(2000),
     category: z.string().regex(/^C\d{3}$/),
     protect: z.boolean().optional(),

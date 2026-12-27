@@ -15,8 +15,6 @@ import { GrievanceDetailCard } from "@/components/officer/grievance-detail-card"
 import { IncidentRagCard } from "@/components/officer/incident-rag-card";
 import { KpiFilterBar } from "@/components/officer/kpi-filter-bar";
 import { OfficerAuthGate } from "@/components/officer/officer-auth-gate";
-import { eligibleForCleanup } from "@/lib/engines/cleanup-decision";
-import { CleanupReviewPanel } from "./cleanup-review-panel";
 import { QueueListPane } from "@/components/officer/queue-list-pane";
 import { ReportPager } from "@/components/ui/report-pager";
 import type { OfficerQueueFilter } from "@/lib/constants/enums";
@@ -744,9 +742,6 @@ export function OfficerConsole({
                       loadingSimilar={loadingSimilar}
                       similarCases={similarCases}
                     />
-                  )}
-                  {eligibleForCleanup(selected) && (
-                    <CleanupReviewPanel key={selected.grievance_id} report={selected.grievance_id} />
                   )}
                 </div>
               )}

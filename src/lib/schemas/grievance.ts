@@ -63,6 +63,7 @@ export const geminiCall1OutputSchema = z.strictObject({
   missing_fields: z.array(z.string().trim().max(160)).max(12),
   sensitive_signals: z.array(z.string().trim().max(160)).max(12),
   confidence: z.number().min(0).max(1),
+  sentiment: z.enum(["CALM","FRUSTRATED","DISTRESSED","NEUTRAL","UNKNOWN"]).optional(),
 });
 
 export type GeminiCall1Output = z.infer<typeof geminiCall1OutputSchema>;

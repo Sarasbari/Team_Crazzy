@@ -78,7 +78,7 @@ test("30 category contracts, disabled flag, protected cases, officer boundary", 
         c.sensitive,
         c.identity_hiding,
         true,
-        c.sensitive ? "CRITICAL" : c.default_priority,
+        c.default_priority === "LOW" ? "MEDIUM" : c.default_priority,
       ],
     );
     assert.equal(

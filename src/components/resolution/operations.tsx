@@ -1,4 +1,5 @@
 "use client";
+import {inspectionRates} from "@/lib/engines/brief";
 import { useEffect, useState } from "react";
 import { api, explain, word, type Catalog, type Row, type Desk, type Copy } from "./model";
 import { ReportPager } from "@/components/ui/report-pager";
@@ -274,6 +275,7 @@ export function Outcomes({
     setData(undefined);
     setFilters({ ...filters, [key]: value });
   }
+  const rates=inspectionRates(Number(data?.due_checks),Number(data?.missing),Number(data?.clean));
   const ratio = (num: string, den: string) =>
     data?.[den] ? Math.round((100 * Number(data[num])) / Number(data[den])) + "%" : "—";
   const groups = [
@@ -401,6 +403,11 @@ export function Outcomes({
       {!data && !error && <p role="status">…</p>}
       {data && (
         <>
+          <div className="pn-fold">
+            <b>{t("Did the repair last?","क्या सुधार कायम रहा?","दुरुस्ती टिकली का?")}</b>
+            <p>{t("Day 7 inspection coverage","सातवें दिन जाँच","सातव्या दिवशी तपासणी")} · {rates.inspected} / {data.due_checks} · {rates.coverage==null?"—":rates.coverage+"%"}</p>
+            <p>{t("Clean and uncontested among inspected sites","जाँचे गए साफ़ और निर्विवाद स्थल","तपासलेल्या स्वच्छ व निर्विवाद जागा")} · {data.clean} / {rates.inspected} · {rates.durable==null?"—":rates.durable+"%"}</p>
+          </div>
           <div className="rv-kpis">
             {[
               ["confirmed", "eligible", t("Citizen confirmed", "नागरिक पुष्टि", "नागरिक पुष्टी")],

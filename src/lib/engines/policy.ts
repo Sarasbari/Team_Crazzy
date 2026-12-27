@@ -5,6 +5,8 @@ import {
 } from "@/lib/constants/enums";
 import type { CategoryMasterRow } from "@/lib/db/types";
 
+import { operationalPriority, type reportedImpact } from "./impact";
+
 const SENSITIVE_SET = new Set<string>(SENSITIVE_CATEGORY_IDS);
 
 export function isSensitiveCategoryId(categoryId: string | null | undefined): boolean {
@@ -24,6 +26,8 @@ export interface DeterministicPolicyDecision {
   workflow_stage: WorkflowStage;
   auto_close_blocked: true;
   reasons: string[];
+  rule_ids: string[];
+  resolution_eligible: boolean;
 }
 
 /**
@@ -39,6 +43,8 @@ export function evaluateDeterministicPolicy(params: {
   vectorUnavailable?: boolean;
   injectionDetected?: boolean;
   hasHighConfidenceDuplicate?: boolean;
+  impact?: ReturnType<typeof reportedImpact>;
+  recurrence?: number;
 }): DeterministicPolicyDecision {
   const {
     categoryRow,
@@ -62,6 +68,8 @@ export function evaluateDeterministicPolicy(params: {
       reasons.push("Category could not be mapped to C001–C030; requires officer triage.");
     }
     return {
+      rule_ids: ["MASTER_UNMAPPED", ...(sensitive ? ["PROTECTED"] : [])],
+      resolution_eligible: false,
       category_id: null,
       category: null,
       subcategory: null,
@@ -100,6 +108,7 @@ export function evaluateDeterministicPolicy(params: {
   if (params.vectorUnavailable)
     reasons.push("Similarity checks unavailable. Officer confirmation required.");
   const needsReview =
+    identityHiding ||
     params.vectorUnavailable ||
     params.injectionDetected ||
     sensitive ||
@@ -117,6 +126,19 @@ export function evaluateDeterministicPolicy(params: {
     );
   }
 
+  if(identityHiding && !sensitive) reasons.push("Identity protection requires officer review.");
+  const priority = operationalPriority(categoryRow.default_priority, llmUrgencyCandidate, params.impact ?? null, params.recurrence ?? 0);
+  const eligible = !needsReview && categoryRow.auto_resolution_allowed === true;
+  const rules = [
+    "MASTER_" + categoryRow.category_id,
+    identityHiding && "PROTECTED", llmConfidence < 0.7 && "CONFIDENCE_LT_070",
+    params.vectorUnavailable && "NO_VECTORS", params.injectionDetected && "UNTRUSTED_INSTRUCTIONS",
+    hasHighConfidenceDuplicate && "DUPLICATE_REVIEW",
+    ["C028","C029"].includes(categoryRow.category_id) && "DISTRICT_COORDINATION",
+    params.impact && params.impact.count >= 100 && "IMPACT_100",
+    (params.recurrence ?? 0) >= 3 && "RECURRENCE_3",
+    eligible ? "PROPOSAL_ELIGIBLE" : "AUTO_RESOLUTION_BLOCKED",
+  ].filter((rule):rule is string=>typeof rule==="string");
   if (!needsReview)
     reasons.push("Category policy permits assignment. Closure requires human confirmation.");
   const workflowStage: WorkflowStage = needsReview ? "REVIEW_PENDING" : "AUTO_ASSIGNED";
@@ -127,7 +149,9 @@ export function evaluateDeterministicPolicy(params: {
     subcategory: categoryRow.subcategory,
     department_id: categoryRow.responsible_department_id,
     sla_days: categoryRow.sla_days,
-    priority: sensitive ? "CRITICAL" : categoryRow.default_priority,
+    priority,
+    rule_ids: rules,
+    resolution_eligible: eligible,
     sensitive,
     identity_hiding: identityHiding,
     workflow_stage: workflowStage,

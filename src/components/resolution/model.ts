@@ -14,6 +14,7 @@ export type Catalog = {
   departments: { id: string; name: string }[];
 };
 export type Row = {
+  updates?: {event:string;at:string}[] | null;
   waitingDay?:boolean; comparison?:boolean;
   nearby?:{report:string;stage:string;meters:number}[]|null;
   hasSite?:boolean;
