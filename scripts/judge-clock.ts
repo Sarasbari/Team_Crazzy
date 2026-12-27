@@ -1,7 +1,8 @@
 import type {seededCity} from "./seed-city";
 import {dispatchOutboxItem} from "../src/lib/webhooks/outbox";
 type City=Awaited<ReturnType<typeof seededCity>>;
-export const clockReport="GRV-90001";
+import {clockReport} from "../src/lib/services/staff-dashboard";
+export {clockReport};
 
 // A disposable, explicitly marked training fixture. The monitor filters on LIVE.
 // The HTTP bridge and the monitor must point at the same in-memory database.

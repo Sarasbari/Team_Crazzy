@@ -1,3 +1,5 @@
+import {judgeOutcomes,staffDashboard} from "@/lib/services/staff-dashboard";
+import {taskQueue} from "@/lib/engines/staff-queue";
 import {redactTurns} from "@/lib/engines/dialogue";
 import { citizenId } from "@/lib/auth/citizen";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
@@ -89,7 +91,7 @@ export async function POST(request: NextRequest) {
       if(!owner&&op==="interest")return reply({},401);
       params.owner=owner;
     }
-    if(op==="community"||op==="dashboard"||op==="interest")params.source=local?"SYNTHETIC_DEMO":"LIVE";
+    if(op==="community"||op==="interest")params.source=local?"SYNTHETIC_DEMO":"LIVE";
     if(op==="community"||op==="interest")return reply(await resolutionRpc("",op,params));
     if (op === "login") {
       const limit = enforceRateLimit(request, "resolution-login", {
@@ -283,11 +285,26 @@ export async function POST(request: NextRequest) {
     if (op === "enroll" && body.category) {
       return reply(await resolutionRpc(digest(secret), "finalize", params));
     }
-    const result = await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
-    if(op==="dashboard" && Array.isArray(result?.items)){
-      const {data,error}=await getSupabaseAdmin().rpc("district_interventions",{p_auth:digest(secret),p_source:params.source});
-      return reply({...result,limited:!!error,items:result.items.map((item:{id:string})=>({...item,...data?.[item.id]}))});
+    if(body.op==="list"&&body.filter.startsWith("view:")){
+      return reply(await taskQueue(body.filter.slice(5),body.offset,body.limit,
+        (filter,offset,limit)=>resolutionRpc(digest(secret),"list",{filter,offset,limit,search:body.search})));
     }
+    const judge=local&&process.env.PAPER_JUDGE==="1"&&process.env.PAPER_PORTALS==="1";
+    if(op==="outcomes"&&judge&&params.source==="SYNTHETIC_DEMO"){
+      const auth=digest(secret);
+      const base=await resolutionRpc(auth,op,params);
+      const rehearsal=await resolutionRpc(auth,"dashboard",{source:"LIVE"});
+      return reply(await judgeOutcomes(base,rehearsal.items,()=>resolutionRpc(auth,op,{...params,source:"LIVE"})));
+    }
+    if(op==="dashboard"){
+      const auth=digest(secret);
+      return reply(await staffDashboard(local,judge,async source=>{
+        const board=await resolutionRpc(auth,"dashboard",{source});
+        const {data,error}=await getSupabaseAdmin().rpc("district_interventions",{p_auth:auth,p_source:source});
+        return {...board,limited:!!error,items:board.items.map((item:{id:string})=>({...item,...data?.[item.id]}))};
+      }));
+    }
+    const result = await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
     if(op==="track" && result && typeof body.report==="string"){
       const {data,error}=await getSupabaseAdmin().rpc("receipt_activity",{p_id:body.report,p_hash:digest(secret)});
       return reply({...result,updates:error?null:data});
