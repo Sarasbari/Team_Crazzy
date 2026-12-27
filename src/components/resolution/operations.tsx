@@ -94,9 +94,9 @@ export function TaskList({
     </button>
   );
   return (
-    <section className={row ? "rv-subtasks" : "rv-card"} aria-label={t("Parallel tasks","समानांतर कार्य","समांतर कामे")}>
+    <section className={row ? "rv-subtasks" : "rv-card"} aria-label={t("Shared work","साझा काम","सामायिक कामे")}>
       <h3>
-        {t("Parallel tasks", "समानांतर कार्य", "समांतर कामे")} · {tasks.length}
+        {t("Shared work", "साझा काम", "सामायिक कामे")} · {tasks.length}
       </h3>
       {canAdd && !form && button("ADD")}
       {!tasks.length && !row && (
@@ -330,7 +330,7 @@ export function Outcomes({
     acceptance_hours: t("Mean hours to acceptance", "स्वीकृति तक औसत घंटे", "स्वीकारण्यासाठी लागलेले सरासरी तास"),
     verified: t("First verifications", "प्रथम सत्यापन", "पहिल्या पडताळण्या"),
     resolution_hours: t("Mean hours to first verification", "प्रथम सत्यापन तक औसत घंटे", "पहिल्या पडताळणीपर्यंत सरासरी तास"),
-    overdue: t("Open beyond SLA", "समय सीमा पार कर चुकी खुली शिकायतें", "मुदत संपलेल्या खुल्या तक्रारी"),
+    overdue: t("Overdue and unverified", "समय सीमा पार, जाँच बाकी", "मुदत संपली, तपासणी बाकी"),
     on_time: t("Verified on time", "समय पर सत्यापित", "वेळेत पडताळलेल्या"),
     sla_known: t("Verified with known deadline", "ज्ञात समय सीमा वाली सत्यापित शिकायतें", "मुदत माहीत असलेल्या पडताळलेल्या तक्रारी"),
     repeat_cycles: t("Reopened for work", "काम के लिए दोबारा खोली गईं", "कामासाठी पुन्हा उघडलेल्या"),
@@ -411,7 +411,7 @@ export function Outcomes({
           <div className="rv-kpis">
             {[
               ["confirmed", "eligible", t("Citizen confirmed", "नागरिक पुष्टि", "नागरिक पुष्टी")],
-              ["on_time", "sla_known", t("Within SLA", "समय पर", "वेळेत")],
+              ["on_time", "sla_known", t("On time", "समय पर", "वेळेत")],
               [
                 "clean",
                 "due_checks",

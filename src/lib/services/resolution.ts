@@ -55,11 +55,14 @@ const clip=z.string().max(4000100).regex(/^data:video\/(mp4|webm);base64,[A-Za-z
  return src.startsWith("data:video/mp4")?bytes.toString("ascii",4,8)==="ftyp":
    bytes.readUInt32BE(0)===0x1a45dfa3&&bytes.subarray(0,128).includes("webm");
 });
-const attachments=z.array(z.strictObject({src:z.union([clip,z.string().max(2000000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)]),share:z.boolean()})).max(7).refine(a=>{
+const assessmentInput=z.strictObject({state:z.enum(["related","uncertain","mismatch"]),reason:z.string().min(1).max(280),signature:z.string().regex(/^[a-f0-9]{64}$/)});
+const frame=z.string().max(2000000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/);
+const attachments=z.array(z.strictObject({checkedFor:z.string().max(5100).optional(),assessment:assessmentInput.optional(),src:z.union([clip,z.string().max(2000000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)]),share:z.boolean()})).max(7).refine(a=>{
  const n=a.filter(i=>i.src.startsWith("data:video")).length;
  return n<=2&&a.length-n<=5;
 });
 const enroll = {
+  dialogue:z.array(z.strictObject({speaker:z.enum(["citizen","assistant"]),body:z.string().max(5000),at:z.iso.datetime(),via:z.enum(["text","voice","prompt"])})).max(60).optional(),
   attachments:attachments.optional(),
   observed: z.iso.datetime({ offset: true }).optional(),
   origin: report.optional(),
@@ -68,10 +71,10 @@ const enroll = {
 const staffScope={report,revision:z.int().nonnegative(),member:membership,language:z.enum(["mr","hi","en"])};
 const question=z.string().trim().min(1).max(500);
 export const resolutionRequest = z.discriminatedUnion("op", [
-  z.strictObject({op:z.literal("staff_chat"),...staffScope,question,history:z.array(question).max(3)}),
+  z.strictObject({op:z.literal("staff_chat"),...staffScope,brief:z.boolean().optional(),question,history:z.array(question).max(3)}),
   z.strictObject({op:z.literal("staff_voice"),...staffScope,
     audio:z.string().max(6000000).regex(/^data:audio\/(webm|ogg|mp4)(;codecs=opus)?;base64,[A-Za-z0-9+/]+={0,2}$/i)}),
-  z.strictObject({op:z.literal("draft"),description:z.string().trim().min(5).max(5000)}),
+  z.strictObject({op:z.literal("draft"),description:z.string().trim().min(1).max(5000),conversation:z.strictObject({language:z.enum(["en","mr","hi"]),previous:z.string().max(400)}).optional(),notices:z.literal(true).optional(),visual:z.strictObject({category:z.string().regex(/^C0(0[1-9]|[12][0-9]|30)$/),src:z.union([frame,clip]),language:z.enum(["en","hi","mr"])}).optional()}),
   z.strictObject({op:z.literal("mine"),report}),
   z.strictObject({op:z.literal("interest"),id:z.uuid(),kind:z.enum(["follow","affected"]),enabled:z.boolean()}),
   z.strictObject({op:z.literal("community"),offset:z.int().nonnegative(),search:z.string().max(80),view:z.enum(["all","resolved","active","following"])}),

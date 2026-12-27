@@ -1,5 +1,6 @@
 "use client";
 
+import {EvidenceNotices} from "../paper/evidence-check";
 import { useEffect, useState } from "react";
 import {
   Construction,
@@ -155,10 +156,11 @@ export function Casebook({ id }: { id?: string }) {
       </header>
       <div className="pc-sky">
         <small>
-          {t("Nanded · Training", "नांदेड़ · प्रशिक्षण", "नांदेड · प्रशिक्षण")}
+          {t("Nanded · Demo", "नांदेड़ · नमूना", "नांदेड · नमुना")}
         </small>
         <h1>{id ?? heading}</h1>
       </div>
+      <EvidenceNotices report={id} t={t}/>
       {failed ? (
         <button onClick={() => location.reload()}>
           {t("Retry", "फिर प्रयास करें", "पुन्हा प्रयत्न करा")}
@@ -221,7 +223,7 @@ export function Casebook({ id }: { id?: string }) {
               onChange={(e) => sort(e.target.value === "1")}
             >
               <option value="0">
-                {t("Action first", "कार्य पहले", "कृती प्रथम")}
+                {t("Needs your reply first", "पहले आपके जवाब वाली", "आधी तुमच्या उत्तराची गरज असलेल्या")}
               </option>
               <option value="1">
                 {t("Newest first", "नई पहले", "नवीन प्रथम")}

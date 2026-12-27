@@ -1,5 +1,6 @@
 "use client";
 
+import {sampleNotice} from "./public-label";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Bell,Bookmark,CalendarDays,ArrowLeft,Landmark,MapPin,Volume2} from "lucide-react";
 import type {Copy} from "@/components/resolution/model";
@@ -86,7 +87,7 @@ function Summary({item,t}:{item:Item;t:Copy}){
   const words=labels(t);
   const [speaking,speak]=useState(false);
   const [noVoice,unavailable]=useState(false);
-  const current=lang===c.lang?c.body:c.translations?.[lang]||c.body;
+  const current=sampleNotice(item.office,lang===c.lang?c.body:c.translations?.[lang]||c.body);
   const speech=useRef<SpeechSynthesisUtterance|null>(null);
   function stop(){
     if(speech.current)window.speechSynthesis.cancel();
@@ -106,7 +107,7 @@ function Summary({item,t}:{item:Item;t:Copy}){
   return <>
     <div className={s.row}>
       <strong className={s.badge}>{item.kind==="community"?t("Resident post","नागरिक पोस्ट","नागरिकाची पोस्ट"):
-        t("Official","आधिकारिक","अधिकृत")+" · "+item.office}</strong>
+        item.office==="Nanded training office"?t("Sample notice","नमूना सूचना","नमुना सूचना"):t("Official","आधिकारिक","अधिकृत")+" · "+item.office}</strong>
       <span>{words[item.state]}</span>
       {c.urgent && <strong>{words.emergency}</strong>}
     </div>
@@ -352,8 +353,8 @@ export function Village({token,t,report,initialPlace,ask,entry,back,initialTab="
     </button>
     <div className={s.body}>
       <div className={s.row}>
-        <label><MapPin size={16}/>{t("Browse locality","क्षेत्र चुनें","परिसर निवडा")}
-          <select aria-label={t("Browse locality","क्षेत्र चुनें","परिसर निवडा")} disabled={busy} value={current?current.taluka+"|"+current.locality:""}
+        <label><MapPin size={16}/>{t("Choose an area","क्षेत्र चुनें","परिसर निवडा")}
+          <select aria-label={t("Choose an area","क्षेत्र चुनें","परिसर निवडा")} disabled={busy} value={current?current.taluka+"|"+current.locality:""}
             onChange={e=>{const [taluka,locality]=e.target.value.split("|");select({taluka:taluka!,locality:locality!});switchTo("all");}}>
             <option disabled value="">—</option>
             {NANDED_TALUKAS.map(taluka=><optgroup label={taluka} key={taluka}>
@@ -365,10 +366,10 @@ export function Village({token,t,report,initialPlace,ask,entry,back,initialTab="
         <button type="button" onClick={()=>{next();fail("");}}>{t("Refresh","रीफ़्रेश","रीफ्रेश")}</button>
       </div>
       {data?.locality && <>
+        <details><summary>{t("Reports this month","इस महीने की शिकायतें","या महिन्यातील तक्रारी")}</summary>
         <div className={s.stats}>{Object.entries(data.stats).map(([k,v])=><div key={k}><b>{v}</b>{words[k]}</div>)}</div>
-        <details><summary>{t("This month · public issues","इस महीने · सार्वजनिक समस्याएँ","या महिन्यातील सार्वजनिक समस्या")}</summary>
           <small>{fmt(data.month,t)} – {fmt(data.asOf,t)}</small>
-          <p>{t("Counts each public issue first published this month once. Active excludes resolved and closed. Overdue is the active subset past its deadline.",
+          <p>{t("Open reports still need work. Overdue reports have passed their due date.",
             "इस महीने प्रकाशित हर समस्या एक बार गिनी गई। हल और बंद मामले सक्रिय नहीं हैं। विलंबित मामले समय सीमा पार कर चुके हैं।",
             "या महिन्यात प्रकाशित झालेली प्रत्येक समस्या एकदा मोजली. निकाली व बंद प्रकरणे सक्रिय नाहीत. विलंबित प्रकरणांची मुदत संपली आहे.")}</p>
         </details>

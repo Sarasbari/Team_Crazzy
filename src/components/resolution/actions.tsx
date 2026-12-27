@@ -1,5 +1,8 @@
 "use client";
-import { caseHeading, catalogLabel } from "@/lib/i18n/catalog";
+import {dueDate,staffName} from "./staff-copy";
+import {IntakeBrief} from "./intake-brief";
+import {publicLabel} from "../citizen/public-label";
+import { caseHeading } from "@/lib/i18n/catalog";
 import { useEffect, useState } from "react";
 import {
   api,
@@ -81,7 +84,8 @@ export function CaseActions({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [key, setKey] = useState(()=>initial?String(crypto.randomUUID()):"");
-  const mustNote =
+  const reviewEvidence=desk.role==="officer"&&["VERIFY","UPHOLD"].includes(action)&&row.assessments?.some(x=>x.state!=="related");
+  const mustNote = reviewEvidence||
     [
       "CHECK",
       "ASK",
@@ -129,7 +133,7 @@ export function CaseActions({
         ...(action === "VERIFY" && Object.keys(release).length
           ? { release: Object.values(release) }
           : {}),
-        note:action==="VERIFY"&&!note.trim()?t("Work completed","कार्य पूर्ण","काम पूर्ण"):note,
+        note:action==="VERIFY"&&!reviewEvidence&&!note.trim()?t("Work completed","कार्य पूर्ण","काम पूर्ण"):note,
         ...(action==="VERIFY"&&release.before&&release.after?{publish:true,masks}:{}),
         ...(action === "CHECK" ? { hours, outcome } : {}),
         ...(action === "ASSIGN" ? { department: dept } : {}),
@@ -148,7 +152,8 @@ export function CaseActions({
   }
   const list = actions(desk, row, nowMs);
   const hoursLeft=Math.ceil((Date.parse(row.due)-nowMs)/3600000);
-  const elapsed=Math.max(0,Math.min(100,Math.round(100*(1-hoursLeft/(24*row.days)))));
+  const place=[...new Set(row.location?.split(",").map(part=>part.trim()).filter(Boolean))].join(", ");
+  const unit=row.department&&(desk.role==="officer"||desk.role==="admin")?publicLabel(t,row.department):"";
   return (
     <section className="rv-card rv-detail" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
       <div className="rv-flex">
@@ -156,37 +161,20 @@ export function CaseActions({
         <span className="rv-status">{word(t, row.stage)}</span>
       </div>
       <h2>{caseHeading(t,row)}</h2>
-      {!action&&<CaseGuide key={desk.member+"-"+row.report+"-"+row.revision} desk={desk} row={row} t={t}
-        review={(proposal)=>{
-          if(!busy&&proposals(desk,row).includes(proposal)){
-            begin(proposal);
-            requestAnimationFrame(()=>document.querySelector(".rv-confirm")?.scrollIntoView({block:"center"}));
-          }
-        }}/>}
-      <p>
-        {[
-          row.category,
-          catalogLabel(t,row.department??""),
-          row.location && t("Routing area", "क्षेत्र", "क्षेत्र") + " · " + row.location,
-        ]
-          .filter(Boolean)
-          .join(" · ")}{" "}
-        · {row.days} {t("days", "दिन", "दिवस")}
-      </p>
-      {row.due&&row.days>0&&row.stage!=="CLOSED"&&Number.isFinite(hoursLeft)&&<div className="pn-clock">
-        <span>{t("Service deadline","सेवा समय सीमा","सेवेची मुदत")} · {elapsed}% {t("elapsed","बीता","कालावधी पूर्ण")}</span>
-        <progress style={{accentColor:elapsed>=90?"#b94320":"#165b50"}} aria-label={t("Time used","बीता समय","गेलेला वेळ")} value={elapsed} max="100"/>
-        <b>{hoursLeft<=0?t("Due or overdue","समय समाप्त","मुदत संपली"):hoursLeft+" "+t("hours left","घंटे शेष","तास शिल्लक")}</b>
+      {(unit||place)&&<p>{[unit,place].filter(Boolean).join(" · ")}</p>}
+      {row.due&&row.stage!=="CLOSED"&&Number.isFinite(hoursLeft)&&<div className="pn-clock">
+        <b style={{color:hoursLeft<=0?"#a43819":"#165b50"}}>
+          {hoursLeft<=0?t("Overdue since","समय सीमा बीती","मुदत संपली"):t("Due","समय सीमा","मुदत")} · {dueDate(t,row.due)} IST
+        </b>
       </div>}
+      {desk.role==="officer"&&<IntakeBrief key={desk.member+row.report+row.revision} member={desk.member} row={row} t={t}/>}
+      {row.description&&(desk.role==="officer"&&!row.protected&&(!!row.dialogue?.length||!!row.assessments?.length)
+        ? <details><summary>{t("Full complaint","पूरी शिकायत","संपूर्ण तक्रार")}</summary><blockquote>{row.description}</blockquote></details>
+        : <blockquote>{row.description}</blockquote>)}
+      {row.job&&row.site&&<p>{row.site}</p>}
       {desk.role==="department"&&suggested&&list.includes("ALLOCATE")&&<div className="pn-fold">
-        <strong>{t("Lowest current workload","सबसे कम कार्यभार","सर्वात कमी काम")} · {suggested.person}</strong>
-        <p>{desk.loads?.[suggested.id]} {t("active. Confirm availability before allocation.","सक्रिय। उपलब्धता जाँचें।","सक्रिय. उपलब्धता तपासा.")}</p>
-      </div>}
-      {desk.role==="worker"&&row.stage==="STARTED"&&repair&&<div className="pn-fold">
-        <strong>{t("Site evidence","स्थल प्रमाण","स्थळाचा पुरावा")}</strong>
-        <div className="pn-controls">{["before","after"].map(k=><span key={k} className={missing.includes(k)?"":"pn-stamp"}>
-          {missing.includes(k)?"○ ":"✓ "}{k==="before"?t("Before photo","पहले","आधी"):t("After photo","बाद में","नंतर")}</span>)}</div>
-        <small>{t("An officer verifies the repair.","अधिकारी जाँच करेंगे।","अधिकारी तपासणी करतील.")}</small>
+        <strong>{t("Lowest current workload","सबसे कम कार्यभार","सर्वात कमी काम")} · {staffName(t,suggested.person)}</strong>
+        <p>{desk.loads?.[suggested.id]} {t("active jobs. Check availability first.","सक्रिय। उपलब्धता जाँचें।","सक्रिय. उपलब्धता तपासा.")}</p>
       </div>}
       {desk.role === "officer" && row.stage === "ROUTING" && (
         <div className="rv-guidance">
@@ -224,7 +212,6 @@ export function CaseActions({
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {row.portrait?<img width="52" height="52" alt="" src={row.portrait}/>:<strong>{row.reporter.split(" ").map(n=>n[0]).join("")}</strong>}
         {t("Reported by","शिकायतकर्ता","तक्रारदार")} · {row.reporter}</div>}
-      {row.description && <blockquote>{row.description}</blockquote>}
       {(row.hasSite||(["APPEAL","DISPUTED"].includes(row.stage)&&desk.role==="officer")) && !row.protected && desk.role !== "admin" && (
         <SiteView report={row.report} t={t} />
       )}
@@ -237,16 +224,17 @@ export function CaseActions({
           )}
         </p>
       )}
-      <dl>
-        <dt>{t("Observed", "घटना", "घटना")}</dt>
-        <dd>{date(row.observed,t)} IST</dd>
-        <dt>{t("Due", "अंतिम तिथि", "अंतिम मुदत")}</dt>
-        <dd>{date(row.due,t)}</dd>
+      <details>
+        <summary>{t("Report details","शिकायत का विवरण","तक्रारीचा तपशील")}</summary>
+        <dl>
+          <dt>{t("Observed","देखा गया","नोंद वेळ")}</dt>
+          <dd>{date(row.observed,t)} IST</dd>
+          {row.stage==="CLOSED"&&<><dt>{t("Due","समय सीमा","मुदत")}</dt><dd>{date(row.due,t)}</dd></>}
         {row.job && (
           <>
             <dt>{t("Work order", "कार्य आदेश", "कामाचा आदेश")}</dt>
             <dd>
-              #{row.job.slice(0, 8)} {row.site}
+              #{row.job.slice(0, 8)}
             </dd>
           </>
         )}
@@ -256,6 +244,9 @@ export function CaseActions({
             <dd>#{row.previous.slice(0, 8)}</dd>
           </>
         )}
+        </dl>
+      </details>
+      {(row.note||row.proof||row.deadline)&&<dl>
         {row.note && (
           <>
             <dt>{t("Note", "नोट", "टीप")}</dt>
@@ -274,7 +265,7 @@ export function CaseActions({
             <dd>{date(row.deadline,t)}</dd>
           </>
         )}
-      </dl>
+      </dl>}
       {row.checks?.map((check) => (
         <p key={check.hours}>
           {check.hours} h · {date(check.due,t)} IST{" "}
@@ -393,14 +384,21 @@ export function CaseActions({
           </div>
         </div>
       )}
-      {desk.role==="worker"&&!action&&!row.protected&&<section className="pc-portrait">
-        {(["before","after"] as const).map(stage=><button key={stage} type="button" disabled={!list.includes("PHOTO")} onClick={()=>{begin("PHOTO");setKind(stage)}}>
+      {!action&&<CaseGuide key={desk.member+"-"+row.report+"-"+row.revision} desk={desk} row={row} t={t}
+        review={(proposal)=>{
+          if(!busy&&proposals(desk,row).includes(proposal)){
+            begin(proposal);
+            requestAnimationFrame(()=>document.querySelector(".rv-confirm")?.scrollIntoView({block:"center"}));
+          }
+        }}/>}
+      {desk.role==="worker"&&!action&&!row.protected&&list.includes("PHOTO")&&<section className="pc-portrait">
+        {(["before","after"] as const).map(stage=><button key={stage} type="button" data-action="PHOTO" onClick={()=>{begin("PHOTO");setKind(stage)}}>
           {missing.includes(stage)?"+ ":"✓ "}{stage==="before"?t("Before photo","पहले का फोटो","पूर्वीचा फोटो"):t("After photo","बाद का फोटो","नंतरचा फोटो")}</button>)}
-        {list.includes("START")&&<small>{t("Start work to add photos","फोटो के लिए काम शुरू करें","फोटोसाठी काम सुरू करा")}</small>}
+        {repair&&<small>{t("Both photos are needed for review.","जाँच के लिए दोनों फ़ोटो ज़रूरी हैं।","तपासणीसाठी दोन्ही फोटो आवश्यक आहेत.")}</small>}
       </section>}
       {!action ? (
         <div className="rv-flex">
-          {list.map((a, i) => (
+          {list.filter(a=>a!=="PHOTO"||desk.role!=="worker"||row.protected).map((a, i) => (
             <button
               data-action={a}
               key={a}
@@ -424,6 +422,7 @@ export function CaseActions({
           <strong>
             {actionLabel(t, action)} · {row.report}
           </strong>
+          {reviewEvidence&&<p role="alert">{t("Check the flagged evidence and explain your decision in the note before confirming.","चिह्नित प्रमाण जाँचें और निर्णय का कारण लिखें।","चिन्हांकित पुरावा तपासा व निर्णयाचे कारण लिहा.")}</p>}
           {action==="SUBMIT"&&<p>{t("Review your evidence above. Approved photos will appear in Community. Avoid faces, plates and private details.","फ़ोटो जाँचें। स्वीकृत फ़ोटो सार्वजनिक होंगे।","फोटो तपासा. मंजूर फोटो सार्वजनिक होतील.")}</p>}
           {action === "VERIFY" && (
             <p>

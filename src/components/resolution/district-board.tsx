@@ -1,4 +1,6 @@
 "use client";
+import {alertNames} from "./staff-copy";
+import {publicLabel} from "../citizen/public-label";
 import {useEffect,useState} from "react";
 import {api,type Copy,type Catalog,word} from "./model";
 import {ArrowUpRight,Clock3,CheckCircle2,Inbox,RotateCcw} from "lucide-react";
@@ -18,7 +20,7 @@ const count=(rows:Case[],key:keyof Case)=>{
  }
  return [...groups].sort((a,b)=>b[1].length-a[1].length);
 };
-export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Catalog;version:number;open:(id:string)=>void;demo:boolean}){
+export function DistrictBoard({t,catalog,version,open,demo,total}:{total:number;t:Copy;catalog:Catalog;version:number;open:(id:string)=>void;demo:boolean}){
  const [data,set]=useState<Case[]>(),[failed,fail]=useState(false),[period,days]=useState(0),[unit,select]=useState("");
  const [focus,choose]=useState<{name:string;match:(x:Case)=>boolean}>(),[limit,more]=useState(8);
  const [limited,setLimited]=useState(false);
@@ -36,6 +38,7 @@ export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Cata
  const disputed=(x:Case)=>["APPEAL","DISPUTED"].includes(x.stage);
  const tasks=(x:Case)=>pending(x)||late(x)||disputed(x);
  const rows=(data??[]).filter(x=>(!unit||unit===x.department)&&(!period||Date.parse(x.filed)>=now-period*day));
+ const alerts=alertNames(t);
  const brief=morningBrief(rows,now);
  const reasons:Record<string,string>={
    urgent:t("Critical priority","अति आवश्यक","अत्यावश्यक"),
@@ -50,7 +53,7 @@ export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Cata
  const tiles=[
   {name:t("Reports","शिकायतें","तक्रारी"),icon:Inbox,match:()=>true},
   {name:t("Completed","पूर्ण","पूर्ण"),icon:CheckCircle2,match:done},
-  {name:t("Pending completion","अधिकारी के पास","अधिकाऱ्याकडे"),icon:Clock3,match:pending},
+  {name:t("Awaiting checks","अधिकारी के पास","अधिकाऱ्याकडे"),icon:Clock3,match:pending},
   {name:t("Overdue","विलंबित","विलंबित"),icon:RotateCcw,match:late},
   {name:t("Disputes","विवाद","वाद"),icon:Inbox,match:disputed}
  ];
@@ -79,8 +82,9 @@ export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Cata
  };
  if(!data&&!failed)return <progress/>;
  return <section className="p9-board p9-district">
- <header><div><small>{demo?t("Synthetic data","नमूना","नमुना"):t("Live","वास्तविक","प्रत्यक्ष")} · {new Date(now).toLocaleTimeString("en-IN")}</small>
- <h2>{t("District pulse","ज़िला स्थिति","जिल्हा आढावा")}</h2></div>
+ <header><div><small>{demo?t("Demo","डेमो","डेमो"):t("Live","लाइव","थेट")} · {new Date(now).toLocaleTimeString("en-IN")}</small>
+ <h2>{t("Reports in view","चुनी हुई शिकायतें","निवडलेल्या तक्रारी")}</h2>
+ {data&&data.length!==total&&<small>{t("Dashboard reports","डैशबोर्ड की शिकायतें","फलकावरील तक्रारी")} {data.length} · {t("Inbox total","कुल शिकायतें","एकूण तक्रारी")} {total}</small>}</div>
  <nav><select aria-label="Period" value={period} onChange={e=>{days(+e.target.value);choose(undefined)}}><option value={0}>{t("All dates","सभी तिथियाँ","सर्व तारखा")}</option>{[7,30,90,365].map(n=><option value={n} key={n}>{n} {t("days","दिन","दिवस")}</option>)}</select>
  <select aria-label="Department filter" value={unit} onChange={e=>{select(e.target.value);choose(undefined)}}><option value="">{t("All departments","सभी विभाग","सर्व विभाग")}</option>{catalog.departments.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></nav></header>
  {failed&&<p role="alert">{t("Refresh failed. Check the last update time.","अपडेट विफल","अद्ययावत झाले नाही")}</p>}
@@ -88,7 +92,7 @@ export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Cata
  <section className="pn-brief">
   <div className="pn-controls">
    <h3>{t("For your decision","आपके निर्णय के लिए","तुमच्या निर्णयासाठी")}</h3>
-   <small>{demo?t("Training","प्रशिक्षण","सराव"):t("District","ज़िला","जिल्हा")} · {dates(now)} · {rows.length} {t("reports","शिकायतें","तक्रारी")}</small>
+   <small>{dates(now)}</small>
    <button type="button" onClick={()=>window.print()}>{t("Print daily brief","दैनिक सार छापें","दैनिक आढावा छापा")} ↗</button>
   </div>
   {limited&&<p role="status">{t("Priority feed unavailable. Showing workflow and deadline exceptions only.","केवल समय और स्थिति उपलब्ध है।","फक्त स्थिती व मुदत उपलब्ध आहे.")}</p>}
@@ -96,15 +100,17 @@ export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Cata
   <div className="pn-decisions">{brief.map(({row:x,issue},i)=>
     <article key={x.id}>
       <small>0{i+1} / {reasons[issue]}</small>
-      <strong>{x.area||t("District","ज़िला","जिल्हा")} · {x.category||t("Restricted","सुरक्षित","संरक्षित")}</strong>
+      <strong>{x.area||t("District","ज़िला","जिल्हा")} · {x.category?publicLabel(t,x.category):t("Restricted","सुरक्षित","संरक्षित")}</strong>
       <p>{!x.category?t("Restricted desk","सुरक्षित कक्ष","संरक्षित कक्ष"):x.department?unitName(x.department):t("Coordination required","समन्वय आवश्यक","समन्वय आवश्यक")}</p>
       <p><span className="pn-reference">{x.id} · </span>{word(t,x.stage)}</p>
       {x.due&&<p>{late(x)?t("Overdue since","लंबित","विलंबित"):t("Due","अंतिम तिथि","मुदत")} · {dates(Date.parse(x.due))}</p>}
-      {x.alert&&<p>{t("Alert logged","सूचना दर्ज","सूचना नोंदली")} · {x.alert}</p>}
+      {x.alert&&<p>{t("Alert logged","सूचना दर्ज","सूचना नोंदली")} · {alerts[x.alert]??t("Needs review","समीक्षा करें","तपासा")}</p>}
       <button type="button" onClick={()=>open(x.id)}>{issue==="owner"?t("Review routing","विभाग जाँचें","विभाग तपासा"):t("Review case","शिकायत देखें","तक्रार पहा")} →</button>
     </article>)}</div>
-  <button type="button" onClick={()=>pick(metric,x=>!!intervention(x,now))}>{t("All exceptions","सभी अपवाद","सर्व अपवाद")} · {rows.filter(x=>intervention(x,now)).length} ↓</button>
+  <button type="button" onClick={()=>pick(metric,x=>!!intervention(x,now))}>{t("See all flagged cases","सभी अपवाद","सर्व अपवाद")} · {rows.filter(x=>intervention(x,now)).length} ↓</button>
  </section>
+ <details className="sd-trends">
+ <summary>{t("Trends and team performance","रुझान और टीम का प्रदर्शन","कल आणि पथकाची कामगिरी")}</summary>
  <div className="p9-charts">
  <article className="p9-trend"><h3>{labels.join(" / ")}</h3>
  <svg viewBox="0 0 400 150" role="img" aria-label={labels.join(" / ")}>
@@ -114,7 +120,7 @@ export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Cata
  </svg><small>{dates(start)} — {dates(now)} · {t("Filed in selection","अवधि में दर्ज","कालावधीत नोंद")}</small></article>
  <article><h3>{t("Resolution","समाधान","निराकरण")}</h3>
  <div className="p9-ring" style={{background:"conic-gradient(#155c51 "+(rows.length?pct(closed.length,rows.length):"0%")+",#eee6d5 0)"}}><b>{pct(closed.length,rows.length)}</b></div>
- <p>{t("Within SLA","समय पर","वेळेत")} · {pct(due.filter(x=>Date.parse(x.closed)<=Date.parse(x.due)).length,due.length)}</p>
+ <p>{t("On time","समय पर","वेळेत")} · {pct(due.filter(x=>Date.parse(x.closed)<=Date.parse(x.due)).length,due.length)}</p>
  <p>{t("Citizen confirmed","नागरिक पुष्टि","नागरिक पुष्टी")} · {closed.filter(x=>x.confirmed).length}</p></article>
  {bars("department",t("Completion by department","विभागवार समाधान","विभागानुसार पूर्ण"))}
  {bars("area",t("Taluka hotspots","तालुका वितरण","तालुकानिहाय तक्रारी"))}
@@ -123,7 +129,7 @@ export function DistrictBoard({t,catalog,version,open,demo}:{t:Copy;catalog:Cata
  {count(rows,"worker").map(([key,group])=>{
  const jobs=[...new Map(group.map(x=>[x.job,x])).values()];
  return <button key={key} onClick={()=>pick(key,x=>x.worker===key)}>{key}<b>{[jobs.length,jobs.filter(pending).length,jobs.filter(done).length,jobs.filter(x=>x.returned).length].join(" / ")}</b></button>})}</div></article>
- </div>
+ </div></details>
  <article id="p9-focus"><header><h3>{focus?.name||metric} · {selected.length}</h3>{focus&&<button onClick={()=>choose(undefined)}>{metric}</button>}</header>
  {selected.slice(0,limit).map(x=><button className="p9-line" key={x.id} onClick={()=>open(x.id)}><b>{x.id}</b><span>{unitName(x.department)}</span><span>{word(t,x.stage)} {pending(x)&&now-Date.parse(x.submitted)>day?"· 24h+":""}</span><ArrowUpRight size={17}/></button>)}
  {selected.length>limit&&<button onClick={()=>more(limit+12)}>{t("More","और","आणखी")}</button>}</article>

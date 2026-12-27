@@ -163,7 +163,7 @@ export function CitizenHome(props:Props){
       <div className="nv-line"><h2>{labels.report}</h2><button onClick={()=>report.current?.close()}>{t("Close","बंद करें","बंद करा")}</button></div>
       <button onClick={()=>start("edit")}><PenLine/>{t("Type report","शिकायत लिखें","तक्रार लिहा")}</button>
       <button onClick={()=>start("voice")}><Mic/>{t("Record voice","बोलकर दर्ज करें","बोलून नोंदवा")}</button>
-      <button onClick={()=>start("track")}><Search/>{t("Track ID","स्थिति देखें","स्थिती पहा")}</button>
+      <button onClick={()=>start("track")}><Search/>{t("Track a report","स्थिति देखें","स्थिती पहा")}</button>
     </dialog>
     {assistant&&token&&<BrowserAlerts token={token}/>}
     {bar}

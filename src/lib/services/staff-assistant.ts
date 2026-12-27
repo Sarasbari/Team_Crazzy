@@ -31,6 +31,7 @@ export function assistantContext(desk:Desk,row:Row){
    before:row.photos?.filter(p=>p.kind==="before").length??0,
    after:row.photos?.filter(p=>p.kind==="after").length??0,
    alert:desk.focus?.find(x=>x.report===row.report)?.event??null,
+   ...(desk.role==="admin"&&desk.performance?{district:desk.performance.map(({total,closed,overdue,repeats})=>({total,closed,overdue,repeats})).reduce((a,b)=>({total:a.total+b.total,closed:a.closed+b.closed,overdue:a.overdue+b.overdue,repeats:a.repeats+b.repeats}),{total:0,closed:0,overdue:0,repeats:0})}:{}),
    available:proposals(desk,row)
  };
 }

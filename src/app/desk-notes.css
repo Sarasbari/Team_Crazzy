@@ -43,3 +43,20 @@ section.pn-brief{background:#fffdf7;margin:18px 0;padding:18px 22px;border-radiu
  body .pn-brief{position:absolute;inset:0 auto auto 0;width:100%}
  body .pn-brief button,body .pn-brief .pn-reference{display:none}
 }
+
+.sd-trends > summary {
+  cursor: pointer;
+  color: #165b50;
+  font-weight: 650;
+  padding: 12px 0;
+  border-block: 1px solid #d9cfbd;
+}
+.sd-trends[open] > summary { margin-bottom: 16px; }
+.rv-detail .pn-clock { margin: 8px 0; }
+@media (max-width: 600px) {
+  .pc-staff .js-desk-actions { gap: 5px; }
+  .pc-staff .js-desk-actions button { font-size: 13px; padding-inline: 8px; }
+  .pc-staff .sd-tools { gap: 6px; }
+  .pc-staff .sd-nav { gap: 6px; width: auto; }
+  .pc-staff .sd-tools button { padding-inline: 10px; }
+}

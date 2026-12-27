@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
+import {publicLabel} from "../citizen/public-label";
 import {catalogLabel} from "@/lib/i18n/catalog";
 import {api,type Row,type Copy,word} from "./model";
 import {Images,MapPinned,ArrowUpRight} from "lucide-react";
@@ -56,23 +57,23 @@ export function Community({t,children,token}:{token?:string;t:Copy;children:Reac
   return ()=>{clearTimeout(timer);clearInterval(poll);ctrl.abort()}
  },[key,tick,nearby,token]);
  return <section className="p9-board">
- <header><div><small>NANDED · {t("PUBLIC RECORD","सार्वजनिक","सार्वजनिक")}</small><h1>{t("Community","समुदाय","समुदाय")}</h1></div>
- <button onClick={()=>toggle(!nearby)}><MapPinned size={17}/> {nearby?t("All reports","सभी शिकायतें","सर्व तक्रारी"):t("Nearby · Map & following","आसपास · नक्शा","जवळपास · नकाशा")}</button></header>
+ <header><div><small>NANDED · {t("PUBLIC REPORTS","सार्वजनिक","सार्वजनिक")}</small><h1>{t("Community","समुदाय","समुदाय")}</h1></div>
+ <button onClick={()=>toggle(!nearby)}><MapPinned size={17}/> {nearby?t("All reports","सभी शिकायतें","सर्व तक्रारी"):t("Explore nearby","आसपास · नक्शा","जवळपास · नकाशा")}</button></header>
  {nearby?children:<>
  <nav>{["all","active","resolved",...(token?["following"]:[])].map((v,i)=><button key={v} aria-pressed={view===v} onClick={()=>{choose(v);page(0)}}>{[t("All reports","सभी","सर्व"),t("In progress","जारी","सुरू"),t("Resolved","पूर्ण","पूर्ण"),t("Following","अनुसरण","अनुसरण")][i]}</button>)}
  <input aria-label={t("Search community","खोजें","शोधा")} placeholder={t("Search issues","समस्या खोजें","समस्या शोधा")} value={search} maxLength={80} onChange={e=>{find(e.target.value);page(0)}}/></nav>
  {error&&<p role="alert">{t("Please retry","पुनः प्रयास करें","पुन्हा प्रयत्न करा")}</p>}
  {state?.key!==key?<progress/>:!state.items?<button onClick={()=>retry(tick+1)}>{t("Retry","पुनः प्रयास","पुन्हा")}</button>:<>
  <div className="p9-posts">{state.items.map(post=><article key={post.id}>
- <small>{post.category} · {post.area} · {new Date(post.filed).toLocaleDateString("en-IN")}</small>
- <h2>{catalogLabel(t,post.category,post.title)}</h2>{post.department&&<p>{catalogLabel(t,post.department)}</p>}
+ <small>{post.area} · {new Date(post.filed).toLocaleDateString("en-IN")}</small>
+ <h2>{catalogLabel(t,post.category,post.title)}</h2>{post.department&&<p>{publicLabel(t,post.department)}</p>}
  <strong>{post.stage==="CLOSED"?"✓ ":""}{word(t,post.stage)}</strong>
  {post.photos?.length===2?<Pair photos={post.photos} t={t}/>:<div className="p9-paper" style={{backgroundImage:"url(/paper/"+(post.stage==="CLOSED"?"receipt":"track")+".webp)"}}/>}
  {post.stage==="CLOSED"&&<p>{t("Completed","पूर्ण","पूर्ण")} · {new Date(post.updated).toLocaleDateString("en-IN")}</p>}
  {token&&<nav>{["follow","affected"].map((kind,i)=><button key={kind} aria-pressed={!!post.mine?.includes(kind)} onClick={async()=>{
    fail(false);
    try{await api({op:"interest",kind,id:post.id,enabled:!post.mine?.includes(kind)},undefined,undefined,undefined,token);retry(x=>x+1)}catch{fail(true)}
- }}>{i?t("Also affected","मैं भी प्रभावित हूँ","मलाही त्रास आहे"):t("Follow","अनुसरण","अनुसरण")}</button>)}</nav>}
+ }}>{i?t("I’m affected too","मैं भी प्रभावित हूँ","मलाही त्रास आहे"):t("Follow","अनुसरण","अनुसरण")}</button>)}</nav>}
  </article>)}</div>
  {!state.items.length&&<p>{t("No reports here yet","कोई शिकायत नहीं","तक्रारी नाहीत")}</p>}
  <nav><button disabled={!offset} onClick={()=>page(offset-6)}>← {t("Previous","पिछला","मागील")}</button><button disabled={state.items.length<6} onClick={()=>page(offset+6)}>{t("Next","अगला","पुढे")} <ArrowUpRight size={16}/></button></nav>

@@ -1,4 +1,5 @@
 "use client";
+import {sampleNotice} from "./public-label";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Landmark, Plus } from "lucide-react";
@@ -428,7 +429,7 @@ export function Edition({
         {demo && (
           <span>{t("Demo edition", "नमूना संस्करण", "नमुना आवृत्ती")}</span>
         )}
-        {t("Nanded district", "नांदेड़ जिला", "नांदेड जिल्हा")} /{" "}
+        {t("Nanded district", "नांदेड़ जिला", "नांदेड जिल्हा")} ·{" "}
         {t("Citizen portal", "नागरिक पोर्टल", "नागरिक पोर्टल")}
       </div>
       <div className="ed-title">
@@ -473,7 +474,7 @@ export function Edition({
                   : notice.office}
               </div>
               <h2 dir="auto">{notice.content.title}</h2>
-              <p dir="auto">{notice.content.body}</p>
+              <p dir="auto">{sampleNotice(notice.office,notice.content.body)}</p>
               {notice.correction && <p>{notice.correction}</p>}
               {sample(notice) &&
               notice.content.title.startsWith("How to follow") ? (

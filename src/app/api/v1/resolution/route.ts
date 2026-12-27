@@ -1,3 +1,6 @@
+import {judgeOutcomes,staffDashboard} from "@/lib/services/staff-dashboard";
+import {taskQueue} from "@/lib/engines/staff-queue";
+import {redactTurns} from "@/lib/engines/dialogue";
 import { citizenId } from "@/lib/auth/citizen";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { NextRequest, NextResponse } from "next/server";
@@ -46,7 +49,12 @@ export async function POST(request: NextRequest) {
     const local = training();
     const session = request.cookies.get(cookie)?.value;
     if(op==="draft"){
-      const limited=enforceRateLimit(request,"draft",{limit:8,windowMs:60000});
+      if(body.notices){
+        const residentId=local&&process.env.RESOLUTION_LOCAL_RESIDENT||await citizenId(getSupabaseAdmin(),request);
+        if(!residentId)return reply({},401);
+        return reply(await resolutionRpc("","evidence_notices",{residentId}));
+      }
+      const limited=enforceRateLimit(request,"draft",{limit:18,windowMs:60000});
       if(limited)return limited;
       if(!local && !await citizenId(getSupabaseAdmin(),request))return reply({},401);
       if(!process.env.GEMINI_API_KEY)return reply({},503);
@@ -54,6 +62,17 @@ export async function POST(request: NextRequest) {
       if(screen.pre_screen_sensitive||screen.prompt_injection_detected)return reply({manual:true});
       const {data,error}=await getSupabaseAdmin().from("category_master").select("*");
       if(error||!data?.length)return reply({},503);
+      if(body.conversation){
+        const {converse}=await import("@/lib/services/gemini-intake");
+        return reply(await converse(body.description,body.conversation.language,data,request.signal,body.conversation.previous));
+      }
+      if(body.visual){
+        const {category,src,language}=body.visual;
+        const entry=data.find(c=>c.category_id===category);
+        if(!entry||entry.sensitive||entry.identity_hiding)return reply({manual:true});
+        const {visualReview}=await import("@/lib/services/visual-review");
+        return reply(await visualReview(category,entry.subcategory,src,language,body.description)??{manual:true});
+      }
       const {runGeminiCall1}=await import("@/lib/ai/gemini");
       const {output}=await runGeminiCall1({normalizedText:body.description.normalize("NFKC"),
         categories:data,talukaHint:null,localityHint:null});
@@ -72,7 +91,7 @@ export async function POST(request: NextRequest) {
       if(!owner&&op==="interest")return reply({},401);
       params.owner=owner;
     }
-    if(op==="community"||op==="dashboard"||op==="interest")params.source=local?"SYNTHETIC_DEMO":"LIVE";
+    if(op==="community"||op==="interest")params.source=local?"SYNTHETIC_DEMO":"LIVE";
     if(op==="community"||op==="interest")return reply(await resolutionRpc("",op,params));
     if (op === "login") {
       const limit = enforceRateLimit(request, "resolution-login", {
@@ -144,6 +163,14 @@ export async function POST(request: NextRequest) {
         await read();
         return reply({transcript:(await response.json()).transcript});
       }
+      if(body.brief){
+        if(desk.role!=="officer"||!row.dialogue?.length)return reply({},403);
+        const {officerBrief}=await import("@/lib/services/gemini-intake");
+        const result=await officerBrief(row,body.language,request.signal);
+        const current=await read();
+        if(current.desk.role!=="officer"||!current.row.dialogue?.length)return reply({},403);
+        return result?reply(result):reply({},503);
+      }
       const answer=await staffChat(desk,row,body,request.signal);
       if(!answer)return reply({},503);
       const current=await read();
@@ -162,6 +189,19 @@ export async function POST(request: NextRequest) {
       const actor=local&&op==="demo_intake"&&process.env.RESOLUTION_LOCAL_RESIDENT || await citizenId(getSupabaseAdmin(),request);
       if(!actor)return reply({},401);
       params.residentId=actor;
+      if(body.dialogue)params.dialogue=redactTurns(body.dialogue);
+      if(body.attachments?.length){
+        const {verifyAssessment}=await import("@/lib/services/visual-review");
+        const description=op==="demo_intake"?body.description:
+          (await getSupabaseAdmin().from("grievances").select("complaint_text").eq("grievance_id",body.report).eq("receipt_hash",digest(secret)).maybeSingle()).data?.complaint_text;
+        params.assessments=body.attachments.map(item=>verifyAssessment(body.category??"",item.src,item.assessment,description??""));
+        params.attachments=body.attachments.map(({src,share})=>({src,share}));
+      }
+    }
+    if(op==="command"&&["VERIFY","UPHOLD"].includes(body.action)&&!body.note?.trim()){
+      const desk=await resolutionRpc(digest(secret),"list",{filter:"all",offset:0,limit:10,search:body.report});
+      const row=desk.cases.find((x:{report:string})=>x.report===body.report);
+      if(!row||row.assessments?.some((x:{state:string})=>x.state!=="related"))return reply({},422);
     }
     if(op==="command"&&body.action==="VERIFY"&&body.publish){
       if(body.release?.length!==2||new Set(body.release).size!==2)return reply({},422);
@@ -187,7 +227,7 @@ export async function POST(request: NextRequest) {
       if(body.attachments?.length){
         const sharp=(await import("sharp")).default;
         try {
-          for(const item of body.attachments){
+          for(const item of params.attachments as {src:string}[]){
             if(!item.src.startsWith("data:image/"))continue;
             const bytes=Buffer.from(item.src.slice(item.src.indexOf(",")+1),"base64");
             const cleaned=await sharp(bytes,{limitInputPixels:16000000}).rotate()
@@ -204,6 +244,7 @@ export async function POST(request: NextRequest) {
     if (op === "demo_intake") {
       if (!local) return reply({}, 404);
       params.protect = body.protect || runPreLlmSafetyScreen(body.description).pre_screen_sensitive;
+      if(params.protect){delete params.dialogue;delete params.assessments}
     }
     if (params.origin) params.originHash = digest(request.headers.get("x-prior-receipt") ?? "");
     const intake = op === "demo_intake" || op === "enroll" ? body.siteProof : undefined;
@@ -244,11 +285,26 @@ export async function POST(request: NextRequest) {
     if (op === "enroll" && body.category) {
       return reply(await resolutionRpc(digest(secret), "finalize", params));
     }
-    const result = await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
-    if(op==="dashboard" && Array.isArray(result?.items)){
-      const {data,error}=await getSupabaseAdmin().rpc("district_interventions",{p_auth:digest(secret),p_source:params.source});
-      return reply({...result,limited:!!error,items:result.items.map((item:{id:string})=>({...item,...data?.[item.id]}))});
+    if(body.op==="list"&&body.filter.startsWith("view:")){
+      return reply(await taskQueue(body.filter.slice(5),body.offset,body.limit,
+        (filter,offset,limit)=>resolutionRpc(digest(secret),"list",{filter,offset,limit,search:body.search})));
     }
+    const judge=local&&process.env.PAPER_JUDGE==="1"&&process.env.PAPER_PORTALS==="1";
+    if(op==="outcomes"&&judge&&params.source==="SYNTHETIC_DEMO"){
+      const auth=digest(secret);
+      const base=await resolutionRpc(auth,op,params);
+      const rehearsal=await resolutionRpc(auth,"dashboard",{source:"LIVE"});
+      return reply(await judgeOutcomes(base,rehearsal.items,()=>resolutionRpc(auth,op,{...params,source:"LIVE"})));
+    }
+    if(op==="dashboard"){
+      const auth=digest(secret);
+      return reply(await staffDashboard(local,judge,async source=>{
+        const board=await resolutionRpc(auth,"dashboard",{source});
+        const {data,error}=await getSupabaseAdmin().rpc("district_interventions",{p_auth:auth,p_source:source});
+        return {...board,limited:!!error,items:board.items.map((item:{id:string})=>({...item,...data?.[item.id]}))};
+      }));
+    }
+    const result = await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
     if(op==="track" && result && typeof body.report==="string"){
       const {data,error}=await getSupabaseAdmin().rpc("receipt_activity",{p_id:body.report,p_hash:digest(secret)});
       return reply({...result,updates:error?null:data});
