@@ -195,6 +195,10 @@ export async function POST(request: NextRequest) {
       return reply(await resolutionRpc(digest(secret), "finalize", params));
     }
     const result = await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
+    if(op==="dashboard" && Array.isArray(result?.items)){
+      const {data,error}=await getSupabaseAdmin().rpc("district_interventions",{p_auth:digest(secret),p_source:params.source});
+      return reply({...result,limited:!!error,items:result.items.map((item:{id:string})=>({...item,...data?.[item.id]}))});
+    }
     if(op==="track" && result && typeof body.report==="string"){
       const {data,error}=await getSupabaseAdmin().rpc("receipt_activity",{p_id:body.report,p_hash:digest(secret)});
       return reply({...result,updates:error?null:data});
