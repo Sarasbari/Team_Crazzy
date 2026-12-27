@@ -1,5 +1,7 @@
 # NivaranOS — Policy-Governed Agentic Grievance Redressal
 
+[Public Marathi judge trace](https://cloud.langfuse.com/project/cmx2ujl48026vad0dhooc8pcs/traces/8a53d68e04b0747358e62bac561eb814) · Synthetic Kinwat voice intake, 800 indexed records, duplicate review and successful Gemini narration. [Dispatch example and rehearsal](docs/AGENTIC_REHEARSAL.md)
+
 Multilingual voice/text intake + deterministic Category Master policy (`C001–C030`) + cross-language RAG/incident grouping + transactional DB/webhook dispatch + dual observability (**Langfuse + OpenTelemetry/Grafana**) for Nanded District (synthetic demo dataset).
 
 ## Stack
@@ -66,5 +68,5 @@ python -I map/_tools/links.py .
 ## Core Invariants & Disclaimers
 - **No Silent Drops:** `POST /api/v1/grievances` commits Postgres row (`GRV-00801+`) before AI runs.
 - **Policy Authority & No AI Auto-Close:** `C001–C030` overrides LLM; sensitive (`C010`, `C017`, `C018`, `C026`, `C030`) and live cases are never auto-closed by AI.
-- **Pending External Verification:** Live Cloudflare `workerd` deploy, Supabase staging + PostGIS push, live Upstash Redis / R2 bucket tests, public redacted Langfuse trace link, and 2–5 min demo video require live provider credentials before claiming production readiness.
+- **Pending External Verification:** Live Cloudflare `workerd` deploy, Supabase staging + PostGIS push, live Upstash Redis / R2 bucket tests, and 2–5 min demo video require live provider credentials before claiming production readiness.
 - **Synthetic Disclaimer:** Seed contacts (`is_real_contact=false`, `.invalid` emails, `MOCK-WEBHOOK-D001..D020`) and 800 history rows (`data_origin='SYNTHETIC_DEMO'`) are synthetic.

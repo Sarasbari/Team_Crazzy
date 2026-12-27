@@ -24,10 +24,11 @@ const isAllowedHost = (headerHost: string | undefined, port: number) =>
   Boolean(headerHost?.endsWith(".ts.net"));
 const roles = ["citizen", "officer", "department", "worker", "admin"];
 const command = process.argv[2] ?? "all";
+const judge = process.env.PAPER_JUDGE==="1";
 const qa = process.env.PAPER_QA === "1";
 const dev = process.argv.includes("--dev");
-let base = qa ? 3600 : 3000;
-const devControl = qa ? 3597 : 3497;
+let base = judge ? 3800 : qa ? 3600 : 3000;
+const devControl = judge ? 3797 : qa ? 3597 : 3497;
 async function available(first: number) {
   // Windows may allow a loopback bind over an existing wildcard listener.
   const occupied = await Promise.all(
@@ -153,12 +154,14 @@ async function build() {
 }
 
 async function main() {
-  ensureGatewayTelemetry();
+  if(judge && (!dev||qa||!process.env.GEMINI_API_KEY||process.env.PAPER_PROVIDERS!=="1"))throw Error("Judge mode requires a local provider-enabled dev server");
+  const verify = command === "verify-agent";
+  if (!verify) ensureGatewayTelemetry();
   const controls =
     !dev && ["seed", "reset"].includes(command)
       ? [devControl, control]
       : [control];
-  for (const coordinator of controls) {
+  for (const coordinator of verify ? [] : controls) {
     const existing = await fetch(url(coordinator) + "/" + command, {
       method: "POST",
       headers: { "x-paper-city": "local" },
@@ -197,8 +200,8 @@ async function main() {
       res.writeHead(409).end();
     }
   });
-  await listen(gateway, control);
-  if (dev && !(await available(base))) {
+  if(!verify) await listen(gateway, control);
+  if (!verify && dev && !(await available(base))) {
     base += 100;
     if (!(await available(base)))
       throw Error(
@@ -206,14 +209,15 @@ async function main() {
       );
     console.log("Default ports in use. Starting the five portals from " + base);
   }
-  if (!dev) {
+  if (!verify && !dev) {
     await build();
     await cp(dist + "/static", dist + "/standalone/" + dist + "/static", {
       recursive: true,
     });
     await cp("public", dist + "/standalone/public", { recursive: true });
   }
-  let city = await seededCity();
+  const historyLimit=verify?4:!qa&&process.env.PAPER_PROVIDERS==="1"?Number(process.env.PAPER_HISTORY_LIMIT||0):0;
+  let city = await seededCity(historyLimit);
   const secret = key(),
     resident = key(),
     review = key(),
@@ -310,6 +314,7 @@ async function main() {
     "compute_department_sla_stats",
     "count_recurrences",
     "create_intake",
+    "paper_claim",
     "discovery",
     "find_recent_category_candidates",
     "finish_analysis",
@@ -881,6 +886,24 @@ async function main() {
     }
   });
   const bridge = await listen(transport);
+  if(judge){
+    process.env.NEXT_PUBLIC_SUPABASE_URL=url(bridge);
+    process.env.SUPABASE_SERVICE_ROLE_KEY=secret;
+    const {prepareClock}=await import("./judge-clock");
+    await prepareClock(city);
+  }
+  if(verify){
+    Object.assign(process.env,{NEXT_PUBLIC_SUPABASE_URL:url(bridge),SUPABASE_SERVICE_ROLE_KEY:secret,
+      RESOLUTION_TRAINING:"local",RESOLUTION_ENABLED:"true"});
+    try {
+      const {verifyAgent}=await import("./verify-agent");
+      await verifyAgent(city);
+    } finally {
+      transport.close();
+      await city.db.close();
+    }
+    return;
+  }
   const probe = createServer();
   const port = await listen(probe);
   probe.close();
@@ -903,7 +926,8 @@ async function main() {
       env: {
         ...process.env,
         ...features,
-        PAPER_DEV: dev ? "1" : "0",
+        PAPER_DEV: dev && !qa && !judge ? "1" : "0",
+        ...(dev && (qa||judge) ? {NIVARAN_QA_BUILD:"main"} : {}),
         HOSTNAME: host,
         PORT: String(port),
         NEXT_PUBLIC_SUPABASE_URL: url(bridge),
@@ -915,8 +939,8 @@ async function main() {
             ? process.env.GEMINI_API_KEY
             : "",
         SARVAM_API_KEY: speech ? process.env.SARVAM_API_KEY : "",
-        LANGFUSE_SECRET_KEY: "",
-        LANGFUSE_PUBLIC_KEY: "",
+        LANGFUSE_SECRET_KEY: !qa && process.env.PAPER_PROVIDERS==="1" ? process.env.LANGFUSE_SECRET_KEY ?? "" : "",
+        LANGFUSE_PUBLIC_KEY: !qa && process.env.PAPER_PROVIDERS==="1" ? process.env.LANGFUSE_PUBLIC_KEY ?? "" : "",
         RESOLUTION_ENABLED: "true",
         RESOLUTION_TRAINING: "local",
         RESOLUTION_MEMBERS: "[]",
@@ -964,6 +988,7 @@ async function main() {
       });
       try {
         if (
+          (judge && req.headers.host!==host+":"+external) ||
           !isAllowedHost(req.headers.host, external) ||
           (req.headers.origin && req.headers.origin !== url(external))
         )
@@ -994,7 +1019,7 @@ async function main() {
         if (citizen && path === "/training/features" && req.method === "GET")
           return res
             .writeHead(200, { "content-type": "application/json" })
-            .end(JSON.stringify({ speech }));
+            .end(JSON.stringify({ speech,analysis:!qa && process.env.PAPER_PROVIDERS==="1" && !!process.env.GEMINI_API_KEY }));
         if (
           citizen &&
           path === "/api/v1/intake/voice" &&
@@ -1121,7 +1146,7 @@ async function main() {
           if (
             ["login", "logout", "switch"].includes(op) ||
             citizen !==
-              ["track", "respond", "comparison", "demo_intake","community","interest"].includes(op)
+              ["track", "respond", "comparison", "demo_intake","community","interest","draft"].includes(op)
           )
             return res.writeHead(403).end();
           headers.set("content-type", "application/json");
@@ -1206,7 +1231,8 @@ async function main() {
   async function start(action: string) {
     if (action === "reset") {
       const old = city;
-      city = await seededCity();
+      city = await seededCity(historyLimit);
+      if(judge)await (await import("./judge-clock")).prepareClock(city);
       await old.db.close();
       return "Training data reset. Refresh tabs.";
     }

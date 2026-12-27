@@ -6,9 +6,10 @@ import { digest } from "../src/lib/auth/receipt";
 
 export const key = () => randomBytes(32).toString("hex");
 
-export async function seededCity() {
+export async function seededCity(historyLimit=0) {
   const fixture = await resolutionFixture();
   const { db, members, codes, rpc } = fixture;
+  await db.exec(readFileSync("scripts/paper-intake.sql","utf8"));
   const rows: Record<string, string>[] = parse(
     readFileSync("data/mock_grievance_history.csv"),
     { columns: true, bom: true, skip_empty_lines: true },
@@ -45,6 +46,10 @@ export async function seededCity() {
     from jsonb_populate_recordset(null::grievances,$1)`,
     [JSON.stringify(history)],
   );
+  if(historyLimit){
+    const {indexPaperHistory}=await import("./paper-history");
+    await indexPaperHistory(db,historyLimit);
+  }
   await db.exec(`
     create temp table assignments as
       select grievance_id,department_id,gen_random_uuid() job,created_at,

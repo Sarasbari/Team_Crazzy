@@ -70,3 +70,6 @@ __pycache__/
 # Local installer binaries and deadline monitor script
 *.deb
 /scripts/monitor.mjs
+
+# Generated local retrieval benchmark output
+/docs/history-audit.json

@@ -1,5 +1,7 @@
 # Paper City | Implementation audit and rollout
 
+> Historical audit. See [Agentic rehearsal](AGENTIC_REHEARSAL.md) for the current intake, provider tests, public trace and fourth migration.
+
 The five portals keep the illustrated city, paper plane, newsroom, role navigation and existing case screens. The local rehearsal uses synthetic data. A pass here supports a supervised demonstration. It does not establish readiness for citizen data.
 
 ## Phase gates
@@ -25,5 +27,5 @@ The five portals keep the illustrated city, paper plane, newsroom, role navigati
 1. Back up the target and apply the existing migration chain followed by `202612270001_delivery.sql`, `202612270002_alerts.sql` and `202612270003_brief.sql` in order. Verify grants, protected records and duplicate-event suppression with synthetic cases.
 2. Update API clients to send `x-citizen-confirmed: 1` after explicit confirmation on grievance submission or `confirmed: true` on training submission. Keep `NEXT_PUBLIC_FULL_COMMUNITY` unset for the focused village view. Set it to `true` at build time to restore the larger community interface.
 3. Configure a trusted server URL in `NIVARAN_INTERNAL_ORIGIN` and the same private `MAINTENANCE_CRON_SECRET` on the server and monitor. Run one supervised `node scripts/monitor.mjs` process against the database-backed server. It calls the authorized maintenance GET and waits one minute between runs. Check alerts, outbox retries and receipt updates. Stop the process to pause polling.
-4. Test Marathi, Hindi and English speech, retrieval, provider failure and human fallback. Inspect a synthetic trace for intake, retrieval, policy, decision and delivery. Check for personal data before sharing a judge-accessible trace. No public trace link has been verified.
+4. Test Marathi, Hindi and English speech, retrieval, provider failure and human fallback. Inspect a synthetic trace for intake, retrieval, policy, decision and delivery. Check for personal data before sharing a judge-accessible trace. [Public Marathi judge trace](https://cloud.langfuse.com/project/cmx2ujl48026vad0dhooc8pcs/traces/8a53d68e04b0747358e62bac561eb814) verified signed out. See [rehearsal](AGENTIC_REHEARSAL.md) for the separate dispatch example.
 5. Before a district pilot, obtain the approved jurisdiction and escalation directory, validate local ownership with Nanded staff, agree on assisted or OTP intake, connect approved messaging and confirm delivery. Test access controls, retention and appeals with district staff. Government integrations and verified GIS boundaries remain outside this rehearsal.
