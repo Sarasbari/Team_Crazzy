@@ -1,5 +1,6 @@
 "use client";
 
+import { Conversation,DraftNote } from "../paper/desk-notes";
 import { useMemo, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useProfile } from "./residence";
@@ -971,6 +972,10 @@ export function CitizenFlow({
               }
             >
               {draftPanel}
+              {step===1 && complaintText.trim() && <>
+                <Conversation t={copy} site={selectedLocality} text={complaintText} limit={5000} change={setComplaintText}/>
+                <DraftNote t={copy} name={categories?.find(c=>c.id===category)?.name} site={[selectedLocality,selectedTaluka].filter(Boolean).join(", ")} category={category} text={complaintText}/>
+              </>}
               <AnimatePresence mode="wait">
                 {step === 1 && (
                   <CitizenStep1Describe

@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import {useVoiceRecorder} from "../citizen/use-voice-recorder";
+import {ReceiptQuestions} from "../paper/receipt-questions";
+import {Conversation,DraftNote,TrainingFlight,ReceiptUpdates} from "../paper/desk-notes";
 import { Journey } from "../paper/journey";
 import { catalogLabel } from "@/lib/i18n/catalog";
 import {Village} from "../citizen/village";
@@ -130,6 +132,7 @@ export function PrivateReceipt({
         submitted={trainingReceipt || managed}
       />
       {error && <p role="alert">{error}</p>}
+      {row?.updates?.length ? <ReceiptUpdates updates={row.updates} t={t}/> : null}
       <div className="pj-columns">
         <aside className="rv-card pj-ticket">
           <div className="pj-ticket-head">
@@ -196,6 +199,7 @@ export function PrivateReceipt({
           {!row && <div className="pj-street" aria-hidden="true" />}
           {row && (
             <div className="rv-card pj-response">
+              <ReceiptQuestions key={row.report} row={row} t={t}/>
               {row.comparison && (
                 <Comparison key={row.revision} report={report} secret={secret} t={t} />
               )}
@@ -234,6 +238,9 @@ export function PrivateReceipt({
                       )}
                 </p>
               )}
+              {row.outcome==="OFFICER_COMPLETED"&&row.stage==="CLOSED"&&<div className="pn-fold">
+                <b>{t("Has the issue been resolved?","क्या समस्या हल हुई?","समस्या सुटली का?")}</b>
+                <p>{t("If not, describe what remains and reopen for review.","यदि नहीं, कारण लिखकर फिर खोलें।","नसल्यास कारण लिहून पुन्हा उघडा.")}</p></div>}
               {actions.length > 0 && (
                 <label>
                   {t("Details or reason", "विवरण या कारण", "तपशील किंवा कारण")}
@@ -258,7 +265,7 @@ export function PrivateReceipt({
                     }
                     onClick={() => setReady(a)}
                   >
-                    {actionLabel(t, a)}
+                    {a==="APPEAL"&&row.outcome==="OFFICER_COMPLETED"?t("Still unresolved","अभी हल नहीं हुआ","अजून सुटले नाही"):actionLabel(t, a)}
                   </button>
                 ))}
                 {row.stage === "CLOSED" && again && (
@@ -426,6 +433,7 @@ export function CitizenDesk({
           window.scrollTo(0, 0);
         }}
       />
+      {isolated&&<TrainingFlight t={t} open={(report,secret)=>{setReceipt({report,secret,trainingReceipt:true});setHome(false)}}/>}
       {isolated&&<Edition home demo t={t} token={resident} manage={()=>show("village")}/>}</>
     );
   if (receipt)
@@ -576,6 +584,7 @@ export function CitizenDesk({
                   onChange={(e) => setDraft(e.target.value)}
                 />
               </label>
+              <Conversation text={draft} t={t} limit={2000} category={cat} choose={setCat} change={setDraft}/>
               {speech&&<div className="rv-flex">
                 <button type="button" disabled={voice.transcribing} onClick={()=>void voice.toggleVoiceRecording()}>{voice.recording?t("Stop","रोकें","थांबा")+" · "+voice.recordSeconds+"s":t("Dictate with Sarvam","आवाज़ से लिखें","बोलून लिहा")}</button>
                 <small role="status">{voice.voiceError||(voice.transcribing?t("Transcribing…","लिख रहे हैं…","लिहीत आहोत…"):t("Review the transcript before saving.","सहेजने से पहले जाँचें।","जतन करण्यापूर्वी तपासा."))}</small>
@@ -583,6 +592,7 @@ export function CitizenDesk({
             </div>
           </div>
           <div className="rv-card pj-evidence">
+            <DraftNote text={draft} t={t} category={cat} name={catalog.categories.find(c=>c.id===cat)?.name}/>
             <Evidence t={t} items={attachments} change={attach}/>
             <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={t} />
             <Vault<DraftData>

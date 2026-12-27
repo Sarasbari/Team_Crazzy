@@ -13,7 +13,8 @@ type Action=Record<string,unknown>;
 type Apply=(action:Action)=>Promise<boolean>;
 type Report=(area:Place,reference:string)=>void;
 type Alert=Place & {id:string;version:number;title?:string;event?:string;state:string;correction?:string};
-const kinds:Kind[]=["notice","meeting","scheme","project","poll","community"];
+const fullCommunity=process.env.NEXT_PUBLIC_FULL_COMMUNITY==="true";
+const kinds:Kind[]=fullCommunity?["notice","meeting","scheme","project","poll","community"]:["notice","meeting","scheme","project"];
 const languages={en:"English",hi:"हिन्दी",mr:"मराठी"};
 function labels(t:Copy):Record<string,string>{
   return {
@@ -315,7 +316,7 @@ export function Village({token,t,report,initialPlace,ask,entry,back,initialTab="
   },[data]);
   const current=place??(data?.locality?{taluka:data.taluka,locality:data.locality}:undefined);
   const next=()=>refresh(x=>x+1);
-  const newest=data?.items.find(x=>x.kind!=="community" && x.state!=="expired");
+  const newest=data?.items.find(x=>kinds.includes(x.kind)&&x.kind!=="community" && x.state!=="expired");
   useEffect(()=>{
     if(tab==="new")return;
     const reload=()=>refresh(x=>x+1);
@@ -341,7 +342,7 @@ export function Village({token,t,report,initialPlace,ask,entry,back,initialTab="
     }finally{lock(false);}
   }
   const title=t("My Village","मेरा गाँव","माझे गाव");
-  const items=data?.items.filter(item=>tab==="archive"?item.state==="expired":
+  const items=data?.items.filter(item=>kinds.includes(item.kind)).filter(item=>tab==="archive"?item.state==="expired":
     item.state!=="expired" && (item.kind===tab || tab==="all" && item.kind!=="community"))??[];
   return <section aria-label={title} className={s.shell}>
     <button className={s.banner} type="button" aria-label={t("Back home","होम पर लौटें","मुख्यपृष्ठावर परत")} onClick={back}>
@@ -373,7 +374,7 @@ export function Village({token,t,report,initialPlace,ask,entry,back,initialTab="
         </details>
       </>}
       {current && <nav className={s.row}>
-        {["all",...kinds,"archive",...(token?["new","work"]:[])].map(k=>
+        {["all",...kinds,"archive",...(token&&(fullCommunity||data?.office)?["new","work"]:[])].map(k=>
           <button key={k} type="button" disabled={busy} aria-pressed={tab===k} onClick={()=>switchTo(k)}>
             {k==="work" && data?.moderator?t("Submissions and review","प्रस्ताव और समीक्षा","नोंदी व तपासणी"):words[k]}
           </button>)}
@@ -385,8 +386,8 @@ export function Village({token,t,report,initialPlace,ask,entry,back,initialTab="
       {(!response || busy) && <p role="status">{t("Loading…","लोड हो रहा है…","लोड होत आहे…")}</p>}
       {(error || response&&!data) && <p role="alert">{error||t("Updates unavailable. Retry.","अपडेट उपलब्ध नहीं।","अपडेट उपलब्ध नाहीत.")}</p>}
       {done && <p role="status">{t("Saved","सहेजा","जतन झाले")}</p>}
-      {current && data && (tab==="new" && token?<Editor key={editing?.id??"new"} editing={editing} t={t} board={data} run={run} busy={busy}/>:
-        tab==="work" && token?data.work.map(item=><Work key={item.id+item.version} item={item} t={t} run={run} busy={busy} edit={()=>switchTo("new",item)}/>):
+      {current && data && (tab==="new" && token&&(fullCommunity||data.office)?<Editor key={editing?.id??"new"} editing={editing} t={t} board={data} run={run} busy={busy}/>:
+        tab==="work" && token?data.work.filter(item=>kinds.includes(item.kind)).map(item=><Work key={item.id+item.version} item={item} t={t} run={run} busy={busy} edit={()=>switchTo("new",item)}/>):
         items.map(item=><Card key={item.id+item.version} item={item} board={data} t={t} token={token} run={run} busy={busy} report={report}/>))}
       {data && (!current || tab!=="new" && !(tab==="work"?data.work:items).length) &&
         <p>{current?t("No entries here yet.","अभी कोई प्रविष्टि नहीं।","अद्याप नोंदी नाहीत."):t("Choose a locality.","क्षेत्र चुनें।","परिसर निवडा.")}</p>}
