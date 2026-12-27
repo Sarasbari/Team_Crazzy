@@ -45,6 +45,23 @@ export async function POST(request: NextRequest) {
     const params: Record<string, unknown> = { ...input };
     const local = training();
     const session = request.cookies.get(cookie)?.value;
+    if(op==="draft"){
+      const limited=enforceRateLimit(request,"draft",{limit:8,windowMs:60000});
+      if(limited)return limited;
+      if(!local && !await citizenId(getSupabaseAdmin(),request))return reply({},401);
+      if(!process.env.GEMINI_API_KEY)return reply({},503);
+      const screen=runPreLlmSafetyScreen(body.description);
+      if(screen.pre_screen_sensitive||screen.prompt_injection_detected)return reply({manual:true});
+      const {data,error}=await getSupabaseAdmin().from("category_master").select("*");
+      if(error||!data?.length)return reply({},503);
+      const {runGeminiCall1}=await import("@/lib/ai/gemini");
+      const {output}=await runGeminiCall1({normalizedText:body.description.normalize("NFKC"),
+        categories:data,talukaHint:null,localityHint:null});
+      const category=data.find(c=>c.category_id===output.category_id);
+      if(!category||category.sensitive||category.identity_hiding||output.sensitive_signals.length)return reply({manual:true});
+      return reply({category:category.category_id,place:[output.locality_extracted,output.taluka_extracted].filter(Boolean).join(", "),
+        urgency:output.urgency_candidate,missing:output.missing_fields,confidence:output.confidence});
+    }
     if(op==="mine"){
       const owner=await citizenId(getSupabaseAdmin(),request);
       if(!owner)return reply({},401);
@@ -191,6 +208,12 @@ export async function POST(request: NextRequest) {
         return reply({}, 422);
       }
     } else if ("image" in params && op !== "image") return reply({}, 422);
+    if (op === "demo_intake") {
+      const {scheduleLangfuseFlush}=await import("@/lib/telemetry/langfuse");
+      scheduleLangfuseFlush();
+      const {analyzePaperReport}=await import("@/lib/services/paper-analysis");
+      return reply(await analyzePaperReport(digest(secret),params));
+    }
     if (op === "enroll" && body.category) {
       return reply(await resolutionRpc(digest(secret), "finalize", params));
     }

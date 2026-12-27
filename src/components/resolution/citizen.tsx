@@ -1,8 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {useVoiceRecorder} from "../citizen/use-voice-recorder";
 import {ReceiptQuestions} from "../paper/receipt-questions";
-import {Conversation,DraftNote,TrainingFlight,ReceiptUpdates} from "../paper/desk-notes";
+import {reportFields} from "@/lib/engines/report-chat";
+import {ReportChat} from "../paper/report-chat";
+import {suggestCategory,DraftNote,TrainingFlight,ReceiptUpdates} from "../paper/desk-notes";
 import { Journey } from "../paper/journey";
 import { catalogLabel } from "@/lib/i18n/catalog";
 import {Village} from "../citizen/village";
@@ -328,6 +330,7 @@ export function CitizenDesk({
     report: string;
     secret: string;
     trainingReceipt?: boolean;
+    analysis?: string;
     siteSaved?: boolean;
   }>();
   const [restored, setRestored] = useState<{ proof?: Proof; version: number }>({ version: 0 });
@@ -336,7 +339,8 @@ export function CitizenDesk({
   });
   const [prior, setPrior] = useState<typeof receipt>();
   const [draft, setDraft] = useState("");
-  const [cat, setCat] = useState("C007");
+  const [cat, setCat] = useState("");
+  const pending=useRef<{fingerprint:string;secret:string;key:string}|null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState(demo);
@@ -349,15 +353,22 @@ export function CitizenDesk({
     setHome(true);
     window.scrollTo(0, 0);
   };
+  const [skips,setSkips]=useState<string[]>([]);
+  const [sent,setSent]=useState("");
   const [speech,enableSpeech]=useState(false);
+  const [analysis,enableAnalysis]=useState(false);
   useEffect(()=>{
     if(!isolated)return;
     const ctrl=new AbortController();
-    fetch("/training/features",{signal:ctrl.signal}).then(r=>r.json()).then(x=>enableSpeech(x.speech===true)).catch(()=>{});
+    fetch("/training/features",{signal:ctrl.signal}).then(r=>r.json()).then(x=>{enableSpeech(x.speech===true);enableAnalysis(x.analysis===true)}).catch(()=>{});
     return ()=>ctrl.abort();
   },[isolated]);
   const voice=useVoiceRecorder({lang:lang??"en",errMicDenied:t("Microphone unavailable","माइक्रोफ़ोन उपलब्ध नहीं","मायक्रोफोन उपलब्ध नाही"),onTranscript:(text,_,__,protectedCase)=>{
-    setDraft(old=>[old,text].filter(Boolean).join(" ").slice(0,2000));
+    const fields=reportFields(draft,"",cat,skips);
+    const label=fields.next==="location"?t("Location","स्थान","ठिकाण"):fields.next==="since"?t("Since","शुरुआत","सुरुवात"):fields.next==="impact"?t("Impact","प्रभाव","परिणाम"):"";
+    const next=[draft,label?label+": "+text:text].filter(Boolean).join("\n");
+    if(next.length>2000){setError(t("Recording too long for draft.","रिकॉर्डिंग लंबी है।","रेकॉर्डिंग मोठे आहे."));return}
+    setDraft(next);setSent(next);
     if(protectedCase)setProtect(true);
   }});
   const [section,visit]=useState<"village"|"ask"|"profile"|"nearby"|"inbox">();
@@ -451,6 +462,7 @@ export function CitizenDesk({
             {t("Home", "मुख्य पृष्ठ", "मुख्यपृष्ठ")}
           </button>
         )}
+        {receipt.analysis==="manual" && <p role="status">{t("AI unavailable. Sent for officer review.","एआई उपलब्ध नहीं है। अधिकारी समीक्षा करेंगे।","एआय उपलब्ध नाही. अधिकारी तपासणी करतील.")}</p>}
         <PrivateReceipt
           key={receipt.report}
           {...receipt}
@@ -510,17 +522,20 @@ export function CitizenDesk({
               t("Confirm and submit?", "शिकायत दर्ज करें?", "तक्रार नोंदवायची का?")].join("\n"))) return;
             setBusy(true);
             setError("");
-            const secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+            const fingerprint=JSON.stringify([draft,cat,site.proof,attachments,prior?.report,protect,lang]);
+            if(pending.current?.fingerprint!==fingerprint) pending.current={fingerprint,key:crypto.randomUUID(),
+              secret: Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
               b.toString(16).padStart(2, "0"),
-            ).join("");
+            ).join("")};
+            const {secret,key}=pending.current;
             try {
-              const result = await api<{ report: string; siteSaved?: boolean }>(
+              const result = await api<{ report: string; siteSaved?: boolean; analysis?:string }>(
                 {
                   op: "demo_intake", confirmed: true,
                   description: draft,
                   category: cat,
                   siteProof: site.proof, attachments,
-                  key: crypto.randomUUID(),
+                  key,language:lang,
                   origin: prior?.report,
                   protect,
                 },
@@ -528,8 +543,9 @@ export function CitizenDesk({
                 undefined,
                 prior?.secret,
               );
+              pending.current=null;
               setReceipt({
-                report: result.report,
+                analysis:result.analysis,report: result.report,
                 secret,
                 trainingReceipt: true,
                 siteSaved: result.siteSaved,
@@ -537,7 +553,7 @@ export function CitizenDesk({
               attach([]);setSite({ pending: false });
               setRestored({ version: 0 });
               setDraft("");
-              setOriginal("");
+              setOriginal("");setSent("");setSkips([]);
               setPrior(undefined);
               setProtect(false);
             } catch (e) {
@@ -559,9 +575,21 @@ export function CitizenDesk({
             <div className="pj-town" aria-hidden="true" />
             <div className="rv-card">
               {prior && <p>{t("Related to","संबंधित शिकायत","संबंधित तक्रार")} {prior.report}</p>}
+              <ReportChat text={draft} t={t} limit={2000} category={cat} choose={setCat} change={setDraft}
+                check={setSent} skips={skips} onSkip={setSkips} protect={protect} suggestion={suggestCategory(draft)} attached={attachments.length}>
+              {speech&&<div className="rv-flex">
+                <button type="button" disabled={voice.transcribing} onClick={()=>void voice.toggleVoiceRecording()}>{voice.recording?t("Stop","रोकें","थांबा")+" · "+voice.recordSeconds+"s":t("Dictate with Sarvam","आवाज़ से लिखें","बोलून लिहा")}</button>
+                <small role="status">{voice.voiceError||(voice.transcribing?t("Transcribing…","लिख रहे हैं…","लिहीत आहोत…"):t("Review the transcript before saving.","सहेजने से पहले जाँचें।","जतन करण्यापूर्वी तपासा."))}</small>
+              </div>}
+              </ReportChat>
+            </div>
+          </div>
+          <div className="rv-card pj-evidence">
+            <DraftNote auto={sent===draft&&!protect} choose={analysis?setCat:undefined} text={draft} t={t} category={cat} name={catalog.categories.find(c=>c.id===cat)?.name}/>
               <label>
                 {t("Training category", "प्रशिक्षण श्रेणी", "प्रशिक्षण प्रकार")}
-                <select value={cat} onChange={(e) => setCat(e.target.value)}>
+                <select required value={cat} onChange={(e) => setCat(e.target.value)}>
+                  <option value="">{t("Choose a category","श्रेणी चुनें","वर्ग निवडा")}</option>
                   {catalog.categories.map((c) => (
                     <option value={c.id} key={c.id}>
                       {c.id} · {c.name}
@@ -569,10 +597,7 @@ export function CitizenDesk({
                   ))}
                 </select>
               </label>
-              <p>
-                {t("Demo routing area", "डेमो क्षेत्र", "डेमो क्षेत्र")} · {t("Vazirabad · Nanded","वज़ीराबाद · नांदेड़","वजीराबाद · नांदेड")} ·{" "}
-                {catalog.categories.find((c) => c.id === cat)?.days} {t("days", "दिन", "दिवस")}
-              </p>
+              {cat&&<p>{catalog.categories.find((c) => c.id === cat)?.days} {t("days", "दिन", "दिवस")}</p>}
               <label>
                 {t("Describe the issue", "समस्या लिखें", "समस्या लिहा")}
                 <textarea
@@ -584,15 +609,6 @@ export function CitizenDesk({
                   onChange={(e) => setDraft(e.target.value)}
                 />
               </label>
-              <Conversation text={draft} t={t} limit={2000} category={cat} choose={setCat} change={setDraft}/>
-              {speech&&<div className="rv-flex">
-                <button type="button" disabled={voice.transcribing} onClick={()=>void voice.toggleVoiceRecording()}>{voice.recording?t("Stop","रोकें","थांबा")+" · "+voice.recordSeconds+"s":t("Dictate with Sarvam","आवाज़ से लिखें","बोलून लिहा")}</button>
-                <small role="status">{voice.voiceError||(voice.transcribing?t("Transcribing…","लिख रहे हैं…","लिहीत आहोत…"):t("Review the transcript before saving.","सहेजने से पहले जाँचें।","जतन करण्यापूर्वी तपासा."))}</small>
-              </div>}
-            </div>
-          </div>
-          <div className="rv-card pj-evidence">
-            <DraftNote text={draft} t={t} category={cat} name={catalog.categories.find(c=>c.id===cat)?.name}/>
             <Evidence t={t} items={attachments} change={attach}/>
             <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={t} />
             <Vault<DraftData>
