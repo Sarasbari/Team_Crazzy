@@ -20,48 +20,9 @@ import { SiteView } from "./site";
 import { TaskList } from "./operations";
 
 import {RoutingReview} from "./staff-tools";
-export function actions(d: Desk, r: Row, nowMs?: number): string[] {
-  if (d.role === "admin") return r.stage === "CLOSED" ? [] : ["ESCALATE"];
-  const workflow: Record<string, Record<string, string[]>> = {
-    officer: {
-      ROUTING: r.protected ? ["ASSIGN"] : ["ASSIGN", "ASK"],
-      MISROUTED: ["ASSIGN"],
-      VERIFY: r.disputed ? ["REWORK"] : ["VERIFY", "REWORK"],
-      DISPUTED: ["REINSPECT", "REWORK"],
-      APPEAL: ["UPHOLD","REINSPECT", "REWORK"],
-      INSPECTION: ["REWORK"],
-      RESPONSE: [
-        ...(r.deadline &&
-        nowMs !== undefined &&
-        Date.parse(r.deadline) <= nowMs &&
-        !r.protected &&
-        !r.escalated &&
-        !r.disputed
-          ? ["ADMIN_CLOSE"]
-          : []),
-        "REINSPECT",
-      ],
-    },
-    department: {
-      ASSIGNED: ["ACCEPT", "RETURN"],
-      ACKNOWLEDGED: ["ALLOCATE"],
-      BLOCKED: ["ALLOCATE"],
-      ALLOCATED: ["ALLOCATE"],
-
-    },
-    worker: {
-      ALLOCATED: ["START", "BLOCK"],
-      RETURNED: ["START"],
-      BLOCKED: ["START"],
-      STARTED: [
-        "SUBMIT",
-        "BLOCK",
-        ...(!r.protected ? ["PHOTO"] : []),
-      ],
-    },
-  };
-  return workflow[d.role]?.[r.stage] ?? [];
-}
+import {actions,proposals} from "@/lib/engines/staff-actions";
+import {CaseGuide} from "./case-guide";
+export {actions};
 export function CaseActions({
   desk,
   row,
@@ -195,6 +156,13 @@ export function CaseActions({
         <span className="rv-status">{word(t, row.stage)}</span>
       </div>
       <h2>{caseHeading(t,row)}</h2>
+      {!action&&<CaseGuide key={desk.member+"-"+row.report+"-"+row.revision} desk={desk} row={row} t={t}
+        review={(proposal)=>{
+          if(!busy&&proposals(desk,row).includes(proposal)){
+            begin(proposal);
+            requestAnimationFrame(()=>document.querySelector(".rv-confirm")?.scrollIntoView({block:"center"}));
+          }
+        }}/>}
       <p>
         {[
           row.category,

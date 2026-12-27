@@ -1422,6 +1422,29 @@ html:not(:lang(en)) .pc-flow-intro h1 {
 .pj-description .rv-card {
   border-radius: 6px 6px 20px 20px;
 }
+.pc-chat {display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.pc-chat strong,.pc-compose-line,.pc-compose-line button {display:flex;gap:8px;align-items:center}
+.pc-chat strong {color:var(--ink-primary);font-size:17px}
+.pc-chat .pc-thread {display:grid;gap:6px;justify-items:end}
+.pc-chat .pc-thread p {background:#e5f0e6;color:#234838;padding:9px 14px;border-radius:16px 16px 3px 16px;margin:0;max-width:93%}
+.pc-chat .pc-prompt {background:#fff2cb;color:#543813;border:1px solid #dfc48c;border-radius:4px 15px 15px;padding:12px 14px;line-height:1.48}
+.pc-prompt small {display:block;margin-top:7px}
+.pc-compose-line input {min-width:0;flex:1;width:100%;padding:10px;border:1px solid #a49171;border-radius:12px;background:#fffdf7;color:#332c22}
+.pc-chat .pc-compose-line button {background:#225942;color:white;border-radius:12px;padding:11px 14px}
+.pc-compose-line button:disabled {opacity:.55}
+.pc-chat>button {justify-self:start;text-align:start}
+.pc-chat button,.pc-guide button {cursor:pointer;min-height:42px}
+.pc-guide {background:#fff6dc;color:#362e20;padding:10px 14px;border:1px solid #d4bd8c;border-radius:12px;margin:12px 0}
+.pc-guide .pc-dialog {overflow-wrap:anywhere;display:grid;gap:8px}
+.pc-dialog>div>p:first-child {background:#e1efdf;color:#204432;border-radius:14px 14px 3px 14px;margin:10px 0 0 auto;padding:8px 12px;width:fit-content;max-width:93%}
+.pc-dialog>div>p+p {margin:6px 0;padding:10px 12px;background:#fffdf7;border-inline-start:3px solid #bf7139}
+.pc-guide .pc-propose {background:#195543;color:white}
+.pc-guide .pc-compose-line {margin-top:10px}
+.pc-guide .pc-speak {background:#fffdf7}
+.pc-guide summary {cursor:pointer;font-weight:bold}
+.pc-guide button {margin:4px 6px 4px 0;border:1px solid #c3ab7d;border-radius:18px;padding:6px 12px}
+.pc-guide button[aria-pressed=true] {background:#225942;color:white}
+.pj-evidence textarea {min-height:110px}
 .pj-description textarea {
   min-height: 134px;
 }

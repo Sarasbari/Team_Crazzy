@@ -1,6 +1,7 @@
 "use client";
 
-import { Conversation,DraftNote } from "../paper/desk-notes";
+import {ReportChat} from "../paper/report-chat";
+import { suggestCategory,DraftNote } from "../paper/desk-notes";
 import { useMemo, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { useProfile } from "./residence";
@@ -127,11 +128,12 @@ export function CitizenFlow({
     clarify: boolean;
   } | null>(null);
   const [voiceUndo, setVoiceUndo] = useState<{ before: string; after: string } | null>(null);
+  const [sentMessage,setSentMessage]=useState("");
   const [protectVoice, setProtectVoice] = useState(false);
   const appendSpeech = (text: string) => {
     const next = [complaintText.trimEnd(), text].filter(Boolean).join(" ");
     setVoiceUndo({ before: complaintText, after: next });
-    setComplaintText(next);
+    setComplaintText(next);setSentMessage(next);
     setPlace(suggestPlace(text));
     setSpeech(null);
   };
@@ -278,7 +280,6 @@ export function CitizenFlow({
       setQuickAnswer("");
       setStep(2);
       setSubmitting(false);
-      if (resolution && category) return;
       setAnalyzing(true);
 
       try {
@@ -288,6 +289,7 @@ export function CitizenFlow({
             method: "POST",
             headers: {
               "x-receipt-token": token,
+              "x-citizen-category": category,
               ...(simulation ? { "x-demo-failure": simulation } : {}),
             },
           },
@@ -374,7 +376,7 @@ export function CitizenFlow({
             complaintText.trim() + "\n[Citizen clarification] " + quickAnswer.trim(),
           );
           setQuickAnswer("");
-          const headers = { "x-receipt-token": submission.current?.token ?? "" };
+          const headers = { "x-citizen-category": category, "x-receipt-token": submission.current?.token ?? "" };
           const url = "/api/v1/grievances/" + encodeURIComponent(record.grievance_id);
           setRecord((prev) =>
             prev
@@ -431,7 +433,7 @@ export function CitizenFlow({
         if (result.report !== record.grievance_id) throw Error();
         setSiteSaved(result.siteSaved);
         setSaveWarning("");
-        if (category) {
+        if (category && !record.category_id) {
           const chosen = categories?.find((c) => c.id === category);
           setRecord((prev) =>
             prev
@@ -972,9 +974,9 @@ export function CitizenFlow({
               }
             >
               {draftPanel}
-              {step===1 && complaintText.trim() && <>
-                <Conversation t={copy} site={selectedLocality} text={complaintText} limit={5000} change={setComplaintText}/>
-                <DraftNote t={copy} name={categories?.find(c=>c.id===category)?.name} site={[selectedLocality,selectedTaluka].filter(Boolean).join(", ")} category={category} text={complaintText}/>
+              {step===1 && <>
+                <ReportChat t={copy} check={setSentMessage} category={category} choose={resolution?setCategory:undefined} protect={protectVoice} attached={attachments.length} suggestion={suggestCategory(complaintText)} site={selectedLocality} text={complaintText} limit={5000} change={setComplaintText}/>
+                <DraftNote auto={sentMessage===complaintText&&!protectVoice} choose={resolution&&account.session?setCategory:undefined} access={account.session?.token} t={copy} name={categories?.find(c=>c.id===category)?.name} site={[selectedLocality,selectedTaluka].filter(Boolean).join(", ")} category={category} text={complaintText}/>
               </>}
               <AnimatePresence mode="wait">
                 {step === 1 && (

@@ -40,6 +40,7 @@ export function evaluateDeterministicPolicy(params: {
   preScreenSignals: string[];
   llmUrgencyCandidate: Priority;
   llmConfidence: number;
+  categoryConflict?: boolean;
   vectorUnavailable?: boolean;
   injectionDetected?: boolean;
   hasHighConfidenceDuplicate?: boolean;
@@ -107,7 +108,9 @@ export function evaluateDeterministicPolicy(params: {
     reasons.push("District coordination requires an officer decision.");
   if (params.vectorUnavailable)
     reasons.push("Similarity checks unavailable. Officer confirmation required.");
+  if (params.categoryConflict) reasons.push("Citizen and model categories differ. Officer confirmation required.");
   const needsReview =
+    params.categoryConflict ||
     identityHiding ||
     params.vectorUnavailable ||
     params.injectionDetected ||
@@ -131,6 +134,7 @@ export function evaluateDeterministicPolicy(params: {
   const eligible = !needsReview && categoryRow.auto_resolution_allowed === true;
   const rules = [
     "MASTER_" + categoryRow.category_id,
+    params.categoryConflict && "CATEGORY_CONFLICT",
     identityHiding && "PROTECTED", llmConfidence < 0.7 && "CONFIDENCE_LT_070",
     params.vectorUnavailable && "NO_VECTORS", params.injectionDetected && "UNTRUSTED_INSTRUCTIONS",
     hasHighConfidenceDuplicate && "DUPLICATE_REVIEW",
