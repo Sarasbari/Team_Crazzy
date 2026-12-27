@@ -15,7 +15,7 @@ Queue and Insights use the [shared report pager](../../../src/components/ui/repo
 
 # Officer Console
 
-The optional [cleanup panel](../../../src/components/officer/cleanup-review-panel.tsx) follows incident evidence for eligible assigned C007 reports. The server additionally requires synthetic enrollment. See the [isolated rehearsal](../../../docs/cleanup_rehearsal.md).
+Sanitation work uses the [managed resolution workflow](../../../docs/resolution_runbook.md).
 
 Master-detail triage workspace split into focused components (`officer-auth-gate.tsx`, `kpi-filter-bar.tsx`, `queue-list-pane.tsx`, `grievance-detail-card.tsx`, `incident-rag-card.tsx`, `action-audit-drawer.tsx`).
 

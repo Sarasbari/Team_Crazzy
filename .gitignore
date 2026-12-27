@@ -66,3 +66,7 @@ __pycache__/
 # Local working plan and R2 backfill checkpoint
 /nivaranos-95plus-plan.md
 .media-r2-checkpoint.json
+
+# Local installer binaries and deadline monitor script
+*.deb
+/scripts/monitor.mjs
