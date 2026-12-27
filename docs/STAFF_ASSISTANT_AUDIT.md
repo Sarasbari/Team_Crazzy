@@ -21,18 +21,18 @@ These intent checks cover explicit commands in English and a small set of Hindi 
 | Grievance officer Mira | GRV-00049 | English question transcribed | Two live responses. The first general question proposed no action. | ASSIGN, submitted in the existing confirmation form |
 | Department head Lead D003 | GRV-00083 | English question transcribed | General answer proposed nothing. A second explicit request proposed ACCEPT. | ACCEPT, confirmed in the existing form |
 | Field worker Crew D003 | GRV-00012 | English question transcribed | General answer proposed nothing. A second explicit request proposed START. | START, confirmed. Case advanced from assigned task to In progress |
-| Collector Dev | GRV-90001 | English question transcribed | Browser stopped responding before a final response was captured. | Not completed live |
+| Collector Dev | GRV-90001 | English question transcribed | Live typed retry proposed ESCALATE. | Confirmed in the existing form and queue refresh acknowledged |
 
 Screenshots (`Staff1.png`, `Staff2.png`, `Staff3.png`, stored locally outside this repo) show officer, department head and field worker after Gemini responses. All three screenshots depict the persisted UI after action confirmation. Speech used the synthetic English question. No resident audio was used.
 
 ## Automated checks
 
-The permission integration test uses actual database migrations and role sessions. Collector live model output remains an explicit limitation. It checks role-specific visible actions, unrelated departments and workers, protected cases, stale revisions, personal detail exclusion and that chat cannot write. Structured-output tests reject another role's action, unsupported action, premature completion claims and unapproved fields. Question-intent tests exercise general questions, explicit requests and negations.
+The permission integration test uses actual database migrations and role sessions. The Collector also receives aggregate counts when present in the authenticated projection. It checks role-specific visible actions, unrelated departments and workers, protected cases, stale revisions, personal detail exclusion and that chat cannot write. Structured-output tests reject another role's action, unsupported action, premature completion claims and unapproved fields. Question-intent tests exercise general questions, explicit requests and negations.
 
 Repeat with `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test` and `npm.cmd run test:db`.
 
 ## Known limit
 
-The user asked for a rehearsal through each role. Gemini and Sarvam were exercised in the officer, department and worker browser sessions. The Collector's voice transcription passed. Its final Gemini response could not be verified because the local browser process stopped accepting connections. Automated tests confirm that the admin action is limited to the case's allowed ESCALATE proposal and that all roles require a current scoped case. Restart an isolated judge server for the Collector browser retest.
+The Collector voice check and typed Gemini retry occurred in separate sessions. The automated alert counter reflects monitor events. Manual escalations appear in Exceptions.
 
 No hosted database, action delivery, deployment, source control publication or new trace publication occurred.
