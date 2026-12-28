@@ -128,7 +128,15 @@ test("staff cookie Secure follows HTTPS for demos and defaults Secure in product
 
 type RpcCall = {
   fn: string;
-  args: { p_auth: string; p_op: string; p_input: Record<string, unknown> };
+  args: {
+    p_auth: string;
+    p_op?: string;
+    p_input?: Record<string, unknown>;
+    p_key?: string;
+    p_text?: string;
+    p_category?: string;
+    [key: string]: unknown;
+  };
 };
 
 test("hosted demo gates presenter login, role switch, synthetic source and demo intake", async () => {
@@ -157,6 +165,9 @@ test("hosted demo gates presenter login, role switch, synthetic source and demo 
     },
     async rpc(fn: string, args: RpcCall["args"]) {
       calls.push({ fn, args });
+      if (fn === "paper_claim") {
+        return { data: { report: "GRV-00999", claimed: false, fallback: true }, error: null };
+      }
       switch (args.p_op) {
         case "login":
           return { data: { role: "officer" }, error: null };
@@ -166,7 +177,7 @@ test("hosted demo gates presenter login, role switch, synthetic source and demo 
           return { data: {}, error: null };
         case "community":
           return { data: { items: [] }, error: null };
-        case "demo_intake":
+        case "finalize":
           return { data: { report: "GRV-00999" }, error: null };
         default:
           throw new Error("unexpected op " + args.p_op);
@@ -211,6 +222,7 @@ test("hosted demo gates presenter login, role switch, synthetic source and demo 
     const nonDemoIntake = await post(
       {
         op: "demo_intake",
+        confirmed: true,
         description: "water pipe leaking near the school",
         category: "C003",
         key: "55555555-5555-4555-8555-555555555555",
@@ -228,7 +240,7 @@ test("hosted demo gates presenter login, role switch, synthetic source and demo 
     });
     assert.equal(nonDemoCommunity.status, 200);
     assert.equal(calls[0]?.args.p_op, "community");
-    assert.equal(calls[0]?.args.p_input.source, "LIVE");
+    assert.equal(calls[0]?.args.p_input?.source, "LIVE");
     calls.length = 0;
 
     // Hosted demo requires both flags plus presenter/code configuration.
@@ -282,7 +294,7 @@ test("hosted demo gates presenter login, role switch, synthetic source and demo 
     );
     assert.equal(calls[0]?.args.p_auth, digest(token!));
     assert.equal(calls[1]?.args.p_auth, digest(secret));
-    assert.equal(calls[1]?.args.p_input.member, other);
+    assert.equal(calls[1]?.args.p_input?.member, other);
     assert.equal(calls[2]?.args.p_auth, digest(token!));
     calls.length = 0;
 
@@ -293,13 +305,14 @@ test("hosted demo gates presenter login, role switch, synthetic source and demo 
       view: "all",
     });
     assert.equal(demoCommunity.status, 200);
-    assert.equal(calls[0]?.args.p_input.source, "SYNTHETIC_DEMO");
+    assert.equal(calls[0]?.args.p_input?.source, "SYNTHETIC_DEMO");
     calls.length = 0;
 
     // demo_intake uses the configured demo resident even without a Supabase JWT.
     const demoIntake = await post(
       {
         op: "demo_intake",
+        confirmed: true,
         description: "water pipe leaking near the school",
         category: "C003",
         key: "66666666-6666-4666-8666-666666666666",
@@ -307,12 +320,17 @@ test("hosted demo gates presenter login, role switch, synthetic source and demo 
       { "x-receipt-token": "b".repeat(64) },
     );
     assert.equal(demoIntake.status, 200);
-    assert.deepEqual(await demoIntake.json(), { report: "GRV-00999" });
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0]?.args.p_op, "demo_intake");
+    assert.deepEqual(await demoIntake.json(), { report: "GRV-00999", analysis: "manual" });
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0]?.fn, "paper_claim");
     assert.equal(calls[0]?.args.p_auth, digest("b".repeat(64)));
-    assert.equal(calls[0]?.args.p_input.residentId, resident);
-    assert.equal(calls[0]?.args.p_input.category, "C003");
+    assert.equal(calls[0]?.args.p_key, "66666666-6666-4666-8666-666666666666");
+    assert.equal(calls[0]?.args.p_category, "C003");
+    assert.equal(calls[1]?.fn, "resolution_workspace");
+    assert.equal(calls[1]?.args.p_op, "finalize");
+    assert.equal(calls[1]?.args.p_auth, digest("b".repeat(64)));
+    assert.equal(calls[1]?.args.p_input?.residentId, resident);
+    assert.equal(calls[1]?.args.p_input?.category, "C003");
   } finally {
     setSupabaseAdminForTest(null);
     resetRateLimitsForTest();
