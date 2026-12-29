@@ -1,6 +1,7 @@
 "use client";
 import { redactContacts } from "@/lib/privacy/redact";
 import { SafetyNotice } from "./safety-notice";
+import { LinkedTasks } from "./linked-tasks";
 import {dueDate,staffName} from "./staff-copy";
 import {IntakeBrief} from "./intake-brief";
 import {publicLabel} from "../citizen/public-label";
@@ -165,6 +166,7 @@ export function CaseActions({
       </div>
       <h2>{caseHeading(t,row)}</h2>
       {(desk.role==="officer"||desk.role==="admin")&&<SafetyNotice key={row.report} report={row.report} t={t}/>}
+      {(desk.role==="officer"||desk.role==="admin"||desk.role==="department")&&<LinkedTasks key={"tasks-"+row.report} report={row.report} t={t} catalog={catalog}/>}
       {(unit||place)&&<p>{[unit,place].filter(Boolean).join(" · ")}</p>}
       {row.due&&row.stage!=="CLOSED"&&Number.isFinite(hoursLeft)&&<div className="pn-clock">
         <b style={{color:hoursLeft<=0?"#a43819":"#165b50"}}>
