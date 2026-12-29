@@ -1,3 +1,4 @@
+import { redactContacts } from "@/lib/privacy/redact";
 import { priorityIds } from "@/lib/officer-priority";
 import {
   buildQueueCursorFilter,
@@ -417,7 +418,7 @@ export async function getOfficerQueue(
         complaint_text:
           row.identity_hiding || row.sensitive
             ? REDACTED_COMPLAINT_PLACEHOLDER
-            : row.complaint_text,
+            : redactContacts(row.complaint_text),
         department_name: row.department_id
           ? (deptMap.get(row.department_id)?.department_name ?? null)
           : null,

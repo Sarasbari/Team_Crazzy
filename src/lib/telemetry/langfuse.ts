@@ -6,6 +6,7 @@ import type { LogRecordProcessor } from "@opentelemetry/sdk-logs";
 import type { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { LangfuseSpanProcessor } from "@langfuse/otel";
 import { REDACTED_COMPLAINT_PLACEHOLDER } from "@/lib/constants/enums";
+import { redactContacts } from "@/lib/privacy/redact";
 import {
   createOtelExporters,
   getOtelServiceName,
@@ -21,20 +22,13 @@ const globalForTelemetry = globalThis as unknown as {
   __nivaranTelemetryInit?: boolean;
 };
 
-const PHONE_REGEX = /\b(?:\+91[\s-]?)?[6-9]\d{9}\b/g;
-const EMAIL_REGEX = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
-const AADHAAR_REGEX = /\b\d{4}[\s-]?\d{4}[\s-]?\d{4}\b/g;
-
 export function redactPiiText(
   text: string | null | undefined,
   forceFullRedaction = false
 ): string {
   if (!text) return "";
   if (forceFullRedaction) return REDACTED_COMPLAINT_PLACEHOLDER;
-  return text
-    .replace(EMAIL_REGEX, "[REDACTED_EMAIL]")
-    .replace(AADHAAR_REGEX, "[REDACTED_ID]")
-    .replace(PHONE_REGEX, "[REDACTED_PHONE]");
+  return redactContacts(text);
 }
 
 function maskSpanValue(data: unknown): unknown {
