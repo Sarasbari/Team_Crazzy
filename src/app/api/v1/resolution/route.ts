@@ -16,24 +16,11 @@ import {
 } from "@/lib/services/resolution";
 
 import {
-  isLiveNoAuthEnabled,
-  liveRole,
   type LiveRole,
 } from "@/lib/live-portals";
 import { createLiveNoAuthSession } from "@/lib/live-no-auth-db";
+import { portalSession } from "@/lib/auth/portal-session";
 
-// Browsers share cookies across localhost ports. Keep one cookie per desk and
-// bind its server-side session to the desk that accepted the credentials.
-function portalSession(request:NextRequest){
-  const host=request.headers.get("host");
-  const role=liveRole(host,training());
-  const cookie=role?"nivaran_staff_"+role:"nivaran_staff";
-  const raw=request.cookies.get(cookie)?.value;
-  const scope=(token:string)=>role?digest(role+":"+token):token;
-  const session=raw&&/^[a-f0-9]{64}$/.test(raw)?scope(raw):undefined;
-  const isLocalhost=/^localhost(?::\d+)?$/i.test(host??"");
-  return {role,cookie,session,scope,isLocalhost,noAuth:isLiveNoAuthEnabled(host)};
-}
 function applyStaffCookie(
   response:NextResponse,
   cookie:string,
