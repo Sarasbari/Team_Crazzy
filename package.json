@@ -12,6 +12,8 @@
     "demo:resolution": "tsx scripts/rehearse-resolution.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "policy": "tsx scripts/policy.ts",
+    "policy:check": "tsx scripts/check-policy-pack.ts",
     "seed:csv": "tsx scripts/seed-csv.ts",
     "seed:embeddings": "tsx scripts/seed-embeddings.ts",
     "generate:keyterms": "tsx scripts/extract-keyterms.ts",

@@ -21,6 +21,7 @@ import {
   type DuplicateEngineResult,
 } from "@/lib/engines/duplicates";
 import { computeDepartmentSlaRisk } from "@/lib/engines/sla";
+import { activeLocalRule } from "@/lib/policy-pack/active";
 import { dispatchOutboxItem } from "@/lib/webhooks/outbox";
 import { withTracedSpan } from "@/lib/telemetry/langfuse";
 import type { CategoryMasterRow, DepartmentRow, GrievanceRow } from "@/lib/db/types";
@@ -239,7 +240,7 @@ export async function analyzeGrievancePipeline(params: {
           ? null
           : (categoryMap.get(call1Output.category_id) ?? null);
 
-      const mappedCategory = selected ?? inferredCategory;
+      const chosenCategory = selected ?? inferredCategory;
       const categoryConflict = !!selected && selected.category_id !== inferredCategory?.category_id;
       const protectEither = !!inferredCategory?.sensitive || !!inferredCategory?.identity_hiding;
       const rawLocality = grievance.broad_location_locality ?? call1Output.locality_extracted;
@@ -249,6 +250,13 @@ export async function analyzeGrievancePipeline(params: {
         call1Output.taluka_extracted ??
         inferTalukaFromLocality(normalizedLocality);
       const normalizedTaluka = normalizeTaluka(rawTaluka);
+
+      const localRule = chosenCategory && normalizedTaluka
+        ? await activeLocalRule(supabase, chosenCategory.category_id, normalizedTaluka)
+        : null;
+      const mappedCategory = chosenCategory && localRule
+        ? { ...chosenCategory, responsible_department_id: localRule.departmentId, sla_days: localRule.slaDays }
+        : chosenCategory;
 
       const initialPolicy = evaluateDeterministicPolicy({
         categoryRow: mappedCategory, categoryConflict,
@@ -260,6 +268,7 @@ export async function analyzeGrievancePipeline(params: {
         preScreenSignals: preScreen.signals,
         llmUrgencyCandidate: call1Output.urgency_candidate,
         llmConfidence: call1Output.confidence,
+        localReview: localRule?.requireReview,
       });
 
       // Stage 4: Embedding + pgvector RAG + Duplicate Engine + SLA Engine
@@ -383,6 +392,7 @@ export async function analyzeGrievancePipeline(params: {
         llmUrgencyCandidate: call1Output.urgency_candidate,
         llmConfidence: call1Output.confidence,
         impact, recurrence:duplicateResult.recurrence_90d_count,
+        localReview: localRule?.requireReview,
         vectorUnavailable: !vectorsAvailable,
         hasHighConfidenceDuplicate: duplicateResult.has_high_confidence_duplicate,
       });

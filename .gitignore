@@ -73,3 +73,8 @@ __pycache__/
 
 # Generated local retrieval benchmark output
 /docs/history-audit.json
+
+# Local organizer policy update packs (V2/V3/V4 and invalid fixtures)
+/data/README.txt
+/data/V[0-9]*/
+/data/invalid_V[0-9]*/
