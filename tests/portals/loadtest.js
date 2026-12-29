@@ -45,10 +45,16 @@
  *     API reads/writes: those requests use expectedStatuses(200, 429) and the
  *     `rate_limited` counter records them. HTML and training reads are not
  *     rate-limited.
- *   - `/training/review` and voice/AI routes are intentionally excluded:
- *     review computes over all 800 synthetic records and provider calls can
- *     cost money. `/training/incidents`, `/training/news`, `/training/cases`
- *     and `/video`-free pages are read-only and safe.
+ *   - `/training/review` and voice routes are intentionally excluded from the
+ *     browse scenario because review computes over all 800 synthetic records
+ *     and provider calls can cost money. `/training/incidents`,
+ *     `/training/news`, `/training/cases` and `/video`-free pages are read-only
+ *     and safe.
+ *   - `WRITE_ENABLED=true` calls confirmed `demo_intake`, which runs the full
+ *     intake + main analysis pipeline. On a provider-enabled dev gateway
+ *     (`PAPER_PROVIDERS=1`) each successful write makes paid Gemini calls and
+ *     emits a `nivaran.grievance.analyze` Langfuse trace. Use a low rate and
+ *     short `WRITE_DURATION` when tracing; QA portals disable providers.
  *   - Run latency profiles against the QA/standalone build:
  *     `PAPER_QA=1 PAPER_NO_OPEN=1 npm run demo:all`. `next dev` compiles routes
  *     on first hit and produces cold outliers; PROFILE=smoke skips latency
@@ -685,6 +691,7 @@ export function intake(data) {
   const receipt = hex(randomBytes(32));
   const payload = JSON.stringify({
     op: 'demo_intake',
+    confirmed: true,
     description: pick(COMPLAINTS),
     category: 'C003',
     key: uuid(),
