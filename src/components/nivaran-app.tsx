@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Lock, Settings, ShieldCheck } from "lucide-react";
 import dynamic from "next/dynamic";
 import { CitizenFlow } from "@/components/citizen/citizen-flow";
+import { LiveRoleBar } from "@/components/live-role-bar";
 import { localize, type Catalog } from "@/components/resolution/model";
 import { PaperSkeleton } from "@/components/paper/skeleton";
 import type { DemoPreset } from "@/lib/constants/demo-presets";
@@ -37,6 +38,7 @@ const LANG_OPTIONS: ReadonlyArray<{ id: UiLang; label: string }> = [
 
 export function NivaranApp({
   isolated = false,
+  liveNoAuth = false,
   resolution = false,
   demoCatalog,
   categories,
@@ -45,6 +47,7 @@ export function NivaranApp({
   initialOfficerAuthenticated = false,
 }: {
   isolated?: boolean;
+  liveNoAuth?: boolean;
   resolution?: boolean;
   demoCatalog?: Catalog;
   categories?: Catalog["categories"];
@@ -53,6 +56,7 @@ export function NivaranApp({
   initialOfficerAuthenticated?: boolean;
 }) {
   const [mode, setMode] = useState<AppMode>(initialMode);
+  const paperCitizen=isolated||(resolution&&mode==="citizen"&&!demoCatalog);
   const [lang, setLang] = useState<UiLang>(initialLang);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsMounted, setSettingsMounted] = useState(false);
@@ -88,7 +92,7 @@ export function NivaranApp({
 
   return (
     <div
-      data-isolated={isolated}
+      data-isolated={paperCitizen}
       data-lang={mode === "officer" ? "en" : lang}
       className="pc-app min-h-svh overflow-x-clip bg-[var(--bg-canvas)] text-[var(--ink-primary)]"
     >
@@ -112,7 +116,14 @@ export function NivaranApp({
             </div>
           </div>
 
-          {isolated ? (
+          {liveNoAuth && (
+            <LiveRoleBar
+              current={mode === "officer" ? "officer" : "citizen"}
+              t={localize(lang)}
+              lang={lang}
+            />
+          )}
+          {paperCitizen ? (
             <form action="/my-cases" method="get">
               <input type="hidden" name="lang" value={lang} />
               <button className="pc-cases-link">
@@ -212,7 +223,7 @@ export function NivaranApp({
                 );
               })}
             </div>
-            {!isolated && (
+            {!paperCitizen && (
               <>
                 {officerAuthenticated && (
                   <button
@@ -267,6 +278,7 @@ export function NivaranApp({
                 />
               ) : (
                 <CitizenFlow
+                  language={paperCitizen?setLang:undefined}
                   resolution={resolution}
                   categories={categories}
                   key={`citizen-${citizenRunKey}`}

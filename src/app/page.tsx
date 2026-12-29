@@ -1,4 +1,5 @@
-import { cookies } from "next/headers";
+import {isLiveNoAuthEnabled, liveRole} from "@/lib/live-portals";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { preload } from "react-dom";
@@ -19,9 +20,12 @@ export default async function HomePage({
 }) {
   await connection();
   const params = searchParams ? await searchParams : {};
+  const host = (await headers()).get("host");
+  const role=liveRole(host,training());
+  if(role&&!params.desk)redirect("/resolution"+(params.lang?"?lang="+encodeURIComponent(params.lang):""));
   const isolated = training() && process.env.PAPER_PORTALS === "1";
+  const liveNoAuth = !isolated && isLiveNoAuthEnabled(host);
   if (training() && process.env.PAPER_BASE) {
-    const { headers } = await import("next/headers");
     const h = await headers();
     if (h.get("sec-fetch-dest") === "document" && !h.has("x-paper-gateway"))
       redirect("http://127.0.0.1:" + process.env.PAPER_BASE + "/");
@@ -41,6 +45,7 @@ export default async function HomePage({
   return (
     <NivaranApp
       isolated={isolated}
+      liveNoAuth={liveNoAuth}
       resolution={resolutionEnabled()}
       initialLang={initialLang}
       initialMode={initialMode}

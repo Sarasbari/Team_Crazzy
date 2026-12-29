@@ -55,6 +55,7 @@ export type Row = {
 };
 export type Desk = {
   trainingPeople?: string[];
+  demoAccounts?: Membership[];
   alertCount?:number;
   focus?:{report:string;stage:string;event?:string;due:string;urgency:number;priority:string}[];
   loads?:Record<string,number>;
