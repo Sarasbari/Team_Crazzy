@@ -315,6 +315,7 @@ async function main() {
     "policy_open_cases",
     "policy_save_answers",
     "assign_grievance_tx",
+    "case_task",
     "citizen_account",
     "civic_intelligence",
     "claim_analysis_job",
@@ -1162,7 +1163,8 @@ async function main() {
         } else if (
           req.method === "POST" &&
           ((role === "admin" && path === "/api/v1/resolution/policy") ||
-            (communityStaff && path === "/api/v1/resolution/safety"))
+            (communityStaff && path === "/api/v1/resolution/safety") ||
+            ((communityStaff || role === "department") && path === "/api/v1/resolution/tasks"))
         ) {
           body = "";
           req.setEncoding("utf8");
