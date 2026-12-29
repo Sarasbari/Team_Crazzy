@@ -11,6 +11,7 @@ import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
 import { flagInjection } from "@/lib/ai/injection-log";
 import {
   resolutionEnabled,
+  resolutionPhoto,
   resolutionRequest,
   resolutionRpc,
   training,
@@ -99,7 +100,7 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) return reply({}, 422);
     const body = parsed.data;
     const { op, ...input } = body;
-    const params: Record<string, unknown> = { ...input };
+    let params: Record<string, unknown> = { ...input };
     const local = training();
     const {session:existingSession,role,cookie,scope,isLocalhost,noAuth}=portalSession(request);
     let session=existingSession;
@@ -347,6 +348,10 @@ export async function POST(request: NextRequest) {
         else {
           params.image = encoded;
           params.checksum = digest(encoded);
+          const {photoFacts}=await import("@/lib/evidence/photo");
+          const {device,...rest}=params as typeof params&{device?:Parameters<typeof photoFacts>[2]};
+          params=rest;
+          params.evidence=await photoFacts(Buffer.from(file.split(",")[1]!,"base64"),buffer,device);
         }
       } catch {
         return reply({}, 422);
@@ -384,7 +389,9 @@ export async function POST(request: NextRequest) {
         return {...board,limited:!!error,items:board.items.map((item:{id:string})=>({...item,...data?.[item.id]}))};
       }));
     }
-    const result = await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
+    const result = completion
+      ? await resolutionPhoto(digest(secret), params)
+      : await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
     if(role&&op==="list"&&result?.role!==role)return respond({},403);
     // Only after the database accepted the citizen's receipt for this action.
     if(body.op==="respond")await flagInjection(getSupabaseAdmin(),body.report,"follow_up",[body.note]);

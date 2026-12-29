@@ -22,6 +22,12 @@ export async function resolutionRpc(auth: string, op: string, input: Record<stri
   if (error) throw error;
   return data;
 }
+/** A repair photo and the facts read from it are saved in one transaction. */
+export async function resolutionPhoto(auth: string, input: Record<string, unknown>) {
+  const { data, error } = await getSupabaseAdmin().rpc("resolution_photo", { p_auth: auth, p_input: input });
+  if (error) throw error;
+  return data;
+}
 const report = z.string().regex(/^GRV-\d{5,}$/);
 const key = z.uuid();
 const note = z.string().trim().max(800).optional();
@@ -212,6 +218,13 @@ export const resolutionRequest = z.discriminatedUnion("op", [
     publish:z.boolean().optional(),
     release: z.array(z.uuid()).max(2).optional(),
     capturedAt: z.iso.datetime().optional(),
+    device: z
+      .strictObject({
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+        accuracy: z.number().nonnegative(),
+      })
+      .optional(),
     kind: z.enum(["before", "after"]).optional(),
     image: z
       .string()
