@@ -75,6 +75,14 @@ export async function seededCity(historyLimit=0) {
       from resolution_cases where stage<>'ROUTING';
     drop table assignments;
   `);
+  // Demo only: the officer above the duty officer, for stopped hand-offs.
+  const senior = "22222222-2222-4222-8222-222222222222";
+  codes[senior] = key();
+  await db.query(
+    "insert into resolution_members(id,person,role,district,credential,clearance,level) values($1,'Sunita','officer','Nanded',$2,true,'senior')",
+    [senior, digest(codes[senior])],
+  );
+  members.push({ id: senior, person: "Sunita", role: "officer", department: null });
   const actor = "11111111-1111-4111-8111-111111111111";
   await db.query(
     "insert into citizen_profiles(owner_id,display_name,taluka,locality) values($1,'Aarav','Nanded','CIDCO')",
