@@ -1,5 +1,6 @@
 import { ownsReceipt } from "@/lib/auth/receipt";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
+import { flagInjection } from "@/lib/ai/injection-log";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { REDACTED_COMPLAINT_PLACEHOLDER } from "@/lib/constants/enums";
@@ -277,6 +278,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   if (updErr || !updated) {
     return jsonError(`Update failed: ${updErr?.message}`, 500, "DB_UPDATE_FAILED");
   }
+
+  if (contentChanged || locationChanged)
+    await flagInjection(supabase, grievanceId, "follow_up", [String(updates.complaint_text ?? current.complaint_text)]);
 
   await supabase.from("action_logs").insert({
     grievance_id: grievanceId,

@@ -15,6 +15,7 @@ import {
 import { jsonError } from "@/lib/http/responses";
 import { digest, newReceipt } from "@/lib/auth/receipt";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
+import { flagInjection } from "@/lib/ai/injection-log";
 import {
   createGrievanceRequestSchema,
   createGrievanceResponseSchema,
@@ -107,6 +108,7 @@ export async function POST(request: Request) {
       return jsonError("Submission key already used.", 409, "KEY_CONFLICT");
     return jsonError("Could not save complaint. Retry with the same key.", 500, "DB_ERROR");
   }
+  await flagInjection(supabase, data.grievance_id, "complaint", [complaint_text]);
   // A replay never issues a replacement credential to a holder of the key alone.
   const { receipt_hash, ...result } = data;
   const payload = result.deduplicated

@@ -21,6 +21,7 @@ import {
   type DuplicateEngineResult,
 } from "@/lib/engines/duplicates";
 import { computeDepartmentSlaRisk } from "@/lib/engines/sla";
+import { flagInjection, hasInjectionFlag } from "@/lib/ai/injection-log";
 import { activeLocalRule } from "@/lib/policy-pack/active";
 import { dispatchOutboxItem } from "@/lib/webhooks/outbox";
 import { withTracedSpan } from "@/lib/telemetry/langfuse";
@@ -100,15 +101,15 @@ export async function analyzeGrievancePipeline(params: {
     async (rootSpan): Promise<AnalyzeGrievanceResponse> => {
       const traceId = rootSpan.isRecording() ? rootSpan.spanContext().traceId : null;
 
-      if (preScreen.prompt_injection_detected) {
-        await supabase.from("action_logs").insert({
-          grievance_id: grievance.grievance_id,
-          actor: "SAFETY_GATE",
-          action: "PROMPT_INJECTION_BLOCKED",
-          arguments: { injection_signals: preScreen.injection_signals },
-          result: { status_preserved: "Submitted" },
-        });
-      }
+      await flagInjection(supabase, grievance.grievance_id, "complaint", [
+        grievance.complaint_text,
+        grievance.broad_location_taluka,
+        grievance.broad_location_locality,
+      ]);
+      // Also true when a follow-up reply or comment on this report was flagged earlier.
+      const injected =
+        preScreen.prompt_injection_detected ||
+        (await hasInjectionFlag(supabase, grievance.grievance_id));
 
       if (params.simulation) {
         const { error } = await supabase
@@ -260,7 +261,7 @@ export async function analyzeGrievancePipeline(params: {
 
       const initialPolicy = evaluateDeterministicPolicy({
         categoryRow: mappedCategory, categoryConflict,
-        injectionDetected: preScreen.prompt_injection_detected,
+        injectionDetected: injected,
         preScreenSensitive:
           protectEither || grievance.sensitive ||
           preScreen.pre_screen_sensitive ||
@@ -360,7 +361,13 @@ export async function analyzeGrievancePipeline(params: {
           ),
         ]);
 
-        similarCases = ragRes.result;
+        // An old case's text is data too: flagged resolutions never reach the model.
+        similarCases = await Promise.all(
+          ragRes.result.map(async (c) => {
+            const signals = await flagInjection(supabase, grievance.grievance_id, "retrieved_case", [c.resolution], c.grievance_id);
+            return signals.length ? { ...c, resolution: undefined } : c;
+          }),
+        );
         duplicateResult = dupRes.result;
         slaAssessment = slaRes.result;
         vectorsAvailable = true;
@@ -383,7 +390,7 @@ export async function analyzeGrievancePipeline(params: {
       }, async span => {
         const decision = evaluateDeterministicPolicy({
         categoryRow: mappedCategory, categoryConflict,
-        injectionDetected: preScreen.prompt_injection_detected,
+        injectionDetected: injected,
         preScreenSensitive:
           protectEither || grievance.sensitive ||
           preScreen.pre_screen_sensitive ||
@@ -445,14 +452,14 @@ export async function analyzeGrievancePipeline(params: {
       const call2Promise =
         extractionAttempts >= 2 ||
         finalPolicy.identity_hiding ||
-        preScreen.prompt_injection_detected ||
+        injected ||
         Date.now() - analysisStartedAt > (process.env.RESOLUTION_TRAINING==='local'?20000:CALL_2_SKIP_AFTER_MS)
           ? Promise.resolve({
               result: {
                 output: buildDeterministicCall2Fallback(call2Params),
                 modelUsed: "deterministic-fallback",
                 fallbackUsed: true,attempts:0,
-                reason:finalPolicy.identity_hiding?"PROTECTED":preScreen.prompt_injection_detected?"UNTRUSTED":extractionAttempts>=2?"EXTRACTION_RETRY":"TIME_BUDGET",
+                reason:finalPolicy.identity_hiding?"PROTECTED":injected?"UNTRUSTED":extractionAttempts>=2?"EXTRACTION_RETRY":"TIME_BUDGET",
               },
               traceId,
             })
@@ -540,7 +547,7 @@ export async function analyzeGrievancePipeline(params: {
             recurrence: vectorsAvailable ? duplicateResult.recurrence_90d_count : null,
             duration_ms: Date.now() - analysisStartedAt,
             safety: preScreen.signals,
-            injection: preScreen.prompt_injection_detected,
+            injection: injected,
           },
           officer_rationale: call2Res.result.output.officer_rationale,
           citizen_ack: call2Res.result.output.citizen_ack,

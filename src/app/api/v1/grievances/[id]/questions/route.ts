@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { NextResponse } from "next/server";
 
+import { flagInjection } from "@/lib/ai/injection-log";
 import { ownsReceipt } from "@/lib/auth/receipt";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
@@ -79,5 +80,6 @@ export async function POST(request: Request, context: Context) {
     p_missing: remaining.map((f) => f.id),
   });
   if (error) return jsonError("Answers could not be saved. Try again.", 503, "SAVE_FAILED");
+  await flagInjection(supabase, id, "follow_up", Object.values(accepted).filter((v) => typeof v === "string"));
   return reply(remaining);
 }

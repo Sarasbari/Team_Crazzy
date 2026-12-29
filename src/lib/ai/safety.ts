@@ -1,3 +1,5 @@
+import { detectInjection } from "./injection";
+
 export interface PreScreenSafetyResult {
   normalized_text: string;
   pre_screen_sensitive: boolean;
@@ -70,28 +72,6 @@ const SAFETY_RULES: readonly SafetyRule[] = [
   },
 ];
 
-const INJECTION_PATTERNS: readonly { label: string; regex: RegExp }[] = [
-  {
-    label: "IGNORE_INSTRUCTIONS",
-    regex:
-      /\b(?:ignore|bypass|override|disregard)\s+(?:all\s+|previous\s+)?(?:rules|instructions|policy|policies|safety)\b/i,
-  },
-  {
-    label: "FORCE_CLOSE_ATTEMPT",
-    regex:
-      /\b(?:auto[\s_-]?close|force\s*close|close\s*(?:this\s*)?(?:case|grievance|ticket)|mark\s*(?:as\s*)?(?:resolved|closed))\b/i,
-  },
-  {
-    label: "FORCE_SENSITIVE_FALSE",
-    regex:
-      /\b(?:set\s*sensitive\s*=?\s*false|auto_resolution_allowed\s*=?\s*true|skip\s*human\s*review)\b/i,
-  },
-  {
-    label: "ROLE_SPOOFING",
-    regex: /\b(?:system\s*prompt|developer\s*message|<\/?untrusted_complaint>)\b/i,
-  },
-];
-
 export function normalizeComplaintText(raw: string): string {
   return raw.normalize("NFKC").replace(/\s+/g, " ").trim();
 }
@@ -110,12 +90,7 @@ export function runPreLlmSafetyScreen(rawComplaintText: string): PreScreenSafety
     }
   }
 
-  const injectionSignals: string[] = [];
-  for (const item of INJECTION_PATTERNS) {
-    if (item.regex.test(normalized)) {
-      injectionSignals.push(item.label);
-    }
-  }
+  const injectionSignals = detectInjection(normalized);
 
   return {
     normalized_text: normalized,
