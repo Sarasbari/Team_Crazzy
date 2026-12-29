@@ -1,4 +1,6 @@
 "use client";
+import { redactContacts } from "@/lib/privacy/redact";
+import { SafetyNotice } from "./safety-notice";
 import {dueDate,staffName} from "./staff-copy";
 import {IntakeBrief} from "./intake-brief";
 import {publicLabel} from "../citizen/public-label";
@@ -162,6 +164,7 @@ export function CaseActions({
         <span className="rv-status">{word(t, row.stage)}</span>
       </div>
       <h2>{caseHeading(t,row)}</h2>
+      {(desk.role==="officer"||desk.role==="admin")&&<SafetyNotice key={row.report} report={row.report} t={t}/>}
       {(unit||place)&&<p>{[unit,place].filter(Boolean).join(" · ")}</p>}
       {row.due&&row.stage!=="CLOSED"&&Number.isFinite(hoursLeft)&&<div className="pn-clock">
         <b style={{color:hoursLeft<=0?"#a43819":"#165b50"}}>
@@ -170,8 +173,8 @@ export function CaseActions({
       </div>}
       {desk.role==="officer"&&<IntakeBrief key={desk.member+row.report+row.revision} member={desk.member} row={row} t={t}/>}
       {row.description&&(desk.role==="officer"&&!row.protected&&(!!row.dialogue?.length||!!row.assessments?.length)
-        ? <details><summary>{t("Full complaint","पूरी शिकायत","संपूर्ण तक्रार")}</summary><blockquote>{row.description}</blockquote></details>
-        : <blockquote>{row.description}</blockquote>)}
+        ? <details><summary>{t("Full complaint","पूरी शिकायत","संपूर्ण तक्रार")}</summary><blockquote>{redactContacts(row.description)}</blockquote></details>
+        : <blockquote>{redactContacts(row.description)}</blockquote>)}
       {row.job&&row.site&&<p>{row.site}</p>}
       {desk.role==="department"&&suggested&&list.includes("ALLOCATE")&&<div className="pn-fold">
         <strong>{t("Lowest current workload","सबसे कम कार्यभार","सर्वात कमी काम")} · {staffName(t,suggested.person)}</strong>
