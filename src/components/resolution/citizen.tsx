@@ -1,5 +1,6 @@
 "use client";
 import {publicLabel} from "../citizen/public-label";
+import {PolicyQuestions} from "../citizen/policy-questions";
 import {relevantTurns} from "@/lib/engines/dialogue";
 import {Check} from "../paper/evidence-check";
 import { useEffect, useRef, useState } from "react";
@@ -139,6 +140,7 @@ export function PrivateReceipt({
       />
       {error && <p role="alert">{error}</p>}
       {row?.updates?.length ? <ReceiptUpdates updates={row.updates} t={t}/> : null}
+      <PolicyQuestions report={report} secret={secret} t={t} />
       <div className="pj-columns">
         <aside className="rv-card pj-ticket">
           <div className="pj-ticket-head">

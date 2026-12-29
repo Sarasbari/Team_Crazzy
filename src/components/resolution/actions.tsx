@@ -52,7 +52,8 @@ export function CaseActions({
   const [dept, setDept] = useState(def);
   const [clips,saveClips]=useState<Attachment[]>([]);
   const [exception,setException]=useState("");
-  const repair=!row.protected && /^C0(01|02|03|06|07|08|09|10|11|12|16|20|21|23|27)$/.test(row.category);
+  const mode=catalog.categories.find((c) => c.id === row.category)?.evidence;
+  const repair=!row.protected && (mode ? mode==="before_after" : /^C0(01|02|03|06|07|08|09|10|11|12|16|20|21|23|27)$/.test(row.category));
   const missing=["before","after"].filter(stage=>!row.photos?.some(x=>x.kind===stage));
   const [worker, setWorker] = useState("");
   const [site, setSite] = useState("");
@@ -526,7 +527,7 @@ export function CaseActions({
           )}
           {action==="SUBMIT"&&<>
             {repair&&missing.length>0&&<p role="alert">{t("Add both before and after photos first.","पहले और बाद के फोटो दें","पूर्वीचा आणि नंतरचा फोटो द्या")}</p>}
-            {!repair&&missing.length>0&&<label>{t("Why are photos not applicable?","फ़ोटो क्यों लागू नहीं हैं?","फोटो का लागू नाहीत?")}<input required minLength={5} maxLength={200} value={exception} onChange={e=>setException(e.target.value)}/></label>}
+            {!repair&&mode!=="officer_note"&&missing.length>0&&<label>{t("Why are photos not applicable?","फ़ोटो क्यों लागू नहीं हैं?","फोटो का लागू नाहीत?")}<input required minLength={5} maxLength={200} value={exception} onChange={e=>setException(e.target.value)}/></label>}
             {!row.protected&&<Evidence t={t} items={clips} change={saveClips} videoOnly/>}
           </>}
           {action === "PHOTO" ? (
