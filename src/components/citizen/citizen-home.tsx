@@ -11,7 +11,8 @@ import dynamic from "next/dynamic";
 import {PaperNav,useEdition} from "./edition";
 import {type CasesProps} from "./my-cases";
 import accountStyle from "./my-cases.module.css";
-import {Story,Welcome} from "../paper/welcome";
+import {CivicWelcome} from "../paper/civic-welcome";
+import {Story} from "../paper/welcome";
 import {usePathname, useRouter} from "next/navigation";
 
 import {ScreenMenu} from "../showcase/navigation";
@@ -39,7 +40,7 @@ const pilot={taluka:"Nanded",locality:"CIDCO"};
 type Profile=Place & {name:string;state:string};
 type History={items:{id:string;status:string;filed:string}[]};
 type Screen="home"|"village"|"ask"|"nearby"|"feed"|"inbox";
-type Props=CasesProps & {start:(choice:"edit"|"voice"|"track")=>void;project:(place:Place,ref:string)=>void};
+type Props=CasesProps & {language?:(lang:"en"|"hi"|"mr")=>void;start:(choice:"edit"|"voice"|"track")=>void;project:(place:Place,ref:string)=>void};
 
 function useHome<T>(path:string,token:string|undefined,body:object|null,revision:number){
   const input=body?JSON.stringify(body):"";
@@ -134,7 +135,11 @@ export function CitizenHome(props:Props){
       if(next==="nearby"){enter(true);navigate("nearby")}
       else if(next==="home")navigate("home");
       else edition.open(next)
-    }}>{token&&path!=="/my-cases"&&edition.tab==="home"&&<button className="ed-person" aria-label={t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")} onClick={()=>{edit(token);profileDialog.current?.showModal()}}><Badge profile={badge}/></button>}</PaperNav>;
+    }}>{token&&path!=="/my-cases"&&edition.tab==="home"&&<button className="ed-person" aria-label={t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")} onClick={()=>{edit(token);profileDialog.current?.showModal()}}><Badge profile={badge}/></button>}
+    {props.language&&<select className="ed-lang" aria-label="Language" value={t("en","hi","mr")} onChange={e=>props.language?.(e.target.value as "en"|"hi"|"mr")}>
+      <option value="en">EN</option><option value="hi">हिंदी</option><option value="mr">मराठी</option>
+    </select>}
+  </PaperNav>;
   if(path!=="/my-cases"&&(edition.tab==="news"||edition.tab==="announcements"))return <>{bar}
     <Edition t={t} token={token} place={area} village={village} manage={()=>{enter(true);navigate("village",undefined,area)}}/></>;
   if(path!=="/my-cases"&&edition.tab==="nearby"&&issues&&welcome)return <>{bar}<Community t={t} token={token}><Discovery token={token} t={t} report={()=>start("edit")} initialMode="nearby" back={()=>navigate("home")}/></Community></>;
@@ -150,9 +155,7 @@ export function CitizenHome(props:Props){
       {assistant&&<button onPointerEnter={()=>void loadVillage()} onFocus={()=>void loadVillage()} onClick={()=>{enter(true);navigate("ask",undefined,pilot)}}>{t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</button>}
       {issues&&<button onPointerEnter={()=>void loadDiscovery()} onFocus={()=>void loadDiscovery()} onClick={()=>{navigate("inbox");openCases()}}>{t("Inbox","इनबॉक्स","इनबॉक्स")}</button>}
       <button onPointerEnter={()=>{void loadDiscovery();void loadVillage()}} onFocus={()=>{void loadDiscovery();void loadVillage()}} onClick={()=>enter(true)}>{t("Explore your locality","अपना क्षेत्र देखें","परिसर पहा")}</button></nav>
-    <Welcome lang={t("en","hi","mr") as "en"|"hi"|"mr"} district={t("Nanded district · Pilot","नांदेड़ जिला · पायलट","नांदेड जिल्हा · पायलट")}
-      labels={[t("Describe","विवरण","वर्णन"),t("Review","जाँच","तपासणी"),t("Receipt","रसीद","पावती")]}
-      intro={t("Report an issue and follow its progress.","समस्या दर्ज करें और प्रगति देखें।","तक्रार नोंदवा आणि प्रगती पाहा.")} start={start}/>
+    <CivicWelcome t={t} lang={t("en","hi","mr") as "en"|"hi"|"mr"} start={start}/>
     {village&&<Edition home t={t} manage={()=>{enter(true);navigate("village")}}/>}
   </>;
   return <div className={s.shell}>

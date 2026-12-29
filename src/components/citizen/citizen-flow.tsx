@@ -68,10 +68,12 @@ export interface CitizenFlowProps {
   categories?: Catalog["categories"];
   resolution?: boolean;
   lang: UiLang;
+  language?: (lang:UiLang)=>void;
   initialPreset?: DemoPreset | null;
 }
 
 export function CitizenFlow({
+  language,
   lang,
   initialPreset = null,
   resolution = false,
@@ -676,7 +678,7 @@ export function CitizenFlow({
   );
   if (welcome)
     return (
-      <CitizenHome account={receiptAccount} t={copy}
+      <CitizenHome language={language} account={receiptAccount} t={copy}
         track={id => {
           setWelcome(false);
           setLookup(true);

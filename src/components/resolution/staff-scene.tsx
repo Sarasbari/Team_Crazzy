@@ -61,7 +61,7 @@ function Hall() {
   );
 }
 
-export function StaffScene({ desk, t, change }: { desk: Desk; t: Copy; change: string }) {
+export function StaffScene({ desk, t, change }: { desk: Pick<Desk,"role"|"department">; t: Copy; change: string }) {
   const [replay, setReplay] = useState(0);
   const role = desk.role;
   const office = role === "officer",

@@ -17,7 +17,7 @@ import {Evidence,type Attachment} from "../citizen/evidence";
 import {Residence,useProfile,Badge} from "../citizen/residence";
 import {Community,Pair} from "./completion";
 import {PaperNav,Edition,useEdition} from "../citizen/edition";
-import { Welcome } from "../paper/welcome";
+import { CivicWelcome } from "../paper/civic-welcome";
 import type { UiLang } from "@/lib/i18n/ui-labels";
 import { ArrowLeft, Paperclip, Ticket } from "lucide-react";
 import Link from "next/link";
@@ -423,24 +423,7 @@ export function CitizenDesk({
         <button onClick={()=>show("ask")}>{t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</button>
         <button onClick={()=>show("inbox")}>{t("Inbox","इनबॉक्स","इनबॉक्स")}</button>
       </div>}
-      <Welcome
-        lang={lang}
-        training={!speech}
-        district={t(
-          "Nanded district · Training",
-          "नांदेड़ ज़िला · प्रशिक्षण",
-          "नांदेड जिल्हा · प्रशिक्षण",
-        )}
-        labels={[
-          t("Describe", "विवरण", "वर्णन"),
-          t("Check your report", "शिकायत जाँचें", "तक्रार तपासा"),
-          t("Track progress", "प्रगति देखें", "प्रगती पहा"),
-        ]}
-        intro={t(
-          "Tell us what’s wrong in your language. Follow your report in My Cases.",
-          "अपनी भाषा में समस्या दर्ज करें और प्रगति देखें।",
-          "तुमच्या भाषेत समस्या नोंदवा आणि प्रगती पाहा.",
-        )}
+      <CivicWelcome t={t} lang={lang} demo training={!speech}
         start={(choice) => {
           setMode(choice !== "track");
           if(choice==="voice"&&speech)void voice.toggleVoiceRecording();
