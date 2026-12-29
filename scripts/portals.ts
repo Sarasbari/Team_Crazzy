@@ -223,6 +223,11 @@ async function main() {
     review = key(),
     publish = key();
   const restTables = new Set([
+    "policy_state",
+    "policy_versions",
+    "policy_cases",
+    "policy_log",
+    "policy_decisions",
     "action_logs",
     "ai_decision_cache",
     "analysis_jobs",
@@ -303,6 +308,12 @@ async function main() {
     "webhook_deliveries",
   ]);
   const rpcFunctions = new Set([
+    "policy_activate",
+    "policy_local_rule",
+    "policy_log_rejection",
+    "policy_mark_demo_case",
+    "policy_open_cases",
+    "policy_save_answers",
     "assign_grievance_tx",
     "citizen_account",
     "civic_intelligence",
@@ -1133,6 +1144,30 @@ async function main() {
           const idem = req.headers["idempotency-key"];
           if (typeof idem === "string" && idem.trim())
             headers.set("idempotency-key", idem.trim().slice(0, 128));
+        } else if (
+          citizen &&
+          /^\/api\/v1\/grievances\/GRV-\d{5,}\/questions$/.test(path) &&
+          (req.method === "GET" || req.method === "POST")
+        ) {
+          headers.set("x-receipt-token", String(req.headers["x-receipt-token"] ?? ""));
+          if (req.method === "POST") {
+            body = "";
+            req.setEncoding("utf8");
+            for await (const part of req) {
+              body += part;
+              if (body.length > 4000) return res.writeHead(413).end();
+            }
+            headers.set("content-type", "application/json");
+          }
+        } else if (role === "admin" && path === "/api/v1/resolution/policy" && req.method === "POST") {
+          body = "";
+          req.setEncoding("utf8");
+          for await (const part of req) {
+            body += part;
+            if (body.length > 1_700_000) return res.writeHead(413).end();
+          }
+          headers.set("content-type", "application/json");
+          headers.set("cookie", "nivaran_staff=" + session);
         } else if (path === "/api/v1/resolution" && req.method === "POST") {
           if (!req.headers["content-type"]?.startsWith("application/json"))
             return res.writeHead(415).end();
