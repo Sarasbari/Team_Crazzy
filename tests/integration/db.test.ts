@@ -803,11 +803,12 @@ test("Review and assignment enforce replay scope, terminal states and audit roll
 });
 
 test("The 90-day recurrence count is independent of vector top-k and excludes later and protected cases", async () => {
-  await db.exec(`insert into grievances(grievance_id,complaint_text,category_id,normalized_taluka,submission_date,sensitive,identity_hiding)
- select 'GRV-'||(20000+i),'Test report','C901','Taluka fixture',date '2026-12-16'-(i-1),i=2,i=3
+  await db.exec(`insert into grievances(grievance_id,complaint_text,category_id,normalized_taluka,submission_date,resolution_date,sensitive,identity_hiding)
+ select 'GRV-'||(20000+i),'Test report','C901','Taluka fixture',date '2026-12-16'-(i-1),date '2026-12-16'-(i-1),i=2,i=3
  from generate_series(0,93) i`);
   const result = await db.query<{ n: number }>(
     "select count_recurrences('GRV-00000','C901','2026-12-16','Taluka fixture',null,false) n"
   );
-  assert.equal(result.rows[0]?.n, 89);
+  // A problem repaired on the day of the new report is not yet a repeat.
+  assert.equal(result.rows[0]?.n, 88);
 });
