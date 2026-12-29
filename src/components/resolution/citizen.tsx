@@ -3,7 +3,7 @@ import {publicLabel} from "../citizen/public-label";
 import {PolicyQuestions} from "../citizen/policy-questions";
 import {relevantTurns} from "@/lib/engines/dialogue";
 import {Check} from "../paper/evidence-check";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {useVoiceRecorder} from "../citizen/use-voice-recorder";
 import {ReceiptQuestions} from "../paper/receipt-questions";
 
@@ -25,6 +25,9 @@ import Link from "next/link";
 import { api, actionLabel, word, date, explain, type Row, type Copy, type Catalog } from "./model";
 import { reviewDictation } from "@/lib/ai/dictation";
 import { Vault, type DraftData } from "./vault";
+import { ReplyReminder } from "./followups";
+import { OutboxNotice, useOutbox } from "../citizen/outbox";
+import { isPrivateReport } from "@/lib/offline/outbox";
 import { SiteInput, type Proof } from "./site";
 
 export function Timeline({ row, t, milestones = false }: { row: Row; t: Copy; milestones?: boolean }) {
@@ -139,6 +142,7 @@ export function PrivateReceipt({
         submitted={trainingReceipt || managed}
       />
       {error && <p role="alert">{error}</p>}
+      {row && <ReplyReminder report={report} secret={secret} revision={row.revision} t={t} />}
       {row?.updates?.length ? <ReceiptUpdates updates={row.updates} t={t}/> : null}
       <PolicyQuestions report={report} secret={secret} t={t} />
       <div className="pj-columns">
@@ -317,6 +321,22 @@ export function PrivateReceipt({
   );
 }
 
+type DemoDraft = {
+  text: string;
+  category: string;
+  protect: boolean;
+  attachments: Attachment[];
+  proof?: Proof;
+};
+/** Everything needed to send the same report again, with the same key and receipt code. */
+type DemoSubmission = {
+  request: Record<string, unknown>;
+  receipt: string;
+  prior?: string;
+  offDevice: boolean;
+  draft: DemoDraft;
+};
+
 export function CitizenDesk({
   language,
   isolated=false,
@@ -346,8 +366,6 @@ export function CitizenDesk({
   const [prior, setPrior] = useState<typeof receipt>();
   const [draft, setDraft] = useState("");
   const [cat, setCat] = useState("");
-  const pending=useRef<{fingerprint:string;secret:string;key:string}|null>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState(demo);
   const [original, setOriginal] = useState("");
@@ -383,6 +401,59 @@ export function CitizenDesk({
   const profile=useProfile(isolated?resident:undefined);
   const [attachments,attach]=useState<Attachment[]>([]);
   const edition=useEdition();
+  const offDevice = isPrivateReport(draft, { protect, category: cat });
+  const fill = (saved: DemoDraft) => {
+    setDraft(saved.text);
+    setCat(saved.category);
+    setProtect(saved.protect);
+    attach(saved.attachments);
+    setRestored({ proof: saved.proof, version: restored.version + 1 });
+    setMode(true);
+    setHome(false);
+  };
+  const outbox = useOutbox<DemoDraft, DemoSubmission, { report: string; siteSaved?: boolean; analysis?: string }>({
+    scope: demo ? "citizen-demo" : null,
+    draft: draft.trim() ? { text: draft, category: cat, protect, attachments, proof: site.local } : null,
+    secret: offDevice,
+    send: ({ request, receipt, prior }) => api(request, receipt, undefined, prior),
+    sent: (result, { receipt }) => {
+      setError("");
+      setReceipt({
+        analysis: result.analysis,
+        report: result.report,
+        secret: receipt,
+        trainingReceipt: true,
+        siteSaved: result.siteSaved,
+      });
+      setHome(false);
+      attach([]);
+      setSite({ pending: false });
+      setRestored({ version: 0 });
+      setDraft("");
+      setOriginal("");
+      setSent("");
+      setSkips([]);
+      dialogue.log([]);
+      setPrior(undefined);
+      setProtect(false);
+    },
+    refused: (e, payload) => {
+      fill(payload.draft);
+      setError(explain(e, t));
+    },
+  });
+  const busy = outbox.sending;
+  const notice = demo && !receipt && (
+    <OutboxNotice
+      t={t}
+      outbox={outbox}
+      resume={() => {
+        if (outbox.resumable) fill(outbox.resumable);
+        outbox.resumed();
+      }}
+      edit={(payload) => fill(payload.draft)}
+    />
+  );
   useEffect(()=>{
     if(!isolated||new URLSearchParams(location.search).get("section")!=="report")return;
     const frame=requestAnimationFrame(()=>{
@@ -420,6 +491,7 @@ export function CitizenDesk({
   if (home && lang)
     return (
       <>{bar}
+      {notice}
       {isolated&&<div className="ed-tools"><span>{t("Demo edition","नमूना संस्करण","नमुना आवृत्ती")}</span>
         <button onClick={()=>show("village")}>{t("My Village","मेरा गाँव","माझे गाव")}</button>
         <button onClick={()=>show("ask")}>{t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</button>
@@ -501,56 +573,35 @@ export function CitizenDesk({
           {t("Track a report", "शिकायत की स्थिति", "तक्रार तपासा")}
         </button>
       </div>
+      {notice}
       {mode && demo ? (
         <form
           className="pj-compose"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (ai.pending || multiple || site.pending || busy || voice.recording || voice.transcribing) return;
+            if (ai.pending || multiple || site.pending || busy || outbox.waiting || voice.recording || voice.transcribing) return;
             if (!window.confirm([draft,catalog.categories.find(c=>c.id===cat)?.name,
               t("Confirm and submit?", "शिकायत दर्ज करें?", "तक्रार नोंदवायची का?")].join("\n"))) return;
-            setBusy(true);
             setError("");
-            const fingerprint=JSON.stringify([draft,cat,site.proof,attachments,prior?.report,protect,lang]);
-            if(pending.current?.fingerprint!==fingerprint) pending.current={fingerprint,key:crypto.randomUUID(),
-              secret: Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
+            const secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
               b.toString(16).padStart(2, "0"),
-            ).join("")};
-            const {secret,key}=pending.current;
-            try {
-              const result = await api<{ report: string; siteSaved?: boolean; analysis?:string }>(
-                {
-                  op: "demo_intake", confirmed: true,
-                  dialogue: protect?[]:relevantTurns(dialogue.turns,draft),
-            description: draft,
-                  category: cat,
-                  siteProof: site.proof, attachments,
-                  key,language:lang,
-                  origin: prior?.report,
-                  protect,
-                },
-                secret,
-                undefined,
-                prior?.secret,
-              );
-              pending.current=null;
-              setReceipt({
-                analysis:result.analysis,report: result.report,
-                secret,
-                trainingReceipt: true,
-                siteSaved: result.siteSaved,
-              });
-              attach([]);setSite({ pending: false });
-              setRestored({ version: 0 });
-              setDraft("");
-              setOriginal("");setSent("");setSkips([]);dialogue.log([]);
-              setPrior(undefined);
-              setProtect(false);
-            } catch (e) {
-              setError(explain(e, t));
-            } finally {
-              setBusy(false);
-            }
+            ).join("");
+            await outbox.submit({
+              request: {
+                op: "demo_intake", confirmed: true,
+                dialogue: protect?[]:relevantTurns(dialogue.turns,draft),
+                description: draft,
+                category: cat,
+                siteProof: site.proof, attachments,
+                key: crypto.randomUUID(), language: lang,
+                origin: prior?.report,
+                protect,
+              },
+              receipt: secret,
+              prior: prior?.secret,
+              offDevice,
+              draft: { text: draft, category: cat, protect, attachments, proof: site.local },
+            });
           }}
         >
           <div className="pj-description">
@@ -644,7 +695,7 @@ export function CitizenDesk({
             {site.pending&&<p role="status">{t("Open More options to finish or remove the location.","स्थान जाँचने या हटाने के लिए और विकल्प खोलें।","ठिकाण तपासण्यासाठी किंवा काढण्यासाठी आणखी पर्याय उघडा.")}</p>}
             {site.proof&&<small>{t("Location details added. Change them in More options.","स्थान जोड़ा गया। और विकल्प में बदलें।","ठिकाण जोडले. आणखी पर्यायांमध्ये बदला.")}</small>}
             <div className="rv-flex">
-              <button disabled={!draft.trim() || ai.pending || busy || site.pending} className="rv-primary">
+              <button disabled={!draft.trim() || ai.pending || busy || !!outbox.waiting || site.pending} className="rv-primary">
                 {t("Review & confirm", "जाँचें और दर्ज करें", "तपासा व नोंदवा")}
               </button>
             </div>
