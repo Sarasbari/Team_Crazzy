@@ -25,7 +25,7 @@ export async function POST(
   const idCheck = mockWebhookIdSchema.safeParse(normalizedWebhookId);
   if (!idCheck.success) {
     return jsonError(
-      "Invalid mock_webhook_id; expected MOCK-WEBHOOK-D001..D020.",
+      "Invalid mock_webhook_id; expected an ID like MOCK-WEBHOOK-D001.",
       400,
       "INVALID_MOCK_WEBHOOK_ID"
     );

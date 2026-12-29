@@ -74,7 +74,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
   z.strictObject({op:z.literal("staff_chat"),...staffScope,brief:z.boolean().optional(),question,history:z.array(question).max(3)}),
   z.strictObject({op:z.literal("staff_voice"),...staffScope,
     audio:z.string().max(6000000).regex(/^data:audio\/(webm|ogg|mp4)(;codecs=opus)?;base64,[A-Za-z0-9+/]+={0,2}$/i)}),
-  z.strictObject({op:z.literal("draft"),description:z.string().trim().min(1).max(5000),conversation:z.strictObject({language:z.enum(["en","mr","hi"]),previous:z.string().max(400)}).optional(),notices:z.literal(true).optional(),visual:z.strictObject({category:z.string().regex(/^C0(0[1-9]|[12][0-9]|30)$/),src:z.union([frame,clip]),language:z.enum(["en","hi","mr"])}).optional()}),
+  z.strictObject({op:z.literal("draft"),description:z.string().trim().min(1).max(5000),conversation:z.strictObject({language:z.enum(["en","mr","hi"]),previous:z.string().max(400)}).optional(),notices:z.literal(true).optional(),visual:z.strictObject({category:z.string().regex(/^C\d{3}$/),src:z.union([frame,clip]),language:z.enum(["en","hi","mr"])}).optional()}),
   z.strictObject({op:z.literal("mine"),report}),
   z.strictObject({op:z.literal("interest"),id:z.uuid(),kind:z.enum(["follow","affected"]),enabled:z.boolean()}),
   z.strictObject({op:z.literal("community"),offset:z.int().nonnegative(),search:z.string().max(80),view:z.enum(["all","resolved","active","following"])}),
@@ -151,7 +151,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
     op: z.literal("demo_intake"),
     confirmed: z.literal(true),
     description: z.string().trim().min(5).max(2000),
-    category: z.string().regex(/^C(00[1-9]|0[12]\d|030)$/),
+    category: z.string().regex(/^C\d{3}$/),
     language: z.enum(["mr","hi","en"]).optional(),
     protect: z.boolean().optional(),
     key,
@@ -162,7 +162,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
     report,
     category: z
       .string()
-      .regex(/^C(00[1-9]|0[12]\d|030)$/)
+      .regex(/^C\d{3}$/)
       .optional(),
     ...enroll,
   }),

@@ -296,12 +296,12 @@ test("6. Route Handlers enforce 401 Officer auth and 400 contract validation", a
   assert.equal(webhookLogs401.status, 401);
 
   const badMockWebhook = await postMockWebhook(
-    new Request("http://localhost/api/v1/mock-webhook/MOCK-WEBHOOK-D999", {
+    new Request("http://localhost/api/v1/mock-webhook/MOCK-WEBHOOK-D9999", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ event_type: "TEST", grievance_id: "GRV-00801" }),
     }),
-    { params: Promise.resolve({ mock_webhook_id: "MOCK-WEBHOOK-D999" }) }
+    { params: Promise.resolve({ mock_webhook_id: "MOCK-WEBHOOK-D9999" }) }
   );
   assert.equal(badMockWebhook.status, 400);
 });
@@ -359,12 +359,13 @@ test("7. Voice intake guards missing key/audio and Officer session issues HttpOn
 
   assert.equal(categoryIdSchema.safeParse("C001").success, true);
   assert.equal(categoryIdSchema.safeParse("C030").success, true);
-  assert.equal(categoryIdSchema.safeParse("C031").success, false);
+  assert.equal(categoryIdSchema.safeParse("C031").success, true);
   assert.equal(categoryIdSchema.safeParse("C000").success, false);
+  assert.equal(categoryIdSchema.safeParse("C31").success, false);
   assert.equal(departmentIdSchema.safeParse("D001").success, true);
   assert.equal(departmentIdSchema.safeParse("D020").success, true);
-  assert.equal(departmentIdSchema.safeParse("D021").success, false);
+  assert.equal(departmentIdSchema.safeParse("D021").success, true);
   assert.equal(mockWebhookIdSchema.safeParse("MOCK-WEBHOOK-D001").success, true);
   assert.equal(mockWebhookIdSchema.safeParse("MOCK-WEBHOOK-D020").success, true);
-  assert.equal(mockWebhookIdSchema.safeParse("MOCK-WEBHOOK-D021").success, false);
+  assert.equal(mockWebhookIdSchema.safeParse("MOCK-WEBHOOK-D021").success, true);
 });

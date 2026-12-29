@@ -23,19 +23,19 @@ export const incidentIdSchema = z
 export const categoryIdSchema = z
   .string()
   .trim()
-  .regex(/^C(00[1-9]|0[12]\d|030)$/, "Expected category ID C001–C030");
+  .regex(/^C(?!000)\d{3}$/, "Expected a category ID like C001");
 
 export const departmentIdSchema = z
   .string()
   .trim()
-  .regex(/^D(00[1-9]|01\d|020)$/, "Expected department ID D001–D020");
+  .regex(/^D(?!000)\d{3}$/, "Expected a department ID like D001");
 
 export const mockWebhookIdSchema = z
   .string()
   .trim()
   .regex(
-    /^MOCK-WEBHOOK-D(00[1-9]|01\d|020)$/,
-    "Expected MOCK-WEBHOOK-D001..D020"
+    /^MOCK-WEBHOOK-D\d{3}$/,
+    "Expected a mock webhook ID like MOCK-WEBHOOK-D001"
   );
 
 export const officialStatusSchema = z.enum(OFFICIAL_STATUSES);

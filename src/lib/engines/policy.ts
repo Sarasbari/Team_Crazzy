@@ -46,6 +46,8 @@ export function evaluateDeterministicPolicy(params: {
   hasHighConfidenceDuplicate?: boolean;
   impact?: ReturnType<typeof reportedImpact>;
   recurrence?: number;
+  /** The active local rule for this category and taluka asks for review. */
+  localReview?: boolean;
 }): DeterministicPolicyDecision {
   const {
     categoryRow,
@@ -109,7 +111,13 @@ export function evaluateDeterministicPolicy(params: {
   if (params.vectorUnavailable)
     reasons.push("Similarity checks unavailable. Officer confirmation required.");
   if (params.categoryConflict) reasons.push("Citizen and model categories differ. Officer confirmation required.");
+  const autoDisabled = categoryRow.auto_resolution_allowed === false;
+  if (autoDisabled) reasons.push("Category policy disables automatic resolution.");
+  if (params.localReview) reasons.push("Local rule requires officer review.");
+
   const needsReview =
+    autoDisabled ||
+    params.localReview ||
     params.categoryConflict ||
     identityHiding ||
     params.vectorUnavailable ||
@@ -138,6 +146,7 @@ export function evaluateDeterministicPolicy(params: {
     identityHiding && "PROTECTED", llmConfidence < 0.7 && "CONFIDENCE_LT_070",
     params.vectorUnavailable && "NO_VECTORS", params.injectionDetected && "UNTRUSTED_INSTRUCTIONS",
     hasHighConfidenceDuplicate && "DUPLICATE_REVIEW",
+    autoDisabled && "AUTO_RESOLUTION_DISABLED", params.localReview && "LOCAL_REVIEW",
     ["C028","C029"].includes(categoryRow.category_id) && "DISTRICT_COORDINATION",
     params.impact && params.impact.count >= 100 && "IMPACT_100",
     (params.recurrence ?? 0) >= 3 && "RECURRENCE_3",
