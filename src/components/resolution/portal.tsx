@@ -1,5 +1,6 @@
 "use client";
 import { PolicyPanel } from "./policy-panel";
+import { SafetyNotice } from "./safety-notice";
 import {dueDate,staffName} from "./staff-copy";
 import {publicLabel} from "../citizen/public-label";
 import { useState, useEffect, useRef } from "react";
@@ -780,7 +781,7 @@ export function ResolutionPortal({
                     />
                   )
                 ) : admin && person === "admin" ? (
-                  <><PolicyPanel t={t} reload={done} /><Admin desk={desk} t={t} reload={done} catalog={catalog} /></>
+                  <><PolicyPanel t={t} reload={done} /><SafetyNotice report={null} t={t} /><Admin desk={desk} t={t} reload={done} catalog={catalog} /></>
                 ) : (
                   <div className="rv-layout">
                     <div className="sd-list">

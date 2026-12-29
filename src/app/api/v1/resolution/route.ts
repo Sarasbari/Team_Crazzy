@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { digest } from "@/lib/auth/receipt";
 import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
+import { flagInjection } from "@/lib/ai/injection-log";
 import {
   resolutionEnabled,
   resolutionRequest,
@@ -50,6 +51,9 @@ async function mintLiveNoAuthSession(
   if(!picked)return null;
   return {member:picked,token,session:scoped};
 }
+/** What the citizen typed, before restricted turns are removed from the saved chat. */
+const citizenTurns=(turns?:readonly {speaker:string;body:string}[])=>
+  (turns??[]).filter(turn=>turn.speaker==="citizen").map(turn=>turn.body);
 const reply = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 export async function GET(request: NextRequest) {
@@ -352,10 +356,14 @@ export async function POST(request: NextRequest) {
       const {scheduleLangfuseFlush}=await import("@/lib/telemetry/langfuse");
       scheduleLangfuseFlush();
       const {analyzePaperReport}=await import("@/lib/services/paper-analysis");
-      return reply(await analyzePaperReport(digest(secret),params));
+      const filed=await analyzePaperReport(digest(secret),params);
+      await flagInjection(getSupabaseAdmin(),filed.report,"complaint",[body.description,...citizenTurns(body.dialogue)]);
+      return reply(filed);
     }
     if (op === "enroll" && body.category) {
-      return reply(await resolutionRpc(digest(secret), "finalize", params));
+      const enrolled=await resolutionRpc(digest(secret), "finalize", params);
+      await flagInjection(getSupabaseAdmin(),body.report,"follow_up",citizenTurns(body.dialogue));
+      return reply(enrolled);
     }
     if(body.op==="list"&&body.filter.startsWith("view:")){
       return reply(await taskQueue(body.filter.slice(5),body.offset,body.limit,
@@ -378,6 +386,9 @@ export async function POST(request: NextRequest) {
     }
     const result = await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
     if(role&&op==="list"&&result?.role!==role)return respond({},403);
+    // Only after the database accepted the citizen's receipt for this action.
+    if(body.op==="respond")await flagInjection(getSupabaseAdmin(),body.report,"follow_up",[body.note]);
+    if(body.op==="enroll")await flagInjection(getSupabaseAdmin(),body.report,"follow_up",citizenTurns(body.dialogue));
     if(op==="track" && result && typeof body.report==="string"){
       const {data,error}=await getSupabaseAdmin().rpc("receipt_activity",{p_id:body.report,p_hash:digest(secret)});
       return respond({...result,updates:error?null:data});

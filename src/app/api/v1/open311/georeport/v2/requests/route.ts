@@ -3,6 +3,7 @@ import { z } from "zod";
 import { citizenId } from "@/lib/auth/citizen";
 import { digest, newReceipt } from "@/lib/auth/receipt";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
+import { flagInjection } from "@/lib/ai/injection-log";
 import { inferTalukaFromLocality, normalizeLocality, normalizeTaluka } from "@/lib/constants/nanded";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import {
@@ -116,6 +117,8 @@ export async function POST(request: Request) {
     },
   });
   if (error || !data) return jsonError("Could not submit Open311 request.", 500, "DB_ERROR");
+
+  await flagInjection(supabase, data.grievance_id, "complaint", [parsed.data.description]);
 
   // Tag channel=open311 and fetch public_request_id without exposing receipt_hash.
   const { data: pubRow } = await supabase

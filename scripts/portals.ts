@@ -1159,7 +1159,11 @@ async function main() {
             }
             headers.set("content-type", "application/json");
           }
-        } else if (role === "admin" && path === "/api/v1/resolution/policy" && req.method === "POST") {
+        } else if (
+          req.method === "POST" &&
+          ((role === "admin" && path === "/api/v1/resolution/policy") ||
+            (communityStaff && path === "/api/v1/resolution/safety"))
+        ) {
           body = "";
           req.setEncoding("utf8");
           for await (const part of req) {
