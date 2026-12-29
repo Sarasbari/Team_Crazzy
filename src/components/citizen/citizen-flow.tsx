@@ -7,6 +7,8 @@ import {ReportChat,useDialogue} from "../paper/report-chat";
 import { suggestCategory,DraftNote } from "../paper/desk-notes";
 import { useMemo, useState, useRef } from "react";
 import dynamic from "next/dynamic";
+import { OutboxNotice, useOutbox } from "./outbox";
+import { isPrivateReport, removeItem } from "@/lib/offline/outbox";
 import { useProfile } from "./residence";
 import type { Attachment } from "./evidence";
 import { CitizenHome } from "./citizen-home";
@@ -72,6 +74,33 @@ export interface CitizenFlowProps {
   initialPreset?: DemoPreset | null;
 }
 
+type FlowDraft = {
+  text: string;
+  category: string;
+  taluka: string;
+  locality: string;
+  protect: boolean;
+  attachments: Attachment[];
+  proof?: Proof;
+};
+/** Everything needed to send the same report again, with the same key and receipt code. */
+type FlowSubmission = {
+  body: string;
+  key: string;
+  token: string;
+  dictated: boolean;
+  offDevice: boolean;
+  draft: FlowDraft;
+};
+type Created = {
+  grievance_id?: string;
+  status?: OfficialStatus;
+  workflow_stage?: WorkflowStage;
+  normalized_taluka?: string | null;
+  normalized_locality?: string | null;
+  error?: string;
+};
+
 export function CitizenFlow({
   language,
   lang,
@@ -88,6 +117,10 @@ export function CitizenFlow({
   const receiptAccount = {
     ...account,
     signOut() {
+      if (account.session) {
+        void removeItem("draft", "citizen-main:" + account.session.id).catch(() => {});
+        void removeItem("pending", "citizen-main:" + account.session.id).catch(() => {});
+      }
       account.signOut();
       // Do not leave a previous user's receipt and proof on a shared phone.
       voice.cancelRecording();
@@ -178,6 +211,146 @@ export function CitizenFlow({
     },
   });
 
+  function fill(saved: FlowDraft) {
+    setComplaintText(saved.text);
+    setCategory(saved.category);
+    setSelectedTaluka(saved.taluka);
+    setSelectedLocality(saved.locality);
+    setProtectVoice((old) => old || saved.protect);
+    attach(saved.attachments);
+    setRestored({ proof: saved.proof, version: restored.version + 1 });
+    setWelcome(false);
+    setLookup(false);
+    setStep(1);
+  }
+
+  async function sendReport(payload: FlowSubmission, existing?: string): Promise<Created> {
+    const response = await fetch(existing ? "/api/v1/grievances/" + existing : "/api/v1/grievances", {
+      method: existing ? "PATCH" : "POST",
+      headers: {
+        "content-type": "application/json",
+        "Idempotency-Key": payload.key,
+        "x-citizen-confirmed": "1",
+        ...(account.session?.token ? { authorization: "Bearer " + account.session.token } : {}),
+        "x-receipt-token": payload.token,
+        ...(payload.dictated ? { "x-protected-dictation": "1" } : {}),
+      },
+      body: payload.body,
+    });
+    const created = (await response.json().catch(() => ({}))) as Created;
+    // The status decides whether the outbox may try again.
+    if (!response.ok || !created.grievance_id) throw new Error(String(response.status));
+    return created;
+  }
+
+  async function registered(created: Created, payload: FlowSubmission) {
+    const persistedId = created.grievance_id!;
+    const { token, draft } = payload;
+    const trimmed = draft.text.trim();
+    submission.current = payload;
+    setComplaintText((old) => old || draft.text);
+    setCategory((old) => old || draft.category);
+    setWelcome(false);
+    setLookup(false);
+    setStep1Error(null);
+    setReceiptSecret(token);
+    setRecord({
+      data_origin: "LIVE",
+      grievance_id: persistedId,
+      status: created.status ?? "Submitted",
+      workflow_stage: created.workflow_stage ?? "ANALYSIS_PENDING",
+      category_id: null,
+      category: null,
+      subcategory: null,
+      department_id: null,
+      department_name: null,
+      normalized_taluka: created.normalized_taluka ?? null,
+      normalized_locality: created.normalized_locality ?? null,
+      sla_days: null,
+      sensitive: false,
+      identity_hiding: true,
+      language: null,
+      summary_en: null,
+      citizen_ack: null,
+      missing_fields: [],
+    });
+    setEditableSummary("");
+    setInitialSummary("");
+    setQuickAnswer("");
+    setStep(2);
+    setSubmitting(false);
+    setAnalyzing(true);
+
+    try {
+      const analyzeRes = await fetch(
+        `/api/v1/grievances/${encodeURIComponent(persistedId)}/analyze`,
+        {
+          method: "POST",
+          headers: {
+            "x-receipt-token": token,
+            "x-citizen-category": draft.category,
+            ...(simulation ? { "x-demo-failure": simulation } : {}),
+          },
+        },
+      );
+      const analyzed = (await analyzeRes.json()) as CitizenRecordState & {
+        error?: string;
+      };
+
+      if (analyzeRes.ok && analyzed.grievance_id) {
+        setRecord({ ...analyzed, data_origin: "LIVE" });
+        if (analyzed.workflow_stage === "FAILED_ANALYSIS") setSaveWarning(pendingMessage);
+        const summary = analyzed.identity_hiding ? "" : analyzed.summary_en || trimmed;
+        setEditableSummary(summary);
+        setInitialSummary(summary);
+      } else setSaveWarning(pendingMessage);
+    } catch {
+      setSaveWarning(pendingMessage);
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  const offDevice = isPrivateReport(complaintText, { protect: protectVoice, category });
+  const outbox = useOutbox<FlowDraft, FlowSubmission, Created>({
+    scope: account.session ? "citizen-main:" + account.session.id : "citizen-main",
+    draft: !record && complaintText.trim()
+      ? {
+          text: complaintText,
+          category,
+          taluka: selectedTaluka,
+          locality: selectedLocality,
+          protect: protectVoice,
+          attachments,
+          proof: site.local,
+        }
+      : null,
+    secret: offDevice,
+    send: (payload) => sendReport(payload),
+    sent: (created, payload) => void registered(created, payload),
+    refused: (error, payload) => {
+      fill(payload.draft);
+      setStep1Error(
+        copy(
+          "The office could not accept this report. Check it and send again.",
+          "शिकायत स्वीकार नहीं हुई। जाँचकर दोबारा भेजें।",
+          "तक्रार स्वीकारली गेली नाही. तपासून पुन्हा पाठवा.",
+        ) + " (" + (error as Error).message + ")",
+      );
+    },
+  });
+  const notice = !record && (
+    <OutboxNotice
+      t={copy}
+      outbox={outbox}
+      resume={() => {
+        if (outbox.resumable) fill(outbox.resumable);
+        outbox.resumed();
+      }}
+      edit={(payload) => fill(payload.draft)}
+    />
+  );
+
   const availableLocalities = useMemo(() => {
     if (selectedTaluka && selectedTaluka in TALUKA_LOCALITIES) {
       return [...TALUKA_LOCALITIES[selectedTaluka as NandedTaluka]];
@@ -226,104 +399,37 @@ export function CitizenFlow({
       });
       // Returning to Step 1 edits the same saved case.
       const editing = record && submission.current;
+      if (!editing && outbox.waiting) return;
       if (!editing && submission.current?.body !== body) {
         const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) =>
           x.toString(16).padStart(2, "0"),
         ).join("");
         submission.current = { body, key: crypto.randomUUID(), token };
       }
-      const { key, token } = submission.current!;
-      const createRes = await fetch(
-        editing ? "/api/v1/grievances/" + record!.grievance_id : "/api/v1/grievances",
-        {
-          method: editing ? "PATCH" : "POST",
-          headers: {
-            "content-type": "application/json",
-            "Idempotency-Key": key,
-              "x-citizen-confirmed":"1",
-            ...(account.session?.token
-              ? { authorization: "Bearer " + account.session.token }
-              : {}),
-            "x-receipt-token": token,
-            ...(protectVoice ? { "x-protected-dictation": "1" } : {}),
-          },
-          body,
+      const payload: FlowSubmission = {
+        ...submission.current!,
+        body,
+        dictated: protectVoice,
+        offDevice,
+        draft: {
+          text: complaintText,
+          category,
+          taluka: selectedTaluka,
+          locality: selectedLocality,
+          protect: protectVoice,
+          attachments,
+          proof: site.local,
         },
-      );
-      const created = (await createRes.json()) as {
-        grievance_id?: string;
-        status?: OfficialStatus;
-        workflow_stage?: WorkflowStage;
-        normalized_taluka?: string | null;
-        normalized_locality?: string | null;
-        error?: string;
       };
-
-      if (!createRes.ok || !created.grievance_id) {
-        throw new Error(created.error || "Could not save grievance.");
-      }
-
-      const persistedId = created.grievance_id;
-      setReceiptSecret(token);
-      setRecord({
-        data_origin: "LIVE",
-        grievance_id: persistedId,
-        status: created.status ?? "Submitted",
-        workflow_stage: created.workflow_stage ?? "ANALYSIS_PENDING",
-        category_id: null,
-        category: null,
-        subcategory: null,
-        department_id: null,
-        department_name: null,
-        normalized_taluka: created.normalized_taluka ?? null,
-        normalized_locality: created.normalized_locality ?? null,
-        sla_days: null,
-        sensitive: false,
-        identity_hiding: true,
-        language: null,
-        summary_en: null,
-        citizen_ack: null,
-        missing_fields: [],
-      });
-      setEditableSummary("");
-      setInitialSummary("");
-      setQuickAnswer("");
-      setStep(2);
-      setSubmitting(false);
-      setAnalyzing(true);
-
-      try {
-        const analyzeRes = await fetch(
-          `/api/v1/grievances/${encodeURIComponent(persistedId)}/analyze`,
-          {
-            method: "POST",
-            headers: {
-              "x-receipt-token": token,
-              "x-citizen-category": category,
-              ...(simulation ? { "x-demo-failure": simulation } : {}),
-            },
-          },
-        );
-        const analyzed = (await analyzeRes.json()) as CitizenRecordState & {
-          error?: string;
-        };
-
-        if (analyzeRes.ok && analyzed.grievance_id) {
-          setRecord({ ...analyzed, data_origin: "LIVE" });
-          if (analyzed.workflow_stage === "FAILED_ANALYSIS") setSaveWarning(pendingMessage);
-          const summary = analyzed.identity_hiding ? "" : analyzed.summary_en || trimmed;
-          setEditableSummary(summary);
-          setInitialSummary(summary);
-        } else setSaveWarning(pendingMessage);
-      } catch {
-        setSaveWarning(pendingMessage);
-      }
-    } catch (err) {
-      setStep1Error(err instanceof Error ? err.message : "Submission failed.");
+      if (editing) await registered(await sendReport(payload, record.grievance_id), payload);
+      else await outbox.submit(payload);
+    } catch {
+      setStep1Error(
+        copy("Could not save the changes. Try again.", "बदलाव सहेजे नहीं गए। फिर कोशिश करें।", "बदल जतन झाले नाहीत. पुन्हा प्रयत्न करा."),
+      );
       setShakeTrigger((prev) => prev + 1);
     } finally {
       setSubmitting(false);
-      setAnalyzing(false);
     }
   }
 
@@ -678,7 +784,7 @@ export function CitizenFlow({
   );
   if (welcome)
     return (
-      <CitizenHome language={language} account={receiptAccount} t={copy}
+      <>{notice}<CitizenHome language={language} account={receiptAccount} t={copy}
         track={id => {
           setWelcome(false);
           setLookup(true);
@@ -708,7 +814,7 @@ export function CitizenFlow({
                 ?.focus({ preventScroll: true }),
             );
         }}
-      />
+      /></>
     );
 
   if(!lookup && !record && !profile?.complete)return <main className="pc-book">
@@ -781,6 +887,7 @@ export function CitizenFlow({
         />
       </div>
       <div className="pc-form-stack">
+        {notice}
         {(!lookup || step === 3) && (
           <>
             {step === 1 && speech && (
@@ -1012,7 +1119,7 @@ export function CitizenFlow({
                     transcribing={voice.transcribing}
                     step1Error={step1Error}
                     shakeTrigger={shakeTrigger}
-                    submitting={submitting||ai.pending||!!dialogue.reply.trim()}
+                    submitting={submitting||!!outbox.waiting||ai.pending||!!dialogue.reply.trim()}
                     onApplyPreset={applySamplePreset}
                     onSubmit={handleSaveAndAnalyze}
                   />
