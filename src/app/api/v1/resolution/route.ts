@@ -15,15 +15,78 @@ import {
   training,
 } from "@/lib/services/resolution";
 
-const cookie = "nivaran_staff";
+import {
+  isLiveNoAuthEnabled,
+  liveRole,
+  type LiveRole,
+} from "@/lib/live-portals";
+import { createLiveNoAuthSession } from "@/lib/live-no-auth-db";
+
+// Browsers share cookies across localhost ports. Keep one cookie per desk and
+// bind its server-side session to the desk that accepted the credentials.
+function portalSession(request:NextRequest){
+  const host=request.headers.get("host");
+  const role=liveRole(host,training());
+  const cookie=role?"nivaran_staff_"+role:"nivaran_staff";
+  const raw=request.cookies.get(cookie)?.value;
+  const scope=(token:string)=>role?digest(role+":"+token):token;
+  const session=raw&&/^[a-f0-9]{64}$/.test(raw)?scope(raw):undefined;
+  const isLocalhost=/^localhost(?::\d+)?$/i.test(host??"");
+  return {role,cookie,session,scope,isLocalhost,noAuth:isLiveNoAuthEnabled(host)};
+}
+function applyStaffCookie(
+  response:NextResponse,
+  cookie:string,
+  token:string,
+  role:LiveRole|undefined,
+  local:boolean,
+  isLocalhost:boolean
+){
+  response.cookies.set(cookie,token,{
+    httpOnly:true,
+    secure:!local&&process.env.NODE_ENV==="production",
+    sameSite:"strict",
+    path:"/api/v1/resolution",
+    maxAge:28800,
+    // Omit Domain for 127.0.0.1 because browsers reject Domain=localhost on IP hosts.
+    ...(role&&isLocalhost?{domain:"localhost"}:{}),
+  });
+}
+async function mintLiveNoAuthSession(
+  role:LiveRole,
+  scope:(token:string)=>string,
+  memberId?:string
+){
+  const token=randomBytes(32).toString("hex");
+  const scoped=scope(token);
+  const picked=await createLiveNoAuthSession(role,scoped,memberId);
+  if(!picked)return null;
+  return {member:picked,token,session:scoped};
+}
 const reply = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 export async function GET(request: NextRequest) {
   if (!resolutionEnabled()) return reply({ enabled: false, authenticated: false }, 200);
-  const session = request.cookies.get(cookie)?.value;
+  const {session,role,cookie,scope,isLocalhost,noAuth}=portalSession(request);
+  if(session&&/^[a-f0-9]{64}$/.test(session)){
+    return reply({enabled:true,authenticated:true});
+  }
+  if(noAuth&&role){
+    try{
+      const minted=await mintLiveNoAuthSession(role,scope);
+      if(minted){
+        const response=reply({enabled:true,authenticated:true,autoAuth:true});
+        applyStaffCookie(response,cookie,minted.token,role,false,isLocalhost);
+        return response;
+      }
+      return reply({enabled:true,authenticated:false,noAuthError:true});
+    }catch{
+      return reply({enabled:true,authenticated:false,noAuthError:true});
+    }
+  }
   return reply({
     enabled: true,
-    authenticated: Boolean(session && /^[a-f0-9]{64}$/.test(session)),
+    authenticated: false,
   });
 }
 export async function POST(request: NextRequest) {
@@ -47,7 +110,28 @@ export async function POST(request: NextRequest) {
     const { op, ...input } = body;
     const params: Record<string, unknown> = { ...input };
     const local = training();
-    const session = request.cookies.get(cookie)?.value;
+    const {session:existingSession,role,cookie,scope,isLocalhost,noAuth}=portalSession(request);
+    let session=existingSession;
+    let mintedToken:string|undefined;
+    const respond=(data:unknown,status=200)=>{
+      const response=reply(data,status);
+      if(mintedToken)applyStaffCookie(response,cookie,mintedToken,role,local,isLocalhost);
+      return response;
+    };
+    const citizenOps=["demo_intake","comparison","track","enroll","respond"];
+    if(noAuth&&role&&!session&&!["login","logout","draft","mine","interest","community",...citizenOps].includes(op)){
+      const minted=await mintLiveNoAuthSession(role,scope);
+      if(minted){
+        session=minted.session;
+        mintedToken=minted.token;
+      }
+    }
+    if(role&&op==="switch"){
+      if(!session)return respond({},401);
+      const switched=await resolutionRpc(digest(session),"switch",{member:body.member});
+      return respond(switched);
+    }
+    if(role&&op==="outcomes")params.source="LIVE";
     if(op==="draft"){
       if(body.notices){
         const residentId=local&&process.env.RESOLUTION_LOCAL_RESIDENT||await citizenId(getSupabaseAdmin(),request);
@@ -115,31 +199,32 @@ export async function POST(request: NextRequest) {
         }
         const codes = JSON.parse(process.env.RESOLUTION_CODES ?? "{}");
         secret = Object.hasOwn(codes, body.member) ? codes[body.member] : undefined;
+      } else if (noAuth && role && !body.credential) {
+        const minted = await mintLiveNoAuthSession(role, scope, body.member);
+        if (!minted) return reply({}, 403);
+        if (session) await resolutionRpc(digest(session), "logout", {});
+        const response = reply({ role: minted.member.role });
+        applyStaffCookie(response, cookie, minted.token, role, local, isLocalhost);
+        return response;
       }
       if (typeof secret !== "string" || secret.length < 32) return reply({}, 401);
       const token = randomBytes(32).toString("hex");
       const data = await resolutionRpc(digest(secret), op, {
         member: body.member,
-        session: digest(token),
+        session: digest(scope(token)),
       });
       if (session) await resolutionRpc(digest(session), "logout", {});
       const response = reply(data);
-      response.cookies.set(cookie, token, {
-        httpOnly: true,
-        secure: !local && process.env.NODE_ENV === "production",
-        sameSite: "strict",
-        path: "/api/v1/resolution",
-        maxAge: 28800,
-      });
+      applyStaffCookie(response, cookie, token, role, local, isLocalhost);
       return response;
     }
     if (op === "logout") {
       if (session) await resolutionRpc(digest(session), op, {});
       const response = reply({});
-      response.cookies.set(cookie, "", { path: "/api/v1/resolution", maxAge: 0 });
+      response.cookies.set(cookie, "", { path: "/api/v1/resolution", maxAge: 0,...(role&&isLocalhost?{domain:"localhost"}:{}) });
       return response;
     }
-    const citizen = ["demo_intake", "comparison", "track", "enroll", "respond"].includes(op);
+    const citizen = citizenOps.includes(op);
     const secret = citizen ? request.headers.get("x-receipt-token") : session;
     if (!secret || !/^[a-f0-9]{64}$/.test(secret)) return reply({}, 401);
     if(op==="staff_chat"||op==="staff_voice"){
@@ -305,11 +390,12 @@ export async function POST(request: NextRequest) {
       }));
     }
     const result = await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
+    if(role&&op==="list"&&result?.role!==role)return respond({},403);
     if(op==="track" && result && typeof body.report==="string"){
       const {data,error}=await getSupabaseAdmin().rpc("receipt_activity",{p_id:body.report,p_hash:digest(secret)});
-      return reply({...result,updates:error?null:data});
+      return respond({...result,updates:error?null:data});
     }
-    return reply(result);
+    return respond(result);
   } catch (e) {
     const code = (e as { code?: string }).code;
     return reply(

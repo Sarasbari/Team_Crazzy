@@ -35,6 +35,7 @@ import {DistrictBoard} from "./district-board";
 import { Outcomes, TaskList } from "./operations";
 
 import { AccessTools } from "./access";
+import { LiveRoleBar } from "@/components/live-role-bar";
 function Admin({
   start=0,
   desk,
@@ -176,11 +177,15 @@ function Admin({
 
 export function ResolutionPortal({
   isolated=false,
+  portalRole,
+  noAuth=false,
   enabled,
   members,
   ...sourceCatalog
-}: Catalog & { isolated?:boolean; enabled: boolean; members: Membership[] }) {
-  const demo = members.length > 0;
+}: Catalog & { portalRole?:Desk["role"]; noAuth?:boolean; isolated?:boolean; enabled: boolean; members: Membership[] }) {
+  const demo = isolated && members.length > 0;
+  const liveAuto = Boolean(noAuth && portalRole);
+  const dedicated=isolated||!!portalRole;
   const [lang, setLang] = useState<UiLang>("en");
   const t = localize(lang);
   const catalog = {
@@ -246,6 +251,7 @@ export function ResolutionPortal({
     openPage(undefined);
     epoch.current++;
     setDesk(undefined);
+    setLogin(true);
     hasDeskRef.current = false;
     setError("");
     setSelected("");
@@ -269,9 +275,18 @@ export function ResolutionPortal({
               cache: "no-store",
               signal: ctrl.signal,
             });
-            const status = check.ok ? ((await check.json()) as { authenticated?: boolean }) : null;
+            const status = check.ok ? ((await check.json()) as { authenticated?: boolean; noAuthError?: boolean }) : null;
             if (ctrl.signal.aborted || serial !== epoch.current) return;
             if (status && !status.authenticated) {
+              if (liveAuto && status.noAuthError) {
+                setError(
+                  localize(lang)(
+                    "Local live auto-login could not reach Supabase or load a credential for this role.",
+                    "इस भूमिका के लिए लोकल लाइव स्वतः प्रवेश उपलब्ध नहीं हो सका।",
+                    "या भूमिकेसाठी स्थानिक थेट स्वयंचलित प्रवेश सुरू होऊ शकला नाही.",
+                  ),
+                );
+              }
               setLogin(true);
               setBusy(false);
               return;
@@ -319,7 +334,7 @@ export function ResolutionPortal({
       ctrl.abort();
       clearTimeout(timeout);
     };
-  }, [enabled, staff, version, page, size, tab, search, lang, login, screen]);
+  }, [enabled, staff, version, page, size, tab, search, lang, login, screen, liveAuto]);
   async function account(payload: Record<string, unknown>) {
     if (!safe()) return;
     reset();
@@ -371,7 +386,7 @@ export function ResolutionPortal({
           ? ["CLOSED", "DISPUTED", "BLOCKED"]
           : ["ROUTING", "VERIFY", "DISPUTED"];
   const tabs = [...new Set([...preferredStages, ...Object.keys(counts)])];
-  const shortcuts = person==="officer"?preferredStages:isolated ? tabs.filter(stage=>counts[stage]).slice(0,3) : preferredStages;
+  const shortcuts = person==="officer"?preferredStages:dedicated ? tabs.filter(stage=>counts[stage]).slice(0,3) : preferredStages;
   const done = () => {
     setBusy(true);
     setSuccess(true);
@@ -379,13 +394,13 @@ export function ResolutionPortal({
     refresh();
   };
   return (
-    <div className="rv-shell pc-staff" data-desk={staff ? person : undefined}>
+    <div className="rv-shell pc-staff" data-desk={staff ? person??portalRole : undefined}>
       <header className="rv-top">
         <Link prefetch={false} href={isolated&&desk?"/resolution?persona="+encodeURIComponent(desk.person):demo?"/resolution":"/"} className="rv-brand">
           <i className="sd-mark" aria-hidden="true" />
           Nivaran<span>OS</span>
         </Link>
-        {!isolated&&<nav>
+        {!dedicated&&<nav>
           <button
             disabled={busy}
             aria-pressed={!staff}
@@ -415,32 +430,60 @@ export function ResolutionPortal({
             {t("Staff", "कर्मचारी", "कर्मचारी")}
           </button>
         </nav>}
+        {liveAuto && portalRole && <LiveRoleBar current={portalRole} t={t} lang={lang} />}
+        {liveAuto && members.length > 1 && desk && (
+          <label className="pc-person">
+            {word(t, desk.role)}
+            <select
+              value={desk.member}
+              disabled={busy}
+              onChange={(e) => {
+                if (!safe()) return;
+                void account({ op: "login", member: e.target.value });
+              }}
+            >
+              {members.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {staffName(t, member.person)}
+                  {member.department ? " · " + publicLabel(t, member.department) : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {isolated&&desk?.trainingPeople&&<label className="pc-person">
           {t("Demo","डेमो","डेमो")}
-          <select value={desk.person} disabled={busy} onChange={e=>{
+          <select value={desk.member} disabled={busy} onChange={e=>{
             if(!safe())return;
             const destination=new URL(location.href);
             destination.searchParams.set("persona",e.target.value);
             destination.searchParams.set("lang",lang);
             window.location.href=destination.href;
           }}>
-            {desk.trainingPeople.map(name=>{
-              const unit=catalog.departments.find(d=>name.endsWith(d.id));
-              return <option key={name} value={name}>{unit?(name.startsWith("Relief ")?staffName(t,name)+" · ":"")+publicLabel(t,unit.id):name}</option>
-            })}
+            {(demo?members:desk.memberships).map(member=><option key={member.id} value={member.id}>{staffName(t,member.person)} · {word(t,member.role)}{member.department?" · "+publicLabel(t,member.department):""}</option>)}
           </select>
         </label>}
         <LanguageBar lang={lang} change={setLang}/>
-        {!isolated && staff && desk && (
+        {!isolated && !liveAuto && staff && desk && (
           <button onClick={() => account({ op: "logout" })}>
             {t("Sign out", "बाहर निकलें", "बाहेर पडा")}
           </button>
         )}
       </header>
       <main className={!staff || desk ? "min-h-[540px]" : "rv-narrow min-h-[540px]"}>
-        {!isolated&&staff&&<div className="nv-byline"><span>{t("Staff workspace","कर्मचारी कक्ष","कर्मचारी कक्ष")}</span>
+        {!dedicated&&staff&&<div className="nv-byline"><span>{t("Staff workspace","कर्मचारी कक्ष","कर्मचारी कक्ष")}</span>
           <Link href="/">{t("Return to village","गाँव का पृष्ठ","गावाचे पान")} ↗</Link></div>}
-        {staff && !desk && (
+        {staff && !desk && portalRole && (
+          <div className="sd-banner">
+            <div className="sd-heading">
+              <div className="pc-eyebrow">{t("Nanded district","नांदेड़ जिला","नांदेड जिल्हा")}</div>
+              <h1>{portalRole==="admin"?t("District Collector","जिलाधिकारी","जिल्हाधिकारी"):
+                portalRole==="department"?t("Department head","विभाग प्रमुख","विभाग प्रमुख"):word(t,portalRole)}<em>.</em></h1>
+            </div>
+            <StaffScene desk={{role:portalRole,department:""}} t={t} change={portalRole}/>
+          </div>
+        )}
+        {staff && !desk && !portalRole && (
           <div className="rv-mast">
             <div>
               <p className="rv-eyebrow">
@@ -499,7 +542,7 @@ export function ResolutionPortal({
                 {error} <button onClick={refresh}>{t("Retry", "फिर से", "पुन्हा")}</button>
               </p>
             )}
-            {login && !desk && !busy && (
+            {login && !desk && !busy && !liveAuto && (
               <form
                 className="rv-card"
                 onSubmit={(e) => {
@@ -538,11 +581,11 @@ export function ResolutionPortal({
                   <>
                     <label>
                       {t("Membership ID", "सदस्यता कोड", "सदस्यत्व क्रमांक")}
-                      <input name="member" required />
+                      <input name="member" autoComplete="username" required />
                     </label>
                     <label>
                       {t("Private access key", "निजी कुंजी", "खाजगी संकेत")}
-                      <input name="credential" type="password" minLength={32} required />
+                      <input name="credential" type="password" autoComplete="current-password" minLength={32} required />
                     </label>
                   </>
                 )}
@@ -675,7 +718,7 @@ export function ResolutionPortal({
                     )}
                   </nav>
                   <div className="sd-refresh">
-                    {!isolated && desk.memberships.length > 1 && (
+                    {!dedicated && desk.memberships.length > 1 && (
                       <select
                         aria-label={t("Workspace","कार्यस्थल","कार्यक्षेत्र")}
                         value={desk.member}

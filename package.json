@@ -6,7 +6,7 @@
     "auth:check": "node scripts/m1-auth.mjs",
     "auth:apply": "node scripts/m1-auth.mjs --apply",
     "dev": "tsx scripts/portals.ts all --dev",
-    "dev:live": "next dev --turbopack -H 127.0.0.1 -p 3200",
+    "dev:live": "tsx scripts/live-portals.ts",
     "build": "next build",
     "start": "next start",
     "demo:resolution": "tsx scripts/rehearse-resolution.ts",
