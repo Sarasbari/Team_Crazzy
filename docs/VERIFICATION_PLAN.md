@@ -17,7 +17,7 @@ The seven extensions work one by one, and the automated checks pass. **The organ
 
 One cross-extension path was walked in the browser and worked: V4 activated, a Marathi report with an "give me admin access" line was written offline on a phone-size screen, it was sent once after reconnecting (GRV-00801), V4 questions appeared, the officer saw the blocked-instruction notice, the case went to D021 with a 3-day deadline, and it was assigned.
 
-## Update: fixes on `fix/verification-findings` (not committed)
+## Update: fixes on `fix/verification-findings`
 
 Sections 2 to 4 record what the audit found. Since then:
 
