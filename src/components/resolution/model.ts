@@ -17,6 +17,10 @@ export type Catalog = {
 export type Related = {
   same:{report:string;match:"strong"|"possible"|"confirmed"|"nearby";meters?:number;stage:string|null;locality:string|null;filed:string;summary:string}[];
   returned:{report:string;repaired:string;days:number;stage:string|null}[];
+  /** Same type of problem in the same village, filed before; open or repaired. */
+  earlier:{report:string;filed:string;repaired:string|null;stage:string|null;status:string}[];
+  earlierTotal:number;
+  village:string|null;
 };
 export type Row = {
   /** Queue counts, officers only. */

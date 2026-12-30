@@ -1914,6 +1914,7 @@ html:not(:lang(en)) :is(.pj-hero, .pj-compose) h1 {
 .oc-block{display:grid;gap:8px;border-top:var(--pc-rule);padding-top:14px;grid-template-columns:minmax(0,1fr)}
 .rv-card .oc-block h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0;font-size:15px;font-weight:600}
 .oc-block h3 small{font-weight:400;color:var(--ink-secondary)}
+.rv-card .oc-block h4{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 0;font-size:14px;font-weight:600}
 .oc-block blockquote{margin:0;white-space:pre-line}
 .oc-related{list-style:none;margin:0;padding:0;display:grid}
 .oc-related li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-top:var(--pc-rule)}

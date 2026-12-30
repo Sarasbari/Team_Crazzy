@@ -1,5 +1,39 @@
 /** What an officer needs to know about a case beside its own text. Pure rules, so each verdict is explainable. */
+import { NANDED_HQ_LOCALITIES, normalizeLocality, TALUKA_LOCALITIES } from "../constants/nanded";
 import { analyzeHotspots, type HotspotReport } from "./hotspots";
+
+/** District and state names say nothing about which village this is. */
+const BROAD = new Set(["nanded", "maharashtra", "नांदेड", "नांदेड़", "महाराष्ट्र"]);
+const PART_BREAK = /[,;()/|]|\s[-–—]\s|\s(?=(?:near|opp\.?|opposite|behind|beside|next to|in front of)\s)/i;
+const LANDMARK = /^(?:near|opp\.?|opposite|behind|beside|next to|in front of)\b|(?:जवळ|के पास|के सामने|समोर|च्या मागे|के पीछे)$/i;
+const KNOWN = [...new Set([...NANDED_HQ_LOCALITIES, ...Object.values(TALUKA_LOCALITIES).flat()])]
+  .filter((name) => !BROAD.has(name.toLowerCase()))
+  .sort((a, b) => b.length - a.length);
+
+function knownLocality(part: string): string | null {
+  const text = " " + part.toLowerCase().replace(/\s+/g, " ") + " ";
+  const hit = KNOWN.find((name) => text.includes(" " + name.toLowerCase() + " "));
+  if (hit) return normalizeLocality(hit);
+  // A spelling or script the locality list knows by another name.
+  const alias = normalizeLocality(part);
+  return alias && alias !== part ? alias : null;
+}
+
+/** The village or locality inside a typed place, without the landmark beside it. */
+export function villageOf(locality?: string | null): string | null {
+  const parts = (locality ?? "").split(PART_BREAK).map((part) => part.trim()).filter(Boolean);
+  const named = parts.filter((part) => !LANDMARK.test(part) && !BROAD.has(part.toLowerCase()));
+  // A known locality wins; otherwise the first part that is not a landmark.
+  return named.map(knownLocality).find((name) => !!name) ?? named[0] ?? parts[0] ?? null;
+}
+
+/** Reports of the same type filed before this one, newest first. The caller has already kept to one village. */
+export function earlierReports<T extends HotspotReport>(mine: T, area: readonly T[], shown: ReadonlySet<string>): T[] {
+  return area
+    .filter((r) => r.report !== mine.report && !shown.has(r.report) && r.category === mine.category &&
+      (r.filed < mine.filed || (r.filed === mine.filed && r.report < mine.report)))
+    .sort((a, b) => b.filed.localeCompare(a.filed) || b.report.localeCompare(a.report));
+}
 
 export type Turn = "yours" | "waiting" | "done";
 

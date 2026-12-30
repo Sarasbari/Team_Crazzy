@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Desk } from "../src/components/resolution/model";
 import { taskQueue } from "../src/lib/engines/staff-queue";
-import { departmentTurn, officerTurn, overdueDays, returnedReports, sameReports } from "../src/lib/engines/related-reports";
+import { departmentTurn, earlierReports, officerTurn, overdueDays, returnedReports, sameReports, villageOf } from "../src/lib/engines/related-reports";
 import type { HotspotReport } from "../src/lib/engines/hotspots";
 
 const area = (report: string, filed: string, repaired: string | null, extra: Partial<HotspotReport> = {}): HotspotReport => ({
@@ -103,4 +103,36 @@ test("the to-assign queue holds new and accepted cases, for the department only"
 
   assert.deepEqual(queue.cases.map((row) => row.report), ["GRV-0", "GRV-2"]);
   await assert.rejects(taskQueue("toAssign", 0, 10, read("officer")), { code: "42501" });
+});
+
+test("the village is read even when a landmark is typed with it", () => {
+  for (const text of [
+    "Vishnupuri", "vishnupuri ", "Vishnupuri, near Shri Guru Gobind Singh College", "Vishnupuri near the college gate",
+    "Near Shri Guru Gobind Singh College, Vishnupuri", "Vishnupuri (opposite the bus stand)", "Vishnupuri, Nanded",
+  ]) assert.equal(villageOf(text)?.toLowerCase(), "vishnupuri", text);
+  // A known locality wins over an unrecognised landmark written first.
+  assert.equal(villageOf("East gate, Vazirabad"), "Vazirabad");
+  assert.equal(villageOf("Vazirabad main road"), "Vazirabad");
+  assert.equal(villageOf("विष्णुपुरी, बस स्थानक जवळ"), "विष्णुपुरी");
+  assert.equal(villageOf("Nanded"), "Nanded");
+  assert.equal(villageOf("  "), null);
+  assert.equal(villageOf(null), null);
+});
+
+test("earlier reports are the same type, filed before, open or repaired, newest first", () => {
+  const reports = [
+    area("GRV-00001", "2026-01-05", "2026-01-09"),
+    area("GRV-00002", "2026-03-01", null),
+    area("GRV-00003", "2026-04-01", null, { category: "C007" }),
+    area("GRV-00004", "2026-05-01", null),
+    area("GRV-00005", "2026-06-01", null),
+    area("GRV-00006", "2026-06-01", null),
+    area("GRV-00007", "2026-07-01", null),
+  ];
+  const ids = (found: HotspotReport[]) => found.map((r) => r.report);
+  const mine = area("GRV-00006", "2026-06-01", null);
+  // Not itself, not another type, not later; a same-day lower number counts as earlier.
+  assert.deepEqual(ids(earlierReports(mine, reports, new Set())), ["GRV-00005", "GRV-00004", "GRV-00002", "GRV-00001"]);
+  // Reports already listed above are not repeated.
+  assert.deepEqual(ids(earlierReports(mine, reports, new Set(["GRV-00004", "GRV-00001"]))), ["GRV-00005", "GRV-00002"]);
 });
