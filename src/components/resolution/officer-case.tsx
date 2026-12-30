@@ -72,8 +72,8 @@ export function NextStep({ t, row, turn, unit, late, title, children }: {
   </div>;
 }
 
-/** `anonymous` keeps the citizen's name from roles that do not need it. */
-export function CaseFacts({ t, row, anonymous }: { t: Copy; row: Row; anonymous?: boolean }) {
+/** No staff role learns who filed a report. */
+export function CaseFacts({ t, row }: { t: Copy; row: Row }) {
   const text = row.description || row.dialogue?.filter((x) => x.speaker === "citizen").map((x) => x.body).join("\n") || "";
   const { location, since, impact } = reportFields(text);
   const where = placeLabel(row.location) || placeLabel(location);
@@ -83,12 +83,8 @@ export function CaseFacts({ t, row, anonymous }: { t: Copy; row: Row; anonymous?
     {since && <div><dt>{t("Going on for", "कब से", "कधीपासून")}</dt><dd>{since}</dd></div>}
     {people && <div><dt>{t("Affected", "प्रभावित", "बाधित")}</dt><dd>{people}</dd></div>}
     <div><dt>{t("Reported", "दर्ज", "नोंद")}</dt><dd>{date(row.observed, t)}</dd></div>
-    {!anonymous && row.reporter && !row.protected && <div><dt>{t("Reported by", "शिकायतकर्ता", "तक्रारदार")}</dt>
-      <dd className="pc-portrait">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {row.portrait && <img width="28" height="28" alt="" src={row.portrait} />}
-        {row.reporter}
-      </dd></div>}
+    <div><dt>{t("Reported by", "शिकायतकर्ता", "तक्रारदार")}</dt>
+      <dd>{t("Citizen · identity hidden", "नागरिक · पहचान गोपनीय", "नागरिक · ओळख गोपनीय")}</dd></div>
   </dl>;
 }
 

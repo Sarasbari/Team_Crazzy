@@ -39,6 +39,7 @@ export function Portrait({avatar,picture,t}:{avatar?:string;picture?:string;t:Co
  {picture&&<button type="button" onClick={()=>void load(picture)}>{t("Use Google photo","Google फोटो लें","Google फोटो वापरा")}</button>}
  {value&&<button type="button" onClick={()=>{set("");save(undefined)}}>{t("Remove","हटाएँ","काढा")}</button>}
  {failed&&<span role="alert">{t("Choose another photo","दूसरी फोटो चुनें","दुसरा फोटो निवडा")}</span>}
+ <small>{t("Only you see this photo. Officials and field teams never do.","यह फोटो केवल आपको दिखता है। अधिकारियों और कार्य दल को नहीं।","हा फोटो फक्त तुम्हाला दिसतो. अधिकारी व पथकाला नाही.")}</small>
  </div>
 }
 export function Evidence({items,change,t,videoOnly=false,privateOnly=false}:{items:Attachment[];change:(v:Attachment[])=>void;t:Copy;videoOnly?:boolean;privateOnly?:boolean}){
@@ -63,6 +64,7 @@ export function Evidence({items,change,t,videoOnly=false,privateOnly=false}:{ite
  }
  const full=items.filter(i=>!i.src.startsWith("data:video/")).length>=5;
  return <section className="pc-media">
+ {!videoOnly&&<small>{t("Staff handling your report never see your name or profile photo. Keep faces, number plates and documents out of what you attach.","आपकी शिकायत देखने वाले कर्मचारियों को आपका नाम या प्रोफ़ाइल फोटो नहीं दिखता। तस्वीरों में चेहरे, नंबर प्लेट और दस्तावेज़ न रखें।","तुमची तक्रार हाताळणाऱ्या कर्मचाऱ्यांना तुमचे नाव किंवा प्रोफाइल फोटो दिसत नाही. फोटोत चेहरे, नंबर प्लेट व कागदपत्रे टाळा.")}</small>}
  {!videoOnly&&<CameraPick t={t} longest={1200} disabled={busy||full} label={t("Take photo","फ़ोटो लें","फोटो काढा")}
    shoot={shot=>{fail(false);change([...items,{src:shot.image,share:false}])}} choose={file=>void add(file)}/>}
  <label>{videoOnly?t("Work video","कार्य वीडियो","कामाचा व्हिडिओ"):t("Choose from gallery · photos or videos","गैलरी से चुनें · 5 फोटो, 2 वीडियो","गॅलरीतून निवडा · 5 फोटो, 2 व्हिडिओ")} · MP4/WebM ≤30s · 3 MB

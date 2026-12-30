@@ -1,4 +1,4 @@
-import { redactContacts } from "@/lib/privacy/redact";
+import { hideCitizen } from "@/lib/privacy/citizen";
 import { CHECKLIST_ACTION } from "@/lib/engines/work-job";
 import { priorityIds } from "@/lib/officer-priority";
 import {
@@ -97,6 +97,8 @@ interface QueueGrievanceRow {
   created_at: string;
   updated_at: string;
 }
+
+const CITIZEN_WORDS = ["complaint_text", "summary_en", "officer_rationale", "citizen_ack"] as const;
 
 const NEEDS_REVIEW_STAGES = [
   "REVIEW_PENDING",
@@ -395,6 +397,21 @@ export async function getOfficerQueue(
     }
   }
 
+  // Words that came from the citizen, or were written from theirs, are cleaned in one call.
+  const open = rows.filter((row) => !row.identity_hiding && !row.sensitive);
+  const words = await hideCitizen(
+    supabase,
+    open.flatMap((row) => CITIZEN_WORDS.map((key) => ({ report: row.grievance_id, text: row[key] })))
+  );
+  const cleaned = new Map(
+    open.map((row, i) => [
+      row.grievance_id,
+      Object.fromEntries(
+        CITIZEN_WORDS.map((key, k) => [key, row[key] === null ? null : words[i * CITIZEN_WORDS.length + k]!])
+      ),
+    ])
+  );
+
   const items: OfficerQueueItem[] = await Promise.all(
     rows.map(async (row) => {
       const catInfo = row.category_id ? catMap.get(row.category_id) : undefined;
@@ -403,6 +420,7 @@ export async function getOfficerQueue(
       const slaAssessment = (await assess(row)) ?? null;
       return {
         ...row,
+        ...cleaned.get(row.grievance_id),
         identity_hiding: row.sensitive || row.identity_hiding,
         ...(row.identity_hiding || row.sensitive
           ? {
@@ -420,7 +438,7 @@ export async function getOfficerQueue(
         complaint_text:
           row.identity_hiding || row.sensitive
             ? REDACTED_COMPLAINT_PLACEHOLDER
-            : redactContacts(row.complaint_text),
+            : cleaned.get(row.grievance_id)!.complaint_text!,
         department_name: row.department_id
           ? (deptMap.get(row.department_id)?.department_name ?? null)
           : null,

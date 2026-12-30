@@ -3,6 +3,7 @@ import { requireOfficerAuth } from "@/lib/auth/officer";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { retrieveSimilarCases } from "@/lib/engines/rag";
 import { jsonError, normalizeGrievanceIdParam } from "@/lib/http/responses";
+import { hideCitizen } from "@/lib/privacy/citizen";
 
 function parsePgVector(raw: unknown): number[] | null {
   if (Array.isArray(raw)) {
@@ -62,11 +63,19 @@ export async function GET(
     matchCount: 5,
   });
 
+  const words = await hideCitizen(
+    supabase,
+    similarCases.map((found) => ({ report: found.grievance_id, text: found.summary_en }))
+  );
+
   return NextResponse.json(
     {
       grievance_id: grievanceId,
       excluded_from_public_rag: false,
-      similar_cases: similarCases,
+      similar_cases: similarCases.map((found, i) => ({
+        ...found,
+        summary_en: found.summary_en === null ? null : words[i],
+      })),
     },
     { status: 200 }
   );

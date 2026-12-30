@@ -3,6 +3,7 @@ import { requireOfficerAuth } from "@/lib/auth/officer";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { REDACTED_COMPLAINT_PLACEHOLDER } from "@/lib/constants/enums";
 import { jsonError } from "@/lib/http/responses";
+import { hideCitizen } from "@/lib/privacy/citizen";
 
 export async function GET(request: Request) {
   const authError = await requireOfficerAuth(request);
@@ -50,29 +51,47 @@ export async function GET(request: Request) {
           .in("grievance_id", grievanceIds)
       : { data: [] };
 
+  const found = (grvs ?? []) as Array<{
+    grievance_id: string;
+    summary_en: string | null;
+    complaint_text: string;
+    status: string;
+    workflow_stage: string;
+    data_origin: string;
+    normalized_taluka: string | null;
+    normalized_locality: string | null;
+    submission_date: string;
+    identity_hiding: boolean;
+    language: string | null;
+  }>;
+  const open = found.filter((g) => !g.identity_hiding);
+  const words = await hideCitizen(
+    supabase,
+    open.flatMap((g) => [
+      { report: g.grievance_id, text: g.complaint_text },
+      { report: g.grievance_id, text: g.summary_en },
+    ])
+  );
+  const cleaned = new Map(
+    open.map((g, i) => [
+      g.grievance_id,
+      { complaint_text: words[i * 2]!, summary_en: g.summary_en === null ? null : words[i * 2 + 1]! },
+    ])
+  );
+
   const grvMap = new Map(
-    (
-      (grvs ?? []) as Array<{
-        grievance_id: string;
-        summary_en: string | null;
-        complaint_text: string;
-        status: string;
-        workflow_stage: string;
-        data_origin: string;
-        normalized_taluka: string | null;
-        normalized_locality: string | null;
-        submission_date: string;
-        identity_hiding: boolean;
-        language: string | null;
-      }>
-    ).map((g) => [
+    found.map((g) => [
       g.grievance_id,
       {
         ...g,
         ...(g.identity_hiding
-          ? { summary_en: null, normalized_taluka: null, normalized_locality: null }
-          : {}),
-        complaint_text: g.identity_hiding ? REDACTED_COMPLAINT_PLACEHOLDER : g.complaint_text,
+          ? {
+              complaint_text: REDACTED_COMPLAINT_PLACEHOLDER,
+              summary_en: null,
+              normalized_taluka: null,
+              normalized_locality: null,
+            }
+          : cleaned.get(g.grievance_id)),
       },
     ])
   );

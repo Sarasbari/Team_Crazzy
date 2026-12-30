@@ -342,6 +342,7 @@ async function main() {
     "hotspot_check",
     "resolution_photo",
     "citizen_account",
+    "citizen_safe_texts",
     "civic_intelligence",
     "claim_analysis_job",
     "claim_outbox_batch",

@@ -313,6 +313,7 @@ export function WorkerCard({ t, row, member, now, late, photos, actions, busy, f
           <SiteView report={row.report} t={t} />
         </div>}
         {row.description && <blockquote dir="auto">{row.description}</blockquote>}
+        <small>{t("Citizen’s identity is hidden.", "नागरिक की पहचान गोपनीय है।", "नागरिकाची ओळख गोपनीय आहे.")}</small>
         {officer && <p><b>{t("Officer’s note", "अधिकारी की टिप्पणी", "अधिकाऱ्यांची टीप")}</b> · <span dir="auto">{officer}</span></p>}
         {checklist}
       </div>}

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireOfficerAuth } from "@/lib/auth/officer";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { jsonError } from "@/lib/http/responses";
+import { hideCitizen } from "@/lib/privacy/citizen";
 import { webhookDeliveriesQuerySchema } from "@/lib/schemas";
 import { sanitizeWebhookPayload } from "@/lib/webhooks/outbox";
 
@@ -58,9 +59,22 @@ export async function GET(request: Request) {
     request_payload: sanitizeWebhookPayload(d.request_payload),
   }));
 
+  // Payloads stored before the database began cleaning them still hold the citizen's own words.
+  const words = await hideCitizen(
+    supabase,
+    sanitizedDeliveries.map((d) => ({
+      report: d.grievance_id,
+      text: typeof d.request_payload.complaint_text === "string" ? d.request_payload.complaint_text : null,
+    }))
+  );
+
   return NextResponse.json(
     {
-      deliveries: sanitizedDeliveries,
+      deliveries: sanitizedDeliveries.map((d, i) =>
+        typeof d.request_payload.complaint_text === "string"
+          ? { ...d, request_payload: { ...d.request_payload, complaint_text: words[i] } }
+          : d
+      ),
       outbox: outbox ?? [],
     },
     { status: 200 }
