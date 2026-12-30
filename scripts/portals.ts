@@ -11,6 +11,7 @@ import { once } from "node:events";
 import { connect } from "node:net";
 import { cp, stat, readdir } from "node:fs/promises";
 import { key, seededCity } from "./seed-city";
+import { seedHotspotExamples } from "./demo-hotspots";
 import { digest } from "../src/lib/auth/receipt";
 import {
   ensureGatewayTelemetry,
@@ -218,6 +219,8 @@ async function main() {
   }
   const historyLimit=verify?4:!qa&&process.env.PAPER_PROVIDERS==="1"?Number(process.env.PAPER_HISTORY_LIMIT||0):0;
   let city = await seededCity(historyLimit);
+  // Two made-up patterns for the judge demo, in this disposable database only.
+  if (dev) await seedHotspotExamples(city.db);
   const secret = key(),
     resident = key(),
     review = key(),
@@ -289,6 +292,7 @@ async function main() {
     "resolution_events",
     "resolution_evidence",
     "resolution_followups",
+    "hotspot_reviews",
     "resolution_evidence_ai",
     "resolution_evidence_decisions",
     "resolution_evidence_policy",
@@ -322,6 +326,7 @@ async function main() {
     "case_task",
     "evidence_check",
     "followup_check",
+    "hotspot_check",
     "resolution_photo",
     "citizen_account",
     "civic_intelligence",
@@ -1182,7 +1187,8 @@ async function main() {
             (communityStaff && path === "/api/v1/resolution/safety") ||
             ((communityStaff || role === "department") && path === "/api/v1/resolution/tasks") ||
             ((role === "officer" || role === "department") && path === "/api/v1/resolution/evidence") ||
-            (role === "officer" && path === "/api/v1/resolution/followup"))
+            (role === "officer" && path === "/api/v1/resolution/followup") ||
+            (role === "officer" && path === "/api/v1/resolution/hotspots"))
         ) {
           body = "";
           req.setEncoding("utf8");
@@ -1291,6 +1297,7 @@ async function main() {
     if (action === "reset") {
       const old = city;
       city = await seededCity(historyLimit);
+      if (dev) await seedHotspotExamples(city.db);
       if(judge)await (await import("./judge-clock")).prepareClock(city);
       await old.db.close();
       return "Training data reset. Refresh tabs.";
