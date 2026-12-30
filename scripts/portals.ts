@@ -367,6 +367,8 @@ async function main() {
     "save_contact",
     "claim_citizen_messages",
     "finish_citizen_message",
+    "claim_staff_messages",
+    "finish_staff_message",
     "auto_resolve_case",
     "monitor_deadlines",
     "escalate_sweep",
