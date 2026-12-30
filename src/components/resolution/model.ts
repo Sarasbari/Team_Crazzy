@@ -51,7 +51,6 @@ export type Row = {
   status: string;
   job: string | null;
   title: string;
-  reporter?:string; portrait?:string;
   description: string;
   category: string;
   site: string;

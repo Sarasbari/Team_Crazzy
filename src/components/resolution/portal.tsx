@@ -43,6 +43,7 @@ import { Outcomes, TaskList } from "./operations";
 
 import { AccessTools } from "./access";
 import { LiveRoleBar } from "@/components/live-role-bar";
+import { SignInForm, signInProblem } from "./sign-in";
 function Admin({
   start=0,
   desk,
@@ -133,7 +134,6 @@ function Admin({
           <AccessTools
             key={tab}
             audit={tab === 2}
-            desk={desk}
             t={t}
             catalog={catalog}
             reload={reload}
@@ -199,13 +199,11 @@ function AiRow({ t, ai }: { t: Copy; ai: NonNullable<Row["ai"]> }) {
 export function ResolutionPortal({
   isolated=false,
   portalRole,
-  noAuth=false,
   enabled,
   members,
   ...sourceCatalog
-}: Catalog & { portalRole?:Desk["role"]; noAuth?:boolean; isolated?:boolean; enabled: boolean; members: Membership[] }) {
+}: Catalog & { portalRole?:Desk["role"]; isolated?:boolean; enabled: boolean; members: Membership[] }) {
   const demo = isolated && members.length > 0;
-  const liveAuto = Boolean(noAuth && portalRole);
   const dedicated=isolated||!!portalRole;
   const [lang, setLang] = useState<UiLang>("en");
   const t = localize(lang);
@@ -298,18 +296,9 @@ export function ResolutionPortal({
               cache: "no-store",
               signal: ctrl.signal,
             });
-            const status = check.ok ? ((await check.json()) as { authenticated?: boolean; noAuthError?: boolean }) : null;
+            const status = check.ok ? ((await check.json()) as { authenticated?: boolean }) : null;
             if (ctrl.signal.aborted || serial !== epoch.current) return;
             if (status && !status.authenticated) {
-              if (liveAuto && status.noAuthError) {
-                setError(
-                  localize(lang)(
-                    "Local live auto-login could not reach Supabase or load a credential for this role.",
-                    "इस भूमिका के लिए लोकल लाइव स्वतः प्रवेश उपलब्ध नहीं हो सका।",
-                    "या भूमिकेसाठी स्थानिक थेट स्वयंचलित प्रवेश सुरू होऊ शकला नाही.",
-                  ),
-                );
-              }
               setLogin(true);
               setBusy(false);
               return;
@@ -357,7 +346,7 @@ export function ResolutionPortal({
       ctrl.abort();
       clearTimeout(timeout);
     };
-  }, [enabled, staff, version, page, size, tab, search, lang, login, screen, liveAuto]);
+  }, [enabled, staff, version, page, size, tab, search, lang, login, screen]);
   async function account(payload: Record<string, unknown>) {
     if (!safe()) return;
     reset();
@@ -368,7 +357,7 @@ export function ResolutionPortal({
       setLogin(payload.op === "logout");
       if (payload.op !== "logout") refresh();
     } catch (e) {
-      setError(explain(e, t));
+      setError((payload.op === "signin" && signInProblem(e, t)) || explain(e, t));
       setLogin(true);
     } finally {
       setBusy(false);
@@ -467,27 +456,7 @@ export function ResolutionPortal({
             {t("Staff", "कर्मचारी", "कर्मचारी")}
           </button>
         </nav>}
-        {liveAuto && portalRole && <LiveRoleBar current={portalRole} t={t} lang={lang} />}
-        {liveAuto && members.length > 1 && desk && (
-          <label className="pc-person">
-            {word(t, desk.role)}
-            <select
-              value={desk.member}
-              disabled={busy}
-              onChange={(e) => {
-                if (!safe()) return;
-                void account({ op: "login", member: e.target.value });
-              }}
-            >
-              {members.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {staffName(t, member.person)}
-                  {member.department ? " · " + publicLabel(t, member.department) : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        {portalRole && !isolated && <LiveRoleBar current={portalRole} t={t} lang={lang} />}
         {isolated&&desk?.trainingPeople&&<label className="pc-person">
           {t("Demo","डेमो","डेमो")}
           <select value={demo?desk.member:desk.person} disabled={busy} onChange={e=>{
@@ -504,7 +473,7 @@ export function ResolutionPortal({
           </select>
         </label>}
         <LanguageBar lang={lang} change={setLang}/>
-        {!isolated && !liveAuto && staff && desk && (
+        {!isolated && staff && desk && (
           <button onClick={() => account({ op: "logout" })}>
             {t("Sign out", "बाहर निकलें", "बाहेर पडा")}
           </button>
@@ -579,10 +548,13 @@ export function ResolutionPortal({
           <>
             {error && (
               <p role="alert">
-                {error} <button onClick={refresh}>{t("Retry", "फिर से", "पुन्हा")}</button>
+                {error} {!login && <button onClick={refresh}>{t("Retry", "फिर से", "पुन्हा")}</button>}
               </p>
             )}
-            {login && !desk && !busy && !liveAuto && (
+            {login && !desk && !busy && !demo && (
+              <SignInForm t={t} busy={busy} submit={(username, password) => void account({ op: "signin", username, password })} />
+            )}
+            {login && !desk && !busy && demo && (
               <form
                 className="rv-card"
                 onSubmit={(e) => {
@@ -590,45 +562,30 @@ export function ResolutionPortal({
                   const data = new FormData(e.currentTarget);
                   void account({
                     op: "login",
-                    member: demo
-                      ? members.find((m) => m.person === "Mira")?.id
-                      : data.get("member"),
+                    member: members.find((m) => m.person === "Mira")?.id,
                     credential: data.get("credential") || undefined,
                   });
                   e.currentTarget.reset();
                 }}
               >
-                {demo ? (
-                  <label>
-                    {t("Presenter code", "प्रस्तुतकर्ता कोड", "सादरकर्ता कोड")}
-                    <input
-                      name="credential"
-                      type="password"
-                      inputMode="numeric"
-                      autoComplete="off"
-                      pattern="[0-9]{8}"
-                      required
-                    />
-                    <small>
-                      {t(
-                        "Enter the eight digits from the demo window once. Start as Mira, then switch roles below.",
-                        "डेमो विंडो के आठ अंक डालें। मीरा से शुरू करें और भूमिका बदलें।",
-                        "डेमो विंडोतील आठ अंक टाका. मीरा म्हणून सुरू करा व भूमिका बदला.",
-                      )}
-                    </small>
-                  </label>
-                ) : (
-                  <>
-                    <label>
-                      {t("Membership ID", "सदस्यता कोड", "सदस्यत्व क्रमांक")}
-                      <input name="member" autoComplete="username" required />
-                    </label>
-                    <label>
-                      {t("Private access key", "निजी कुंजी", "खाजगी संकेत")}
-                      <input name="credential" type="password" autoComplete="current-password" minLength={32} required />
-                    </label>
-                  </>
-                )}
+                <label>
+                  {t("Presenter code", "प्रस्तुतकर्ता कोड", "सादरकर्ता कोड")}
+                  <input
+                    name="credential"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    pattern="[0-9]{8}"
+                    required
+                  />
+                  <small>
+                    {t(
+                      "Enter the eight digits from the demo window once. Start as Mira, then switch roles below.",
+                      "डेमो विंडो के आठ अंक डालें। मीरा से शुरू करें और भूमिका बदलें।",
+                      "डेमो विंडोतील आठ अंक टाका. मीरा म्हणून सुरू करा व भूमिका बदला.",
+                    )}
+                  </small>
+                </label>
                 <button disabled={busy} className="rv-primary">
                   {t("Sign in", "प्रवेश करें", "प्रवेश करा")}
                 </button>
@@ -667,7 +624,7 @@ export function ResolutionPortal({
                   }}/>
                   {screen&&<button type="button" onClick={()=>filter("all")}>← {t("Home","होम","मुख्यपृष्ठ")}</button>}
                 </nav>
-                {!screen&&<><DeskProfile key={desk.member} desk={desk} t={t} catalog={catalog} choose={id=>{
+                {!screen&&<><DeskProfile key={desk.member} desk={desk} t={t} catalog={catalog} passwords={!isolated} choose={id=>{
                   if(!safe())return;
                   setAdmin(false);setOperations(false);setSuccess(false);setSelected(id);
                   setTab("all");setPage(1);setSearch(id);
