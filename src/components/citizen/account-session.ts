@@ -76,7 +76,12 @@ export async function googleLogin(db: SupabaseClient, linkTo?: string) {
 
 export type CitizenSession = {
   picture?: string;
-  db: SupabaseClient;
+  /** Names from Google, used to pre-fill an empty profile. */
+  name?: string;
+  surname?: string;
+  /** Present for a Supabase sign-in; Clerk sessions bring `end` instead. */
+  db?: SupabaseClient;
+  end?: () => Promise<void>;
   token: string;
   expires: number;
   id: string;
@@ -112,7 +117,7 @@ function useCitizenSessionStore() {
   }, [session]);
 
   function signOut() {
-    if (session) void session.db.auth.signOut({ scope: "local" });
+    if (session) void (session.end ? session.end() : session.db?.auth.signOut({ scope: "local" }));
     setSession(null);
     setAutoSave(true);
     setOutcome(null);

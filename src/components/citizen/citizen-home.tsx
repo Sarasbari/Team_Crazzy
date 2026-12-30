@@ -240,7 +240,7 @@ function Overview({account,t,revision,manage,profileOpen,navigate,track,browse}:
             {NANDED_TALUKAS.map(taluka=><optgroup key={taluka} label={taluka}>{TALUKA_LOCALITIES[taluka].map(locality=>
               <option key={locality} value={taluka+"|"+locality}>{locality} · {taluka}</option>)}</optgroup>)}
           </select></label>:<b>{t("Nanded district","नांदेड़ जिला","नांदेड जिल्हा")}</b>}
-        <h1>{signedIn?t("Namaste","नमस्ते","नमस्कार")+(saved?.name?", "+saved.name:""):t("Your neighbourhood","आपका इलाका","तुमचा परिसर")}</h1>
+        <h1>{signedIn?t("Namaste","नमस्ते","नमस्कार")+(saved?.name||account.session?.name?", "+(saved?.name||account.session?.name):""):t("Your neighbourhood","आपका इलाका","तुमचा परिसर")}</h1>
         {signedIn?<button className={s.link} onClick={profileOpen}>{saved?.locality?t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")+" · "+saved.locality:t("Set up my profile","प्रोफ़ाइल बनाएँ","प्रोफाइल तयार करा")} <ChevronRight size={17}/></button>:null}
       </div>
       <div className={s.story}><Story lang={language}/></div>

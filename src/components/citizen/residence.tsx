@@ -1,4 +1,5 @@
 import {Portrait} from "./evidence";
+import { useCitizenSession } from "./account-session";
 import { useEffect, useState } from "react";
 import { NANDED_TALUKAS, TALUKA_LOCALITIES, type NandedTaluka } from "@/lib/constants/nanded";
 import type { Copy } from "@/components/resolution/model";
@@ -20,6 +21,7 @@ export async function account(token: string, action: object) {
 }
 
 export function Residence({ token, t,picture,ready }: { token: string; t: Copy;picture?:string;ready?:(profile:Profile)=>void }) {
+  const { session } = useCitizenSession();
   const [profile, setProfile] = useState<Profile>();
   const [taluka, setTaluka] = useState<NandedTaluka | "">("");
   const [busy, setBusy] = useState(false);
@@ -75,9 +77,9 @@ export function Residence({ token, t,picture,ready }: { token: string; t: Copy;p
       }}>
         <Portrait t={t} picture={picture} avatar={profile.avatar}/>
         <label>{t("First name", "नाम", "नाव")}
-          <input required name="name" maxLength={60} defaultValue={profile.name} />
+          <input required name="name" maxLength={60} defaultValue={profile.name || session?.name || ""} />
         </label>
-        <label>{t("Surname","उपनाम","आडनाव")}<input required name="surname" maxLength={60} defaultValue={profile.surname??""}/></label>
+        <label>{t("Surname","उपनाम","आडनाव")}<input required name="surname" maxLength={60} defaultValue={profile.surname || session?.surname || ""}/></label>
         <label>{t("Mobile number","मोबाइल नंबर","मोबाइल क्रमांक")} (+91)<input required type="tel" pattern="[6-9][0-9]{9}" name="phone" maxLength={10} defaultValue={profile.phone??""}/></label>
         <label>{t("Home address","घर का पता","घरचा पत्ता")}<textarea required minLength={4} name="address" maxLength={300} defaultValue={profile.address??""}/></label>
         <small>{t("Maharashtra · Nanded district", "महाराष्ट्र · नांदेड़ जिला", "महाराष्ट्र · नांदेड जिल्हा")}</small>

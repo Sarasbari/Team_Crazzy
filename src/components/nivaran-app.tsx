@@ -1,6 +1,7 @@
 "use client";
 
 import { LocalCitizen } from "@/components/citizen/local-citizen";
+import { useClerkGoogle } from "@/components/citizen/clerk-auth";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Lock, Settings, ShieldCheck } from "lucide-react";
@@ -69,6 +70,8 @@ export function NivaranApp({
   const [officerRefreshSignal, setOfficerRefreshSignal] = useState(0);
 
   const t = UI_LABELS[lang];
+  // With Clerk set up, the citizen signs in for real, also on the local ports.
+  const clerk = useClerkGoogle() !== null;
   useEffect(() => {
     document.documentElement.lang = mode === "officer" ? "en" : lang;
   }, [lang, mode]);
@@ -117,7 +120,7 @@ export function NivaranApp({
             </div>
           </div>
 
-          {liveNoAuth && <LocalCitizen />}
+          {liveNoAuth && !clerk && <LocalCitizen />}
           {liveNoAuth && (
             <LiveRoleBar
               current={mode === "officer" ? "officer" : "citizen"}

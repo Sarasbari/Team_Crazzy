@@ -12,7 +12,10 @@ export function AccountControls({ session, t, linked }: Props) {
   const [busy, setBusy] = useState(false);
   const [number, setNumber] = useState("");
   const { db, id } = session;
-  const phoneEnabled=process.env.NEXT_PUBLIC_PHONE_OTP==="true"||process.env.NEXT_PUBLIC_SUPABASE_URL==="http://127.0.0.1:38912";
+  // Phone sign-in remains only for the browser tests' fixture backend.
+  const phoneEnabled=process.env.NEXT_PUBLIC_SUPABASE_URL==="http://127.0.0.1:38912";
+  // Linking and device controls belong to Supabase sign-ins.
+  if (!db) return null;
 
   async function update(action: () => Promise<void>) {
     if (busy) return;

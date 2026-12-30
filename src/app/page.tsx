@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { preload } from "react-dom";
 import { NivaranApp } from "@/components/nivaran-app";
+import { CitizenAuth } from "@/components/citizen/clerk-auth";
+import { clerkEnabled } from "@/lib/auth/clerk-citizen";
 import {
   isValidOfficerToken,
   OFFICER_COOKIE_NAME,
@@ -43,6 +45,7 @@ export default async function HomePage({
       isValidOfficerToken(cookieStore.get(OFFICER_COOKIE_NAME)?.value));
 
   return (
+    <CitizenAuth clerk={initialMode === "citizen" && !isolated && clerkEnabled()}>
     <NivaranApp
       isolated={isolated}
       liveNoAuth={liveNoAuth}
@@ -57,5 +60,6 @@ export default async function HomePage({
       }
       demoCatalog={training() ? await resolutionCatalog() : undefined}
     />
+    </CitizenAuth>
   );
 }
