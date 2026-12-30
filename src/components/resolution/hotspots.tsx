@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 import { catalogLabel } from "@/lib/i18n/catalog";
-import type { Hotspot, HotspotFamily, Incident } from "@/lib/engines/hotspots";
+import { matchReview, type Hotspot, type HotspotFamily, type Incident } from "@/lib/engines/hotspots";
 import { explain, trainingHeaders, type Copy } from "./model";
 
 interface Review {
@@ -108,9 +108,9 @@ function Decision({
   const [reason, setReason] = useState("");
   const [department, setDepartment] = useState("");
   const [due, setDue] = useState("");
-  const review = view.reviews.find((r) => r.key === spot.key);
-  if (review)
-    return (
+  const found = matchReview(spot, view.reviews);
+  const review = found?.review;
+  const decided = review && (
       <p role="status">
         <strong>
           {review.decision === "APPROVED"
@@ -121,10 +121,18 @@ function Decision({
           ` · ${view.departments.find((d) => d.id === review.department)?.name ?? review.department} · ${day(review.due!, t)}`}
         {` · ${review.reviewer}: ${review.reason}`}
       </p>
-    );
+  );
+  if (found && !found.newReports.length) return decided;
   const short = reason.trim().length < 5;
   return (
     <div>
+      {decided}
+      {found && (
+        <p role="alert">
+          {t("Reported again since this decision", "इस निर्णय के बाद फिर शिकायत", "या निर्णयानंतर पुन्हा तक्रार")}:{" "}
+          {found.newReports.join(", ")}
+        </p>
+      )}
       <label>
         {t("Reason", "कारण", "कारण")}
         <textarea maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />

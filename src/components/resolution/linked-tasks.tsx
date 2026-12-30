@@ -20,7 +20,7 @@ interface LinkedTask {
   title: string;
   due: string;
   required: boolean;
-  state: "OPEN" | "ACTIVE" | "DONE" | "FROZEN";
+  state: "OPEN" | "ACTIVE" | "DONE" | "FROZEN" | "CANCELLED";
   revision: number;
   ready: boolean;
   waitingFor: string[];
@@ -31,6 +31,7 @@ interface LinkedTask {
 interface Listing {
   role: string;
   level: string;
+  seniorNamed: boolean;
   tasks: LinkedTask[];
 }
 
@@ -45,8 +46,10 @@ const send = (body: Record<string, unknown>, signal?: AbortSignal) =>
 const stateText = (t: Copy, task: LinkedTask): string =>
   task.state === "DONE"
     ? t("Done", "पूरा", "पूर्ण")
+    : task.state === "CANCELLED"
+      ? t("Cancelled", "रद्द", "रद्द")
     : task.state === "FROZEN"
-      ? `${t("Stopped: with senior officer", "रुका: वरिष्ठ अधिकारी के पास", "थांबले: वरिष्ठ अधिकाऱ्याकडे")} ${task.senior ?? ""}`
+      ? `${t("Stopped: waiting for a decision", "रुका: निर्णय की प्रतीक्षा", "थांबले: निर्णयाची प्रतीक्षा")} ${task.senior ?? ""}`
       : !task.ready
         ? `${t("Waiting for", "प्रतीक्षा", "प्रतीक्षेत")}: ${task.waitingFor.join(", ")}`
         : task.state === "ACTIVE"
@@ -61,6 +64,7 @@ const stepText = (t: Copy, action: string): string =>
     DONE: t("Done", "पूरा", "पूर्ण"),
     TRANSFERRED: t("Sent", "भेजा", "पाठवले"),
     LOOP_STOPPED: t("Loop stopped", "चक्कर रोका", "फेरा थांबवला"),
+    CANCELLED: t("Cancelled", "रद्द", "रद्द"),
     SENIOR_DECIDED: t("Senior officer decided", "वरिष्ठ अधिकारी का निर्णय", "वरिष्ठ अधिकाऱ्याचा निर्णय"),
   })[action] ?? action;
 
@@ -88,7 +92,7 @@ export function LinkedTasks({ report, t, catalog }: { report: string | null; t: 
   const officer = list.role === "officer";
   if (!list.tasks.length && !(officer && report)) return null;
   const dept = (id: string) => publicLabel(t, id);
-  const open = list.tasks.filter((task) => task.required && task.state !== "DONE").length;
+  const open = list.tasks.filter((task) => task.required && task.state !== "DONE" && task.state !== "CANCELLED").length;
 
   async function run(body: Record<string, unknown>): Promise<boolean> {
     setBusy(true);
@@ -171,7 +175,8 @@ export function LinkedTasks({ report, t, catalog }: { report: string | null; t: 
       {error && <p role="alert">{error}</p>}
       {list.tasks.map((task) => {
         const mine = list.role === "department" && (task.state === "OPEN" || task.state === "ACTIVE");
-        const decide = officer && list.level === "senior" && task.state === "FROZEN";
+        const decide = officer && (list.level === "senior" || !list.seniorNamed) && task.state === "FROZEN";
+        const cancellable = officer && task.state !== "DONE" && task.state !== "CANCELLED";
         return (
           <article key={task.id} data-task={task.title}>
             <p>
@@ -203,6 +208,21 @@ export function LinkedTasks({ report, t, catalog }: { report: string | null; t: 
                   </>
                 )}
               </form>
+            )}
+            {officer && task.state === "FROZEN" && !list.seniorNamed && (
+              <p>{t("No senior officer is named, so any officer can decide.", "कोई वरिष्ठ अधिकारी तय नहीं है, इसलिए कोई भी अधिकारी निर्णय ले सकता है।", "वरिष्ठ अधिकारी नेमलेला नाही, म्हणून कोणताही अधिकारी निर्णय घेऊ शकतो.")}</p>
+            )}
+            {cancellable && (
+              <details>
+                <summary>{t("Cancel this task", "यह कार्य रद्द करें", "हे काम रद्द करा")}</summary>
+                <form onSubmit={(e) => void act(e, task)}>
+                  <label>
+                    {t("Reason", "कारण", "कारण")}
+                    <input name="note" maxLength={500} required />
+                  </label>
+                  <button type="submit" value="CANCEL" disabled={busy}>{t("Cancel task", "कार्य रद्द करें", "काम रद्द करा")}</button>
+                </form>
+              </details>
             )}
             <details>
               <summary>{t("History", "इतिहास", "इतिहास")} · {task.history.length}</summary>

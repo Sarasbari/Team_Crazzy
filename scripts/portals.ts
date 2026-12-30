@@ -221,6 +221,12 @@ async function main() {
   let city = await seededCity(historyLimit);
   // Two made-up patterns for the judge demo, in this disposable database only.
   if (dev) await seedHotspotExamples(city.db);
+  // The disposable demo has no scheduler, so reminders and escalations are swept here.
+  // `city` is read each time because a reset replaces it.
+  if (dev)
+    setInterval(() => {
+      void city.db.query("select followup_sweep(), escalate_sweep()").catch(() => {});
+    }, 60_000).unref();
   const secret = key(),
     resident = key(),
     review = key(),
@@ -1079,6 +1085,8 @@ async function main() {
           op = "",
           receipt = "";
         const person = req.headers["x-training-person"];
+        // A policy version activated during the demo can add departments.
+        if (person) await city.ensureStaff();
         if (
           person &&
           (typeof person !== "string" ||
@@ -1258,6 +1266,7 @@ async function main() {
         if (op === "list" && response.ok && !citizen) {
           const desk = JSON.parse(bytes.toString());
           if (desk.role !== role) return res.writeHead(403).end();
+          await city.ensureStaff();
           desk.trainingPeople = city.members
             .filter((m) => m.role === role)
             .map((m) => m.person);

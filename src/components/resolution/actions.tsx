@@ -168,7 +168,7 @@ export function CaseActions({
         <span className="rv-status">{word(t, row.stage)}</span>
       </div>
       <h2>{caseHeading(t,row)}</h2>
-      {(desk.role==="officer"||desk.role==="admin")&&<SafetyNotice key={row.report} report={row.report} t={t}/>}
+      {(desk.role==="officer"||desk.role==="admin")&&<SafetyNotice key={"safety-"+row.report} report={row.report} t={t}/>}
       {(desk.role==="officer"||desk.role==="admin"||desk.role==="department")&&<LinkedTasks key={"tasks-"+row.report} report={row.report} t={t} catalog={catalog}/>}
       {(unit||place)&&<p>{[unit,place].filter(Boolean).join(" · ")}</p>}
       {row.due&&row.stage!=="CLOSED"&&Number.isFinite(hoursLeft)&&<div className="pn-clock">
@@ -215,7 +215,7 @@ export function CaseActions({
           </small>
         </div>
       )}
-      {desk.trainingPeople&&desk.role==="officer"&&!row.protected&&<RoutingReview key={row.report} t={t} row={row} catalog={catalog}/>}
+      {desk.trainingPeople&&desk.role==="officer"&&!row.protected&&<RoutingReview key={"routing-"+row.report} t={t} row={row} catalog={catalog}/>}
       {row.waitingDay&&<p className="rv-alert">{t("Awaiting your review for over 24 hours","24 घंटे से लंबित","२४ तासांपासून प्रलंबित")}</p>}
       {row.reporter&&desk.role==="officer"&&!row.protected&&<div className="pc-portrait">
         {/* eslint-disable-next-line @next/next/no-img-element */}
