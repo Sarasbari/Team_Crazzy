@@ -687,7 +687,7 @@ const filing = (session: Session, key: string, body: string, category: string, p
   };
 };
 
-const remember = (session: Session, filed: FiledRef[]): Session =>
+export const remember = (session: Session, filed: FiledRef[]): Session =>
   ({ ...session, reports: [...filed, ...(session.reports ?? [])].slice(0, REMEMBERED_REPORTS) });
 
 function registered(session: Session, reports: string[], droppedPhotos = false): Result {

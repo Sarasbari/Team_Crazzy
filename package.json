@@ -7,6 +7,10 @@
     "auth:apply": "node scripts/m1-auth.mjs --apply",
     "dev": "tsx scripts/portals.ts all --dev",
     "dev:live": "tsx scripts/live-portals.ts",
+    "call:sim": "tsx --env-file=.env.local scripts/call-simulator.ts",
+    "voice": "tsx --env-file=.env.local scripts/voice-server.ts",
+    "voice:url": "tsx --env-file=.env.local scripts/voice-url.ts",
+    "call:link": "tsx --env-file=.env.local scripts/voice-url.ts page",
     "build": "next build",
     "start": "next start",
     "demo:resolution": "tsx scripts/rehearse-resolution.ts",
@@ -66,6 +70,7 @@
     "react-dom": "^19.3.1",
     "sharp": "0.35.6",
     "tailwind-merge": "^3.7.3",
+    "ws": "^8.23.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
