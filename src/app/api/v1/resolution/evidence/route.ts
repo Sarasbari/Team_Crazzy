@@ -7,7 +7,7 @@ import { digest } from "@/lib/auth/receipt";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { citizenCopy, visualComparison, type EvidenceImages } from "@/lib/evidence/compare";
 import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
-import { resolutionEnabled } from "@/lib/services/resolution";
+import { proofBlockers, resolutionEnabled } from "@/lib/services/resolution";
 
 const report = z.string().regex(/^GRV-\d{5,}$/);
 const requestSchema = z.discriminatedUnion("op", [
@@ -64,6 +64,7 @@ export async function POST(request: NextRequest) {
       const limited = enforceRateLimit(request, "evidence-ai", { limit: 12, windowMs: 60_000 });
       return limited ?? reply(await assess(auth, body.report, body.language));
     }
+    if (body.op === "accept" && (await proofBlockers(auth, body.report)).length) return reply({}, 422);
     const { op, ...input } = body;
     return reply(await check(auth, op, input));
   } catch (e) {

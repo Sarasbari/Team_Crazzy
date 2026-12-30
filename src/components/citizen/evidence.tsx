@@ -1,5 +1,6 @@
 import {useState} from "react";
 import type {Copy} from "../resolution/model";
+import {CameraPick} from "../camera/camera";
 export type Attachment={src:string;share:boolean;checkedFor?:string;assessment?:{reason:string;state:"related"|"uncertain"|"mismatch";signature:string}};
 export async function photo(file:Blob,size:number,zoom=1){
  const bitmap=await createImageBitmap(file);
@@ -60,9 +61,12 @@ export function Evidence({items,change,t,videoOnly=false,privateOnly=false}:{ite
  change([...items,{src,share:false}])
  }catch{fail(true)}finally{wait(false)}
  }
+ const full=items.filter(i=>!i.src.startsWith("data:video/")).length>=5;
  return <section className="pc-media">
- <label>{videoOnly?t("Work video","कार्य वीडियो","कामाचा व्हिडिओ"):t("Add photos or videos","अतिरिक्त प्रमाण · 5 फोटो, 2 वीडियो","अतिरिक्त पुरावा · 5 फोटो, 2 व्हिडिओ")} · MP4/WebM ≤30s · 3 MB
- <input type="file" disabled={busy} accept={(videoOnly?"":"image/*,")+"video/mp4,video/webm"} onChange={e=>{const file=e.target.files?.[0];if(file)void add(file);e.target.value=""}}/></label>
+ {!videoOnly&&<CameraPick t={t} longest={1200} disabled={busy||full} label={t("Take photo","फ़ोटो लें","फोटो काढा")}
+   shoot={shot=>{fail(false);change([...items,{src:shot.image,share:false}])}} choose={file=>void add(file)}/>}
+ <label>{videoOnly?t("Work video","कार्य वीडियो","कामाचा व्हिडिओ"):t("Choose from gallery · photos or videos","गैलरी से चुनें · 5 फोटो, 2 वीडियो","गॅलरीतून निवडा · 5 फोटो, 2 व्हिडिओ")} · MP4/WebM ≤30s · 3 MB
+ <input type="file" disabled={busy} capture={videoOnly?"environment":undefined} accept={(videoOnly?"":"image/*,")+"video/mp4,video/webm"} onChange={e=>{const file=e.target.files?.[0];if(file)void add(file);e.target.value=""}}/></label>
  {busy&&<progress/>}
  {failed&&<p role="alert">{t("Use up to 5 photos and 2 MP4 or WebM videos. Each video must be under 30 seconds and 3 MB.","फ़ाइल सीमा जाँचें","फाइल मर्यादा तपासा")}</p>}
  {items.map((item,i)=><div key={i}>

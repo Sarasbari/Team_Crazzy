@@ -667,7 +667,7 @@ export function CitizenDesk({
                   ))}
                 </select>
               </label>
-            <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={t} />
+            <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={t} protect={offDevice} />
             <Vault<DraftData>
               scope="citizen-demo"
               data={{ text: draft, category: cat, proof: site.local, protect }}

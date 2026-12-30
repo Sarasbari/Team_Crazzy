@@ -11,6 +11,7 @@ import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
 import { flagInjection } from "@/lib/ai/injection-log";
 import {
+  proofBlockers,
   resolutionEnabled,
   resolutionPhoto,
   resolutionRequest,
@@ -300,6 +301,12 @@ export async function POST(request: NextRequest) {
         params.attachments=body.attachments.map(({src,share})=>({src,share}));
       }
     }
+    // A gallery file can be an old or edited picture: work proof comes from the camera only.
+    if(body.op==="command"&&body.action==="PHOTO"&&!body.live)return reply({},422);
+    if(body.op==="command"&&body.action==="VERIFY"){
+      const blockers=await proofBlockers(digest(secret),body.report);
+      if(blockers.length)return reply({blockers},422);
+    }
     if(op==="command"&&["VERIFY","UPHOLD"].includes(body.action)&&!body.note?.trim()){
       const desk=await resolutionRpc(digest(secret),"list",{filter:"all",offset:0,limit:10,search:body.report});
       const row=desk.cases.find((x:{report:string})=>x.report===body.report);
@@ -374,9 +381,9 @@ export async function POST(request: NextRequest) {
           params.image = encoded;
           params.checksum = digest(encoded);
           const {photoFacts}=await import("@/lib/evidence/photo");
-          const {device,...rest}=params as typeof params&{device?:Parameters<typeof photoFacts>[2]};
+          const {device,live,...rest}=params as typeof params&{device?:Parameters<typeof photoFacts>[2];live?:boolean;capturedAt?:string};
           params=rest;
-          params.evidence=await photoFacts(Buffer.from(file.split(",")[1]!,"base64"),buffer,device);
+          params.evidence=await photoFacts(Buffer.from(file.split(",")[1]!,"base64"),buffer,device,{at:rest.capturedAt,live});
         }
       } catch {
         return reply({}, 422);

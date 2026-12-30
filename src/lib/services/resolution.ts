@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
+import { completionBlockers } from "@/lib/engines/capture";
 
 function runtimeValue(key: string) {
   return process.env[key];
@@ -27,6 +28,18 @@ export async function resolutionPhoto(auth: string, input: Record<string, unknow
   const { data, error } = await getSupabaseAdmin().rpc("resolution_photo", { p_auth: auth, p_input: input });
   if (error) throw error;
   return data;
+}
+/** Why this case's repair photos cannot complete it, whatever note the officer writes. */
+export async function proofBlockers(auth: string, report: string): Promise<string[]> {
+  const { data, error } = await getSupabaseAdmin().rpc("evidence_check", {
+    p_auth: auth,
+    p_op: "view",
+    p_input: { report },
+  });
+  // Protected reports have no evidence view; the database still decides who may complete them.
+  if (error?.code === "42501") return [];
+  if (error) throw error;
+  return completionBlockers(data.photos);
 }
 const report = z.string().regex(/^GRV-\d{5,}$/);
 const key = z.uuid();
@@ -230,6 +243,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
     publish:z.boolean().optional(),
     release: z.array(z.uuid()).max(2).optional(),
     capturedAt: z.iso.datetime().optional(),
+    live: z.boolean().optional(),
     device: z
       .strictObject({
         latitude: z.number().min(-90).max(90),

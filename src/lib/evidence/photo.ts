@@ -1,6 +1,7 @@
 /** Facts read from a repair photo. The database does the comparing. */
 import exifr from "exifr";
 import sharp, { type Sharp } from "sharp";
+import { takenTime } from "@/lib/engines/capture";
 
 export interface Fingerprints {
   /** 64 bits as text, or null when the picture is too plain to compare. */
@@ -92,13 +93,19 @@ export interface DeviceLocation {
   accuracy: number;
 }
 
-/** The photo's own location wins; the phone's location at upload is the fallback. */
-export async function photoFacts(original: Buffer, stored: Buffer, device?: DeviceLocation) {
+/** What the app saw at the shutter, for a photo taken with the in-app camera. */
+export interface Shutter {
+  at?: string;
+  live?: boolean;
+}
+
+/** The photo's own location and time win; the phone's are the fallback. */
+export async function photoFacts(original: Buffer, stored: Buffer, device?: DeviceLocation, shutter?: Shutter) {
   const [origin, prints] = await Promise.all([readPhotoOrigin(original), fingerprintPhoto(stored)]);
   const fromPhoto = origin.latitude !== undefined;
   return {
     ...prints,
-    taken: origin.taken,
+    taken: takenTime(origin.taken, shutter?.live, shutter?.at, Date.now()),
     ...(fromPhoto
       ? { latitude: origin.latitude, longitude: origin.longitude, locationSource: "photo" }
       : device
