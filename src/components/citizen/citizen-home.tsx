@@ -63,6 +63,8 @@ export function CitizenHome(props:Props){
   const badge=useProfile(props.account.session?.token);
   const {account,t,start}=props;
   const token=account.session?.token;
+  // "" is the local no-login session, so test for a session, not a truthy token.
+  const signedIn=token!==undefined;
   const path=usePathname();
   const router=useRouter();
   const [guest,enter]=useState(false);
@@ -94,7 +96,7 @@ export function CitizenHome(props:Props){
     window.scrollTo({top:0,behavior:"instant"});
   }
   useEffect(()=>{
-    if(!token)return;
+    if(!signedIn)return;
     const url=new URL(location.href);
     const destination=url.searchParams.get("desk");
     if(!destination||!["publish","notices","moderation","residence"].includes(destination))return;
@@ -109,7 +111,7 @@ export function CitizenHome(props:Props){
       }
     });
     return ()=>cancelAnimationFrame(frame);
-  },[token, router]);
+  },[signedIn, token, router]);
   useEffect(()=>{
     function link(){
       if(issues&&/^#issue=[a-f0-9-]{36}$/i.test(location.hash)){enter(true);set("feed");}
@@ -121,7 +123,7 @@ export function CitizenHome(props:Props){
   const labels={home:t("Home","होम","मुख्यपृष्ठ"),nearby:t("Nearby","आसपास","जवळपास"),
     village:t("My Village","मेरा गाँव","माझे गाव"),report:t("Report","दर्ज करें","तक्रार करा")};
   const home=()=>router.push("/", { scroll: true });
-  const welcome=!guest&&!token;
+  const welcome=!guest&&!signedIn;
   const bar=<PaperNav t={t} guest={welcome} nearby={issues}
     current={path==="/my-cases"?"cases":edition.tab==="home"&&!welcome?screen:edition.tab}
     extra={!welcome&&village?<button onClick={()=>navigate("village",undefined,area)}>{labels.village}</button>:null}
@@ -135,7 +137,7 @@ export function CitizenHome(props:Props){
       if(next==="nearby"){enter(true);navigate("nearby")}
       else if(next==="home")navigate("home");
       else edition.open(next)
-    }}>{token&&path!=="/my-cases"&&edition.tab==="home"&&<button className="ed-person" aria-label={t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")} onClick={()=>{edit(token);profileDialog.current?.showModal()}}><Badge profile={badge}/></button>}
+    }}>{signedIn&&path!=="/my-cases"&&edition.tab==="home"&&<button className="ed-person" aria-label={t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")} onClick={()=>{edit(token);profileDialog.current?.showModal()}}><Badge profile={badge}/></button>}
     {props.language&&<select className="ed-lang" aria-label="Language" value={t("en","hi","mr")} onChange={e=>props.language?.(e.target.value as "en"|"hi"|"mr")}>
       <option value="en">EN</option><option value="hi">हिंदी</option><option value="mr">मराठी</option>
     </select>}
@@ -146,7 +148,7 @@ export function CitizenHome(props:Props){
 
   if(path==="/my-cases")return <>{bar}<main className="pc-book">
     <button onClick={home}>← {labels.home}</button>
-    {!token&&<button onClick={()=>{home();start("track")}}>{t("Track by receipt","रसीद से देखें","पावतीने शोधा")}</button>}
+    {!signedIn&&<button onClick={()=>{home();start("track")}}>{t("Track by receipt","रसीद से देखें","पावतीने शोधा")}</button>}
     <CaseSession {...props} close={home}/>
   </main></>;
   if(welcome)return <>{bar}
@@ -159,7 +161,7 @@ export function CitizenHome(props:Props){
     {village&&<Edition home t={t} manage={()=>{enter(true);navigate("village")}}/>}
   </>;
   return <div className={s.shell}>
-    {token&&<dialog className={accountStyle.panel} ref={profileDialog} aria-label={t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")} onClose={()=>{edit(undefined);refresh(x=>x+1)}}>
+    {signedIn&&<dialog className={accountStyle.panel} ref={profileDialog} aria-label={t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")} onClose={()=>{edit(undefined);refresh(x=>x+1)}}>
       {editing===token&&<CaseSession {...props} profileOnly close={()=>{edit(undefined);profileDialog.current?.close()}}/>}
     </dialog>}
     <dialog ref={report} className={s.choices} aria-label={labels.report}>
@@ -168,7 +170,7 @@ export function CitizenHome(props:Props){
       <button onClick={()=>start("voice")}><Mic/>{t("Record voice","बोलकर दर्ज करें","बोलून नोंदवा")}</button>
       <button onClick={()=>start("track")}><Search/>{t("Track a report","स्थिति देखें","स्थिती पहा")}</button>
     </dialog>
-    {assistant&&token&&<BrowserAlerts token={token}/>}
+    {assistant&&signedIn&&<BrowserAlerts token={token}/>}
     {bar}
     <div className={s.tools}>
       <ScreenMenu role="citizen" t={t} available={page=>{
@@ -178,7 +180,7 @@ export function CitizenHome(props:Props){
         if(page==="village")return village;
         return true;
       }} visit={page=>{
-        if(page==="profile"){if(token){edit(token);profileDialog.current?.showModal()}else openCases()}
+        if(page==="profile"){if(signedIn){edit(token);profileDialog.current?.showModal()}else openCases()}
         else if(page==="cases")openCases();
         else if(page==="track")start("track");
         else if(page==="report")report.current?.showModal();
@@ -187,8 +189,8 @@ export function CitizenHome(props:Props){
       }}/>
       {assistant&&<button type="button" onClick={()=>navigate("ask",undefined,area)}><MessagesSquare/>{t("Ask Nivaran","निवारण से पूछें","निवारणला विचारा")}</button>}
       {issues&&<button type="button" onClick={()=>navigate("inbox")}><Bell/>{t("Inbox","इनबॉक्स","इनबॉक्स")}</button>}
-      {!token&&<button onClick={()=>openCases()}>{t("Sign in","साइन इन","साइन इन")}</button>}
-      {token&&<button type="button" onClick={()=>{account.signOut();enter(false);navigate("home");}}><LogOut/>{t("Sign out","साइन आउट","साइन आउट")}</button>}
+      {!signedIn&&<button onClick={()=>openCases()}>{t("Sign in","साइन इन","साइन इन")}</button>}
+      {signedIn&&<button type="button" onClick={()=>{account.signOut();enter(false);navigate("home");}}><LogOut/>{t("Sign out","साइन आउट","साइन आउट")}</button>}
     </div>
     <div key={(account.session?.id??"guest")+run}>
       {screen==="home"?<Overview {...props} revision={revision} navigate={navigate} browse={browse} profileOpen={()=>{edit(token);profileDialog.current?.showModal()}} manage={()=>openCases()}/>:
@@ -202,18 +204,19 @@ export function CitizenHome(props:Props){
 
 function Overview({account,t,revision,manage,profileOpen,navigate,track,browse}:Props & {revision:number;profileOpen:()=>void;manage:()=>void;browse:(area:Place)=>void;navigate:(screen:Screen,id?:string,p?:Place)=>void}){
   const token=account.session?.token;
+  const signedIn=token!==undefined;
   const [picked,pick]=useState<Place>();
   const [tick,reload]=useState(0);
   useEffect(()=>{
     const timer=setInterval(()=>reload(x=>x+1),60000);
     return ()=>clearInterval(timer);
   },[]);
-  const profile=useHome<Profile>(token?"citizen/account":"",token,{op:"read"},revision);
+  const profile=useHome<Profile>(signedIn?"citizen/account":"",token,{op:"read"},revision);
   const saved=profile?.data;
   const place=picked??(saved?.locality&&saved.taluka?{taluka:saved.taluka,locality:saved.locality}:pilot);
-  const history=useHome<History>(token?"citizen/cases?q=&view=all":"",token,null,revision+tick);
-  const board=useHome<VillageBoard>(village&&(!token||profile)?"village":"",token,{op:"board",...place},revision+tick);
-  const feed=useHome<Page>(issues&&(!token||profile)?"discovery":"",token,{op:"feed",view:"home",sort:"rank",radius:1000,
+  const history=useHome<History>(signedIn?"citizen/cases?q=&view=all":"",token,null,revision+tick);
+  const board=useHome<VillageBoard>(village&&(!signedIn||profile)?"village":"",token,{op:"board",...place},revision+tick);
+  const feed=useHome<Page>(issues&&(!signedIn||profile)?"discovery":"",token,{op:"feed",view:"home",sort:"rank",radius:1000,
     ...(place.taluka==="Nanded"&&NANDED_HQ_LOCALITIES.some(l=>l===place.locality)?{area:place.locality}:{})},revision+tick);
   const current=(board?.data?.items??[]).filter(i=>i.state==="published"||i.state==="corrected");
   const news=current.filter(i=>i.kind!=="community"&&i.kind!=="poll"&&!i.content.urgent)
@@ -237,13 +240,13 @@ function Overview({account,t,revision,manage,profileOpen,navigate,track,browse}:
             {NANDED_TALUKAS.map(taluka=><optgroup key={taluka} label={taluka}>{TALUKA_LOCALITIES[taluka].map(locality=>
               <option key={locality} value={taluka+"|"+locality}>{locality} · {taluka}</option>)}</optgroup>)}
           </select></label>:<b>{t("Nanded district","नांदेड़ जिला","नांदेड जिल्हा")}</b>}
-        <h1>{token?t("Namaste","नमस्ते","नमस्कार")+(saved?.name?", "+saved.name:""):t("Your neighbourhood","आपका इलाका","तुमचा परिसर")}</h1>
-        {token?<button className={s.link} onClick={profileOpen}>{saved?.locality?t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")+" · "+saved.locality:t("Set up my profile","प्रोफ़ाइल बनाएँ","प्रोफाइल तयार करा")} <ChevronRight size={17}/></button>:null}
+        <h1>{signedIn?t("Namaste","नमस्ते","नमस्कार")+(saved?.name?", "+saved.name:""):t("Your neighbourhood","आपका इलाका","तुमचा परिसर")}</h1>
+        {signedIn?<button className={s.link} onClick={profileOpen}>{saved?.locality?t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")+" · "+saved.locality:t("Set up my profile","प्रोफ़ाइल बनाएँ","प्रोफाइल तयार करा")} <ChevronRight size={17}/></button>:null}
       </div>
       <div className={s.story}><Story lang={language}/></div>
     </div>
     {urgent.map(i=><button className={s.urgent} key={i.id} onClick={()=>navigate("village",i.id,place)}><TriangleAlert/>{i.office} · {i.content.title}<ChevronRight/></button>)}
-    {token&&<section className={s.box}>
+    {signedIn&&<section className={s.box}>
       <h2>{t("My complaint updates","मेरी शिकायतों के अपडेट","माझ्या तक्रारींची स्थिती")}<button onClick={manage}>{t("All cases","सभी मामले","सर्व तक्रारी")} →</button></h2>
       {history?.data?.items.length?history.data.items.slice(0,1).map(c=><Flight id={c.id} stage={c.status} t={t} key={c.id} open={()=>track?.(c.id)}/>):
         <p>{!history?loading:history.data?t("No saved complaints yet.","अभी कोई शिकायत सहेजी नहीं गई।","अजून तक्रारी जतन केल्या नाहीत."):offline}</p>}
