@@ -76,6 +76,7 @@ try:
                 loc('.pc-portrait img').wait_for()
                 click('Save profile')
                 print("signed in with isolated citizen and profile")
+            page.get_by_text('More options', exact=True).filter(visible=True).first.click()
             loc('[name=report-category]').select_option('C003')
             loc('#citizen-complaint-text').fill('Water leak beside the old fountain')
         else:
@@ -112,7 +113,8 @@ try:
         assert not loc('.rv-vault').count()
         loc('[name=site-consent]').check()
         if main:
-            click('Save & Check Details →')
+            click('Review & confirm')
+            click('Register report')
             click('Confirm & Finalize →')
         else:
             click('Save report')

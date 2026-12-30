@@ -27,6 +27,10 @@ export function reviewDictation(original: string) {
     }
   }
   remove(/(?<![\p{L}\p{M}\p{N}])(u+h+|u+m+|erm+|अं+|उम्+|उम|हम्म)(?![\p{L}\p{M}\p{N}])[,， ]*/giu);
+  remove(/(?<![\p{L}\p{M}\p{N}])(hm+|mm+|aa+h+|अँ+|आं+)(?![\p{L}\p{M}\p{N}])[,， ]*/giu);
+  remove(/,\s*(?:you know|like)\s*,/giu);
+  // Only small English words stutter without meaning; Hindi and Marathi repeat words on purpose.
+  remove(/\b(the|a|an|is|and|to|of) (?=\1\b)/giu);
   remove(/^\s*(?:(?:ok(?:ay)?|actually|sorry)[, ]+)+(?=\S)/giu);
   remove(
     /^\s*(?:there is (?:a )?)?([\p{L} ]{3,45}?)\s*,\s*(?:sorry[\s,]+)+not \1\s*,\s*(?=(?:the |a )?\p{L})/giu,

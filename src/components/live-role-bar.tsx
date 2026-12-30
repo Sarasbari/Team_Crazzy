@@ -30,7 +30,7 @@ export function LiveRoleBar({
   return (
     <nav
       aria-label={t("Role portals", "भूमिका पोर्टल", "भूमिका पोर्टल")}
-      className="flex flex-wrap items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs"
+      className="pc-roles flex flex-wrap items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 text-xs"
     >
       {livePortalLinks.map(({ key, port }) => {
         const active = key === current;
