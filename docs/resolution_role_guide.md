@@ -34,6 +34,8 @@ The sections below describe the target journeys. For the current pilot, use the 
 4. When asked “Has this been fixed?”, choose **Yes, it's fixed** or **Still unresolved**. The second choice opens a short reason form with optional safe supporting material. A dispute returns to officer review on the same receipt. No citizen must supply a photograph to object.
 5. If the issue was fixed and has returned, choose **Report it again**. Confirm the new observation date and location. The system offers a linked report and keeps the previous outcome. For a disputed administrative closure use **Request review** instead.
 
+**Officers, departments, field workers and the administrator never see who filed a report.** No name, profile photo, phone, email or home address reaches a staff screen. Phone numbers, emails, ID numbers and the citizen's own registered name are also removed from the complaint text, chat, notes, landmark and department notification. A name written in another script than the profile's, or a relative's name, is not detected. Photos of the problem are unchanged, so citizens are asked to keep faces out. The one person who sees a resident's name is the local residence reviewer, for a check that is not linked to any complaint.
+
 A citizen sees no other reporter, internal case note, staff contact detail or unredacted attachment. Safe service categories can show a public completion summary. Protected cases use the restricted communication policy.
 
 ## 2. Grievance officer · Route, verify and resolve disputes
