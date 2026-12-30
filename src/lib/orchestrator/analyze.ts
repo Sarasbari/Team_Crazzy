@@ -582,6 +582,7 @@ export async function analyzeGrievancePipeline(params: {
             narration_reason:call2Res.result.reason,narration_attempts:call2Res.result.attempts,
             simulation: params.simulation ?? null,
             recurrence: vectorsAvailable ? duplicateResult.recurrence_90d_count : null,
+            duplicate_candidates: finalPolicy.identity_hiding ? [] : duplicateResult.candidates.map((c) => c.grievance_id),
             duration_ms: Date.now() - analysisStartedAt,
             safety: preScreen.signals,
             injection: injected,

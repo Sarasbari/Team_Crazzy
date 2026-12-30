@@ -14,7 +14,11 @@ export type Catalog = {
   departments: { id: string; name: string }[];
 };
 export type Row = {
+  /** The AI's unverified reading, sent only to officers and never for protected cases. */
+  ai?:{summary:string|null;confidence:number|null;sentiment:string|null;reason:string|null;duplicates:string[]};
   dialogue?:import("@/lib/engines/dialogue").Exchange[];
+  /** Latest staff instructions and rework reasons, newest first. */
+  instructions?:{action:"ASSIGN"|"ALLOCATE"|"REWORK"|"REINSPECT"|"SEND_BACK";note:string;at:string}[];
   assessments?:{state:string;reason:string}[];
   updates?: {event:string;at:string}[] | null;
   /** True when the answer came from the automatic resolver. */
@@ -62,6 +66,7 @@ export type Desk = {
   trainingPeople?: string[];
   demoAccounts?: Membership[];
   alertCount?:number;
+  escalatedToMe?:{report:string;stage:string;level:number;trigger:"DISPUTE"|"DEADLINE";due:string|null}[];
   focus?:{report:string;stage:string;event?:string;due:string;urgency:number;priority:string}[];
   loads?:Record<string,number>;
   hotspots?:{lat:number;lng:number;n:number}[];

@@ -10,5 +10,6 @@ test("separate drafts isolate affected counts and protected issues",()=>{
 });
 test("one incident with multiple effects stays together",()=>{
  assert.deepEqual(splitIssues("A pipe leak and flooding because of it"),[]);
+ assert.deepEqual(splitIssues("There is a water pipeline leaking near the bus stand. Clean water is flooding the road and houses get very low pressure."),[]);
  assert.deepEqual(splitIssues("Potholes and road damage"),[]);
 });

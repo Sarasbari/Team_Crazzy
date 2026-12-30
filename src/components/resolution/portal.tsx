@@ -23,6 +23,7 @@ import {
   type Desk,
   type Membership,
   type Copy,
+  type Row,
 } from "./model";
 import { CitizenDesk } from "./citizen";
 import "../../app/staff.css";
@@ -178,6 +179,23 @@ function Admin({
       )}
       {error && <p role="alert">{error}</p>}
     </section>
+  );
+}
+
+function AiRow({ t, ai }: { t: Copy; ai: NonNullable<Row["ai"]> }) {
+  return (
+    <small className="rv-ai-row">
+      <span>
+        {t("AI estimate · Unverified", "एआई अनुमान · अपुष्ट", "एआय अंदाज · अप्रमाणित")}
+        {ai.confidence != null && ` · ${Math.round(ai.confidence * 100)}%`}
+        {ai.sentiment && ai.sentiment !== "UNKNOWN" && ` · ${ai.sentiment.toLowerCase()}`}
+      </span>
+      {ai.summary && <span>{ai.summary}</span>}
+      {ai.reason && <span>{t("Rule", "नियम", "नियम")}: {ai.reason}</span>}
+      {ai.duplicates.length > 0 && (
+        <span>{t("Possible duplicate of", "संभावित दोहराव", "संभाव्य पुनरावृत्ती")} {ai.duplicates.slice(0, 3).join(", ")}</span>
+      )}
+    </small>
   );
 }
 
@@ -663,7 +681,7 @@ export function ResolutionPortal({
                           aria-pressed={!admin && !operations && tab === k}
                           onClick={() => filter(k)}
                         >
-                          <b>{k === "all" ? all : (counts[k] ?? 0)}</b>
+                          <b>{k === "all" ? all : (counts[k] ?? 0) + (k === "DISPUTED" ? (counts.APPEAL ?? 0) : 0)}</b>
                           {k==="all" ? person==="worker"?t("All visits","सभी दौरे","सर्व भेटी"):t("All reports","सभी शिकायतें","सर्व तक्रारी")
                             : person==="officer"&&k==="VERIFY"?t("Check work","काम जाँचें","काम तपासा")
                             : person==="worker"&&k==="ALLOCATED"?t("To start","शुरू करें","सुरू करा")
@@ -882,6 +900,7 @@ export function ResolutionPortal({
                             <span>
                               {word(t, r.stage)} · {dueDate(t,r.due)}
                             </span>
+                            {r.ai && <AiRow t={t} ai={r.ai} />}
                           </button>
                         ))}
                         {!row && <p>{t("No matching work.", "कोई कार्य नहीं।", "काम नाही.")}</p>}

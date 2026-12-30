@@ -856,3 +856,11 @@
     flex-grow: 1;
   }
 }
+
+.rv-ai-row {
+  display: grid;
+  gap: 2px;
+  border-left: 3px solid var(--pc-teal);
+  padding-left: 8px;
+  overflow-wrap: anywhere;
+}

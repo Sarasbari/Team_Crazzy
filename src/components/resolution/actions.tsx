@@ -5,8 +5,9 @@ import { LinkedTasks } from "./linked-tasks";
 import {dueDate,staffName} from "./staff-copy";
 import {IntakeBrief} from "./intake-brief";
 import {publicLabel} from "../citizen/public-label";
-import { caseHeading } from "@/lib/i18n/catalog";
-import { useEffect, useState } from "react";
+import { caseHeading, catalogLabel } from "@/lib/i18n/catalog";
+import { SENSITIVE_CATEGORY_IDS } from "@/lib/constants/enums";
+import { Fragment, useEffect, useState } from "react";
 import {
   api,
   actionLabel,
@@ -30,6 +31,14 @@ import {RoutingReview} from "./staff-tools";
 import {actions,proposals} from "@/lib/engines/staff-actions";
 import {CaseGuide} from "./case-guide";
 export {actions};
+const instructionLabel = (t: Copy, action: NonNullable<Row["instructions"]>[number]["action"]) =>
+  ({
+    ASSIGN: t("Officer’s instructions", "अधिकारी के निर्देश", "अधिकाऱ्यांच्या सूचना"),
+    ALLOCATE: t("Department’s instructions", "विभाग के निर्देश", "विभागाच्या सूचना"),
+    REWORK: t("Sent back for rework", "दोबारा काम के लिए लौटाया", "पुन्हा कामासाठी परत पाठवले"),
+    REINSPECT: t("Reinspection ordered", "दोबारा जाँच का आदेश", "पुन्हा तपासणीचा आदेश"),
+    SEND_BACK: t("Sent back for rework", "दोबारा काम के लिए लौटाया", "पुन्हा कामासाठी परत पाठवले"),
+  })[action];
 export function CaseActions({
   desk,
   row,
@@ -52,8 +61,10 @@ export function CaseActions({
   const [hours, setHours] = useState(48);
   const [outcome, setOutcome] = useState("UNKNOWN");
   const [note, setNote] = useState("");
-  const def = catalog.categories.find((c) => c.id === row.category)?.department;
+  const [category, setCategory] = useState(row.category);
+  const def = catalog.categories.find((c) => c.id === category)?.department;
   const [dept, setDept] = useState(def);
+  const recategorised = action === "ASSIGN" && category !== row.category;
   const [clips,saveClips]=useState<Attachment[]>([]);
   const [exception,setException]=useState("");
   const mode=catalog.categories.find((c) => c.id === row.category)?.evidence;
@@ -105,7 +116,7 @@ export function CaseActions({
       "ADMIN_CLOSE",
       "ESCALATE",
     ].includes(action) ||
-    (action === "ASSIGN" && (dept !== def || ["C028", "C029"].includes(row.category))) ||
+    (action === "ASSIGN" && (recategorised || dept !== def || ["C028", "C029"].includes(category))) ||
     (action === "ALLOCATE" && relation === "REINSPECT");
   const needSite =
     action === "ALLOCATE" &&
@@ -118,6 +129,8 @@ export function CaseActions({
     saveClips([]);setException("");setAction(a);
     dirty(!!a);
     setNote("");
+    setCategory(row.category);
+    setDept(catalog.categories.find((c) => c.id === row.category)?.department);
     setKey(crypto.randomUUID());
     setImage("");
     setDevice(undefined);
@@ -144,6 +157,7 @@ export function CaseActions({
         ...(action==="VERIFY"&&release.before&&release.after?{publish:true,masks}:{}),
         ...(action === "CHECK" ? { hours, outcome } : {}),
         ...(action === "ASSIGN" ? { department: dept } : {}),
+        ...(recategorised ? { category } : {}),
         ...(action === "ALLOCATE" ? { worker } : {}),
         ...(needSite ? { site, relation } : {}),
         ...(action==="SUBMIT"?{clip:clips[0]?.src,exception:repair||!missing.length?undefined:exception}:{}),
@@ -152,7 +166,12 @@ export function CaseActions({
       begin("");
       reload();
     } catch (e) {
-      setError(explain(e, t));
+      const held = !quick && ["VERIFY", "UPHOLD"].includes(action) && e instanceof Error && e.message === "422";
+      setError(held
+        ? t("Not completed. If “Repair evidence check” shows a hold, record why you accept the evidence first. No changes saved.",
+            "पूरा नहीं हुआ। यदि “मरम्मत प्रमाण जाँच” में रोक दिखे, तो पहले स्वीकार करने का कारण दर्ज करें। कोई बदलाव सहेजा नहीं गया।",
+            "पूर्ण झाले नाही. “दुरुस्ती पुरावा तपासणी” मध्ये रोक दिसल्यास आधी स्वीकारण्याचे कारण नोंदवा. कोणताही बदल जतन झाला नाही.")
+        : explain(e, t));
     } finally {
       setBusy(false);
     }
@@ -255,8 +274,16 @@ export function CaseActions({
         )}
         </dl>
       </details>
+      {!!row.instructions?.length&&<dl>
+        {row.instructions.map((item) => (
+          <Fragment key={item.at + item.action}>
+            <dt>{instructionLabel(t, item.action)} · {date(item.at, t)}</dt>
+            <dd>{item.note}</dd>
+          </Fragment>
+        ))}
+      </dl>}
       {(row.note||row.proof||row.deadline)&&<dl>
-        {row.note && (
+        {row.note && !row.instructions?.some((item) => item.note === row.note) && (
           <>
             <dt>{t("Note", "नोट", "टीप")}</dt>
             <dd>{row.note}</dd>
@@ -461,6 +488,26 @@ export function CaseActions({
                     {word(t, k)}
                   </option>
                 ))}
+              </select>
+            </label>
+          )}
+          {action === "ASSIGN" && !row.protected && (
+            <label>
+              {t("Type of problem", "समस्या का प्रकार", "समस्येचा प्रकार")}
+              <select
+                value={category}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setDept(catalog.categories.find((c) => c.id === e.target.value)?.department);
+                }}
+              >
+                {catalog.categories
+                  .filter((c) => c.id === row.category || !(SENSITIVE_CATEGORY_IDS as readonly string[]).includes(c.id))
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {catalogLabel(t, c.id, c.name)}
+                    </option>
+                  ))}
               </select>
             </label>
           )}

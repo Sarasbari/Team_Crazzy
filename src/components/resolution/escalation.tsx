@@ -79,7 +79,7 @@ function History({
       <p>
         {t("Filed", "दर्ज", "नोंद")} {date(filed, t)} · {t("age", "आयु", "वय")} {ageInDays(filed)}{" "}
         {t("days", "दिन", "दिवस")}
-        {originalDue && ` · ${t("original deadline", "मूल समय सीमा", "मूळ मुदत")} ${date(originalDue, t)}`}
+        {originalDue && ` · ${t("service deadline", "सेवा की समय सीमा", "सेवेची मुदत")} ${date(originalDue, t)}`}
       </p>
       <ol>
         {steps.map((step) => (
@@ -90,8 +90,8 @@ function History({
             {triggerName(t, step.trigger)}
             {step.trigger === "DISPUTE" && step.reason && `: ${step.reason}`}
             <br />
-            {step.previousDue && `${t("Earlier deadline", "पिछली समय सीमा", "आधीची मुदत")} ${date(step.previousDue, t)}`}
-            {step.due && ` → ${t("new deadline", "नई समय सीमा", "नवीन मुदत")} ${date(step.due, t)}`}
+            {step.previousDue && `${t("Deadline before this step", "इस चरण से पहले की समय सीमा", "या टप्प्यापूर्वीची मुदत")} ${date(step.previousDue, t)}`}
+            {step.due && ` → ${t("this officer must act by", "इस अधिकारी को तब तक कार्रवाई करनी है", "या अधिकाऱ्याने तोपर्यंत कार्यवाही करावी")} ${date(step.due, t)}`}
           </li>
         ))}
       </ol>
