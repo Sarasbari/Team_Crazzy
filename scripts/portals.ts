@@ -288,6 +288,7 @@ async function main() {
     "resolution_erasure_log",
     "resolution_events",
     "resolution_evidence",
+    "resolution_followups",
     "resolution_evidence_ai",
     "resolution_evidence_decisions",
     "resolution_evidence_policy",
@@ -320,6 +321,7 @@ async function main() {
     "assign_grievance_tx",
     "case_task",
     "evidence_check",
+    "followup_check",
     "resolution_photo",
     "citizen_account",
     "civic_intelligence",
@@ -1165,12 +1167,22 @@ async function main() {
             }
             headers.set("content-type", "application/json");
           }
+        } else if (citizen && req.method === "POST" && path === "/api/v1/resolution/followup") {
+          body = "";
+          req.setEncoding("utf8");
+          for await (const part of req) {
+            body += part;
+            if (body.length > 500) return res.writeHead(413).end();
+          }
+          headers.set("content-type", "application/json");
+          headers.set("x-receipt-token", String(req.headers["x-receipt-token"] ?? ""));
         } else if (
           req.method === "POST" &&
           ((role === "admin" && path === "/api/v1/resolution/policy") ||
             (communityStaff && path === "/api/v1/resolution/safety") ||
             ((communityStaff || role === "department") && path === "/api/v1/resolution/tasks") ||
-            ((role === "officer" || role === "department") && path === "/api/v1/resolution/evidence"))
+            ((role === "officer" || role === "department") && path === "/api/v1/resolution/evidence") ||
+            (role === "officer" && path === "/api/v1/resolution/followup"))
         ) {
           body = "";
           req.setEncoding("utf8");
