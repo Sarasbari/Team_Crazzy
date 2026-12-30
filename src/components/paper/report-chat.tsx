@@ -4,6 +4,7 @@ import {Mic,Paperclip,Volume2,Send,MessagesSquare} from "lucide-react";
 import type {useAutoCategory} from "./issues";
 import {splitIssues} from "./issues";
 import {reportFields} from "@/lib/engines/report-chat";
+import {appendAnswer,isFinish,reportLabels,reportOptions,reportQuestions} from "@/lib/engines/report-prompts";
 import type {useVoiceRecorder} from "../citizen/use-voice-recorder";
 export type Turn={speaker:"assistant"|"citizen";body:string;at:string;via:"text"|"voice"|"prompt"};
 export function useDialogue(){
@@ -36,31 +37,23 @@ export function ReportChat({ai,split,text,t,limit,site,category,change,dialogue,
  const [local,skip]=useState<string[]>([]);
  const skipped=skips??local;
  const fields=reportFields(text,site,category||suggestion,skipped);
- const questions={
-  start:t("What happened? Type or speak in your own words.","क्या हुआ? लिखें या बोलें।","काय झाले? लिहा किंवा बोला."),
-  location:t("Which village, ward or landmark?","गाँव, वार्ड या पहचान बताएं।","गाव, प्रभाग किंवा खूण सांगा."),
-  since:t("When did this start?","यह कब शुरू हुआ?","हे कधी सुरू झाले?"),
-  impact:t("How many people or households are affected?","कितने लोग या घर प्रभावित हैं?","किती लोक किंवा घरे प्रभावित आहेत?"),
-  extra:t("Anything else? Check the draft before confirming.","कुछ और? दर्ज करने से पहले मसौदा देखें।","आणखी काही? नोंदणीपूर्वी मसुदा तपासा.")
- };
- const labels={start:"",location:t("Location","स्थान","ठिकाण"),since:t("Since","शुरुआत","सुरुवात"),impact:t("Impact","प्रभाव","परिणाम"),extra:""};
+ const questions=reportQuestions(t);
+ const labels=reportLabels(t);
  const step=fields.next;
  const count=split?ai.answer?.issues.length??splitIssues(text).length:0;
  const finished=skipped.includes("done");
  const ready=ai.pending||!!count||finished||(ai.answer?.ready??(step==="extra"));
  const prompt=ai.pending?t("Reading your message…","आपका संदेश पढ़ रहे हैं…","तुमचा संदेश वाचत आहोत…"):ai.answer?.reply&&!finished&&!split&&ai.answer.issues.length===1?ai.answer.reply:count?t("I made a draft for each problem. You can edit them below.","अलग समस्याएँ मिलीं। हर शिकायत जाँचें।","वेगवेगळ्या समस्या आढळल्या. प्रत्येक तक्रार तपासा."):ready?t("Your draft is ready. Review it before sending.","मसौदा तैयार है। भेजने से पहले देखें।","मसुदा तयार आहे. पाठवण्याआधी तपासा."):questions[step];
- const options=ai.answer?[...new Set(ai.answer.suggestions)]:step==="since"?[t("Today","आज","आज"),t("Yesterday","कल","काल"),t("Three days","तीन दिन","तीन दिवस")]:step==="impact"?[t("My household","मेरा घर","माझे घर"),t("Several families","कई परिवार","अनेक कुटुंबे")]:[];
+ const options=ai.answer?[...new Set(ai.answer.suggestions)]:reportOptions(step,t);
  const stamp=()=>new Date().toISOString();
  const add=(value=reply,omit=false)=>{
-   const finish=/^(done|submit|that's all|बस|एवढेच)[.! ]*$/i.test(value.trim())&&!!text;
+   const finish=isFinish(value)&&!!text;
    const label=ai.answer||ready||omit||finish||splitIssues(text+"\n"+value).length?"":labels[step];
-   const next=[text.trim(),(label?label+": ":"")+value.trim()].filter(Boolean).join("\n");
+   const {next,updated}=appendAnswer(text,value,label);
    if(!value.trim()||(!omit&&!finish&&next.length>limit))return;
    log(old=>[...old,{speaker:"assistant",body:prompt,at:stamp(),via:"prompt"},{speaker:"citizen",body:value.trim(),at:stamp(),via:spoken?"voice":"text"}]);
    set("");mark(false);keep("");
    if(omit||finish){(onSkip??skip)([...skipped,finish||ai.answer?"done":step]);return}
-   const corrected=/^(?:actually|correction|sorry|खरं तर|दरअसल)/i.test(value.trim())&&reportFields(value).since;
-   const updated=corrected&&fields.since?text.replace(fields.since,corrected):next;
    change(updated);check?.(updated);
  };
  const send=()=>add();
