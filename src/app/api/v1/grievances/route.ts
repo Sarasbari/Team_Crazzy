@@ -1,11 +1,6 @@
 import { citizenId } from "@/lib/auth/citizen";
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import {
-  inferTalukaFromLocality,
-  normalizeLocality,
-  normalizeTaluka,
-} from "@/lib/constants/nanded";
 import { rejectOversizedBody } from "@/lib/http/guards";
 import {
   applyRateLimitHeaders,
@@ -14,8 +9,7 @@ import {
 } from "@/lib/http/rate-limit-redis";
 import { jsonError } from "@/lib/http/responses";
 import { digest, newReceipt } from "@/lib/auth/receipt";
-import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
-import { flagInjection } from "@/lib/ai/injection-log";
+import { createIntake } from "@/lib/services/intake";
 import {
   createGrievanceRequestSchema,
   createGrievanceResponseSchema,
@@ -66,13 +60,6 @@ export async function POST(request: Request) {
     idempotencyKey = idem.data;
   }
 
-  const { complaint_text, language, broad_location_taluka, broad_location_locality } =
-    parsed.data;
-
-  const normalizedLocality = normalizeLocality(broad_location_locality);
-  const normalizedTaluka =
-    normalizeTaluka(broad_location_taluka) ?? inferTalukaFromLocality(normalizedLocality);
-
   const supabase = getSupabaseAdmin();
 
   const actor=await citizenId(supabase,request);
@@ -83,32 +70,18 @@ export async function POST(request: Request) {
   if (request.headers.get("x-citizen-confirmed") !== "1")
     return jsonError("Review the draft before submitting.", 422, "CONFIRMATION_REQUIRED");
   const receipt = newReceipt(request);
-  const screen = runPreLlmSafetyScreen(complaint_text);
-  const { data, error } = await supabase.rpc("create_intake", {
-    p_key: idempotencyKey ? "intake:" + digest(actor+":"+idempotencyKey) : null,
-    p_hash: digest(JSON.stringify(parsed.data)),
-    p_row: {
-      complaint_text,
-      language: language ?? null,
-      broad_location_taluka: broad_location_taluka ?? normalizedTaluka,
-      broad_location_locality: broad_location_locality ?? normalizedLocality,
-      normalized_taluka: normalizedTaluka,
-      normalized_locality: normalizedLocality,
-      receipt_hash: digest(receipt),
-      sensitive: screen.pre_screen_sensitive || request.headers.get("x-protected-dictation")==="1",
-      identity_hiding: true,
-      data_origin: "LIVE",
-      status: "Submitted",
-      workflow_stage: "ANALYSIS_PENDING",
-      ai_auto_closed: false,
-    },
+  const { data, error } = await createIntake(supabase, {
+    actor,
+    idempotencyKey,
+    input: parsed.data,
+    receipt,
+    protectedDictation: request.headers.get("x-protected-dictation") === "1",
   });
   if (error || !data) {
     if (error?.code === "23505")
       return jsonError("Submission key already used.", 409, "KEY_CONFLICT");
     return jsonError("Could not save complaint. Retry with the same key.", 500, "DB_ERROR");
   }
-  await flagInjection(supabase, data.grievance_id, "complaint", [complaint_text]);
   // A replay never issues a replacement credential to a holder of the key alone.
   const { receipt_hash, ...result } = data;
   const payload = result.deduplicated

@@ -4,27 +4,12 @@ import {relevantTurns,type Exchange} from "@/lib/engines/dialogue";
 import {Check} from "./evidence-check";
 import {api,type Copy} from "../resolution/model";
 import {suggestCategory} from "./desk-notes";
+import {splitIssues} from "@/lib/engines/split-issues";
 import {reportFields} from "@/lib/engines/report-chat";
 import type {Attachment} from "../citizen/evidence";
 import {catalogLabel} from "@/lib/i18n/catalog";
 
-// What a burst or leaking pipe does is the same failure, not a second report.
-const effects:Record<string,string[]>={C003:["C004","C027"]};
-
-export function splitIssues(text:string){
- const parts=text.split(/(?:\s+(?:and also|also|and|आणि|और|तसेच|plus)\s+|[।.!?;]\s*|\n+)/iu).map(x=>x.trim()).filter(Boolean);
- const items:{body:string;category:string}[]=[];
- let prefix="";
- for(const part of parts){
-  const id=/^(Location|Since|Impact|स्थान|ठिकाण|शुरुआत|सुरुवात|प्रभाव|परिणाम):/.test(part)?undefined:suggestCategory(part);
-  const last=items.at(-1);
-  if(id&&last?.category!==id&&!effects[last?.category??""]?.includes(id)&&!(last&&/because|due to|caus(?:ing|es)|as a result|जिससे|त्यामुळे/i.test(part))){
-    items.push({body:prefix+part,category:id});prefix="";
-  }else if(last)last.body+="\n"+part;
-  else prefix+=part+" ";
- }
- return items.length>1?items:[];
-}
+export {splitIssues};
 export type Issue={hint?:string;body:string;category:string;receipt?:string;secret?:string};
 type Props={initial?:Issue[];turns:Exchange[];update:React.Dispatch<React.SetStateAction<Attachment[]>>;text:string;t:Copy;files:Attachment[];catalog:{id:string;name:string}[];language:string;demo?:boolean;access?:string;protectedVoice:boolean;merge:()=>void;pending:boolean};
 export function Issues({initial,turns,update,text,t,files,catalog,language,demo,access,protectedVoice,merge,pending}:Props){
