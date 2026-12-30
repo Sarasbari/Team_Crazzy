@@ -65,11 +65,15 @@ test("an answered case waits for the citizen and keeps the AI as its actor", asy
   for (const { result } of logs)
     for (const key of ["actor", "model", "confidence", "timestamp", "reasoning"]) assert.ok(result[key] != null, key);
 
-  const [extras] = await f.query<{ result: { automated: boolean; messages: { channel: string }[] } }>(
+  const [extras] = await f.query<{ result: { automated: boolean; messages: { channel: string; kind: string }[] } }>(
     "select receipt_extras($1,$2) result", [id, HASH]);
   const { result } = extras!;
   assert.equal(result.automated, true);
-  assert.deepEqual([...new Set(result.messages.map((m) => m.channel))].sort(), ["EMAIL", "WHATSAPP"]);
+  assert.deepEqual(
+    result.messages.filter((m) => m.kind === "ANSWERED").map((m) => m.channel).sort(),
+    ["EMAIL", "WHATSAPP"],
+    "an automatic answer asks the citizen to act",
+  );
 });
 
 test("a dispute reopens the same case and escalates it", async (t) => {
@@ -125,7 +129,7 @@ test("contacts are opt-in and protected reports are never messaged", async (t) =
     "a backlog is cleared in one pass");
   await save(open);
   const claimed = await claim();
-  assert.deepEqual(claimed.map((m) => m.channel).sort(), ["EMAIL", "WHATSAPP"]);
+  assert.deepEqual(claimed.map((m) => m.channel), ["EMAIL"], "opting in is confirmed by email only");
   assert.deepEqual(await claim(), [], "a claimed message is not handed out twice");
 
   const secret = await f.file("C017");
