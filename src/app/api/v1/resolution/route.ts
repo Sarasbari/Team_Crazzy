@@ -23,7 +23,6 @@ import {
 import {
   type LiveRole,
 } from "@/lib/live-portals";
-import { createLiveNoAuthSession } from "@/lib/live-no-auth-db";
 import { portalSession } from "@/lib/auth/portal-session";
 
 function applyStaffCookie(
@@ -44,17 +43,6 @@ function applyStaffCookie(
     ...(role&&isLocalhost?{domain:"localhost"}:{}),
   });
 }
-async function mintLiveNoAuthSession(
-  role:LiveRole,
-  scope:(token:string)=>string,
-  memberId?:string
-){
-  const token=randomBytes(32).toString("hex");
-  const scoped=scope(token);
-  const picked=await createLiveNoAuthSession(role,scoped,memberId);
-  if(!picked)return null;
-  return {member:picked,token,session:scoped};
-}
 /** What the citizen typed, before restricted turns are removed from the saved chat. */
 const citizenTurns=(turns?:readonly {speaker:string;body:string}[])=>
   (turns??[]).filter(turn=>turn.speaker==="citizen").map(turn=>turn.body);
@@ -62,27 +50,8 @@ const reply = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 export async function GET(request: NextRequest) {
   if (!resolutionEnabled()) return reply({ enabled: false, authenticated: false }, 200);
-  const {session,role,cookie,scope,isLocalhost,noAuth}=portalSession(request);
-  if(session&&/^[a-f0-9]{64}$/.test(session)){
-    return reply({enabled:true,authenticated:true});
-  }
-  if(noAuth&&role){
-    try{
-      const minted=await mintLiveNoAuthSession(role,scope);
-      if(minted){
-        const response=reply({enabled:true,authenticated:true,autoAuth:true});
-        applyStaffCookie(response,cookie,minted.token,role,false,isLocalhost);
-        return response;
-      }
-      return reply({enabled:true,authenticated:false,noAuthError:true});
-    }catch{
-      return reply({enabled:true,authenticated:false,noAuthError:true});
-    }
-  }
-  return reply({
-    enabled: true,
-    authenticated: false,
-  });
+  const {session}=portalSession(request);
+  return reply({enabled:true,authenticated:Boolean(session)});
 }
 export async function POST(request: NextRequest) {
   if (!resolutionEnabled()) return reply({}, 404);
@@ -107,27 +76,10 @@ export async function POST(request: NextRequest) {
     operation=op;
     let params: Record<string, unknown> = { ...input };
     const local = training();
-    const {session:existingSession,role,cookie,scope,isLocalhost,noAuth}=portalSession(request);
-    let session=existingSession;
-    let mintedToken:string|undefined;
-    const respond=(data:unknown,status=200)=>{
-      const response=reply(data,status);
-      if(mintedToken)applyStaffCookie(response,cookie,mintedToken,role,local,isLocalhost);
-      return response;
-    };
+    const {session,role,cookie,scope,isLocalhost}=portalSession(request);
+    // A desk port belongs to one role: changing role there means signing in at that desk.
     const citizenOps=["demo_intake","comparison","track","enroll","respond","subscribe"];
-    if(noAuth&&role&&!session&&!["login","logout","draft","mine","interest","community",...citizenOps].includes(op)){
-      const minted=await mintLiveNoAuthSession(role,scope);
-      if(minted){
-        session=minted.session;
-        mintedToken=minted.token;
-      }
-    }
-    if(role&&op==="switch"){
-      if(!session)return respond({},401);
-      const switched=await resolutionRpc(digest(session),"switch",{member:body.member});
-      return respond(switched);
-    }
+    if(role&&op==="switch")return reply({},403);
     if(role&&op==="outcomes")params.source="LIVE";
     if(op==="draft"){
       if(body.notices){
@@ -174,6 +126,25 @@ export async function POST(request: NextRequest) {
     }
     if(op==="community"||op==="interest")params.source=local?"SYNTHETIC_DEMO":"LIVE";
     if(op==="community"||op==="interest")return reply(await resolutionRpc("",op,params));
+    if (body.op === "signin") {
+      // The practice demo signs in with its presenter code instead.
+      if (local) return reply({}, 403);
+      const limited = enforceRateLimit(request, "resolution-signin", { limit: 12, windowMs: 60000 });
+      if (limited) return limited;
+      const token = randomBytes(32).toString("hex");
+      const { data, error } = await getSupabaseAdmin().rpc("staff_password_login", {
+        p_username: body.username,
+        p_password: body.password,
+        p_role: role ?? null,
+        p_session: digest(scope(token)),
+      });
+      if (error) throw error;
+      if (data.error) return reply({}, data.error === "locked" ? 423 : data.error === "wrong_desk" ? 403 : 401);
+      if (session) await resolutionRpc(digest(session), "logout", {});
+      const response = reply({ role: data.role });
+      applyStaffCookie(response, cookie, token, role, local, isLocalhost);
+      return response;
+    }
     if (op === "login") {
       const limit = enforceRateLimit(request, "resolution-login", {
         limit: local && session ? 100 : 12,
@@ -196,13 +167,6 @@ export async function POST(request: NextRequest) {
         }
         const codes = JSON.parse(process.env.RESOLUTION_CODES ?? "{}");
         secret = Object.hasOwn(codes, body.member) ? codes[body.member] : undefined;
-      } else if (noAuth && role && !body.credential) {
-        const minted = await mintLiveNoAuthSession(role, scope, body.member);
-        if (!minted) return reply({}, 403);
-        if (session) await resolutionRpc(digest(session), "logout", {});
-        const response = reply({ role: minted.member.role });
-        applyStaffCookie(response, cookie, minted.token, role, local, isLocalhost);
-        return response;
       }
       if (typeof secret !== "string" || secret.length < 32) return reply({}, 401);
       const token = randomBytes(32).toString("hex");
@@ -210,6 +174,10 @@ export async function POST(request: NextRequest) {
         member: body.member,
         session: digest(scope(token)),
       });
+      if (role && data.role !== role) {
+        await resolutionRpc(digest(scope(token)), "logout", {});
+        return reply({}, 403);
+      }
       if (session) await resolutionRpc(digest(session), "logout", {});
       const response = reply(data);
       applyStaffCookie(response, cookie, token, role, local, isLocalhost);
@@ -224,6 +192,11 @@ export async function POST(request: NextRequest) {
     const citizen = citizenOps.includes(op);
     const secret = citizen ? request.headers.get("x-receipt-token") : session;
     if (!secret || !/^[a-f0-9]{64}$/.test(secret)) return reply({}, 401);
+    if (body.op === "account") {
+      const { data, error } = await getSupabaseAdmin().rpc("staff_account", { p_auth: digest(secret), p_input: input });
+      if (error) throw error;
+      return reply(data);
+    }
     if(body.op==="subscribe"){
       const limited=enforceRateLimit(request,"subscribe",{limit:6,windowMs:60000});
       if(limited)return limited;
@@ -232,7 +205,7 @@ export async function POST(request: NextRequest) {
       if(error)throw error;
       const {deliverCitizenMessages}=await import("@/lib/services/citizen-delivery");
       await deliverCitizenMessages();
-      return respond(data);
+      return reply(data);
     }
     if(op==="staff_chat"||op==="staff_voice"){
       const limited=enforceRateLimit(request,op,{limit:18,windowMs:60000});
@@ -271,13 +244,13 @@ export async function POST(request: NextRequest) {
     }
     if(body.op==="related"||body.op==="link"){
       const {relatedDetail,reviewMatch}=await import("@/lib/services/related-reports");
-      return respond(body.op==="related"
+      return reply(body.op==="related"
         ?await relatedDetail(digest(secret),body.report)
         :await reviewMatch(digest(secret),body.report,body.other,body.decision));
     }
     if(body.op==="checklist"||body.op==="tick"){
       const {readChecklist,saveChecklist}=await import("@/lib/services/work-checklist");
-      return respond(body.op==="checklist"
+      return reply(body.op==="checklist"
         ?await readChecklist(digest(secret),body.report)
         :await saveChecklist(digest(secret),body.report,body.since,body.done));
     }
@@ -437,20 +410,20 @@ export async function POST(request: NextRequest) {
     const result = completion
       ? await resolutionPhoto(digest(secret), params)
       : await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
-    if(role&&op==="list"&&result?.role!==role)return respond({},403);
+    if(role&&op==="list"&&result?.role!==role)return reply({},403);
     // Only after the database accepted the citizen's receipt for this action.
     if(body.op==="respond")await flagInjection(getSupabaseAdmin(),body.report,"follow_up",[body.note]);
     if(body.op==="enroll")await flagInjection(getSupabaseAdmin(),body.report,"follow_up",citizenTurns(body.dialogue));
     if(op==="track" && result && typeof body.report==="string"){
       const {data,error}=await getSupabaseAdmin().rpc("receipt_activity",{p_id:body.report,p_hash:digest(secret)});
       const extras=await getSupabaseAdmin().rpc("receipt_extras",{p_id:body.report,p_hash:digest(secret)});
-      return respond({...result,updates:error?null:data,...(extras.error?{}:extras.data)});
+      return reply({...result,updates:error?null:data,...(extras.error?{}:extras.data)});
     }
     if(op==="list"&&result?.role==="officer"){
       const {attachRelated}=await import("@/lib/services/related-reports");
-      return respond(await attachRelated(result));
+      return reply(await attachRelated(result));
     }
-    return respond(result);
+    return reply(result);
   } catch (e) {
     const code = (e as { code?: string }).code;
     const status =
