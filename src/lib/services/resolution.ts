@@ -97,7 +97,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
   z.strictObject({op:z.literal("mine"),report}),
   z.strictObject({op:z.literal("interest"),id:z.uuid(),kind:z.enum(["follow","affected"]),enabled:z.boolean()}),
   z.strictObject({op:z.literal("community"),offset:z.int().nonnegative(),search:z.string().max(80),view:z.enum(["all","resolved","active","following"])}),
-  z.strictObject({op:z.literal("dashboard")}),
+  z.strictObject({op:z.literal("dashboard"),history:z.boolean().optional()}),
   z.strictObject({ op: z.literal("site_view"), report }),
   z.strictObject({ op: z.literal("related"), report }),
   z.strictObject({ op: z.literal("checklist"), report }),

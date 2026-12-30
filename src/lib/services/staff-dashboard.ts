@@ -15,6 +15,16 @@ export async function staffDashboard(local:boolean,judge:boolean,load:(source:So
   return {...board,items:[...board.items,clock],limited:board.limited||rehearsal.limited};
 }
 
+// The Collector may also see the sample history beside live work. Each row says
+// which it is, so the screen can show live work alone.
+export async function withHistory(board:Result,load:(source:Source)=>Promise<Result>):Promise<Result>{
+  const past=await load("SYNTHETIC_DEMO");
+  return {...board,limited:board.limited||past.limited,items:[
+    ...board.items.map(item=>({...item,live:true})),
+    ...past.items.map(item=>({...item,live:false})),
+  ]};
+}
+
 type Counts=Record<string,number|null>;
 type Breakdown={department:string|null;reports:number;closed:number;waiting:number;disputed:number};
 type Outcomes={reports:number;as_of:string;breakdown:Breakdown[]};

@@ -1,4 +1,5 @@
-import {judgeOutcomes,staffDashboard} from "@/lib/services/staff-dashboard";
+import {judgeOutcomes,staffDashboard,withHistory} from "@/lib/services/staff-dashboard";
+import {withReportDates} from "@/lib/services/report-dates";
 import {taskQueue} from "@/lib/engines/staff-queue";
 import {redactTurns} from "@/lib/engines/dialogue";
 import { citizenId } from "@/lib/auth/citizen";
@@ -422,11 +423,16 @@ export async function POST(request: NextRequest) {
     }
     if(op==="dashboard"){
       const auth=digest(secret);
-      return reply(await staffDashboard(local,judge,async source=>{
+      const read=async(source:"LIVE"|"SYNTHETIC_DEMO")=>{
         const board=await resolutionRpc(auth,"dashboard",{source});
         const {data,error}=await getSupabaseAdmin().rpc("district_interventions",{p_auth:auth,p_source:source});
         return {...board,limited:!!error,items:board.items.map((item:{id:string})=>({...item,...data?.[item.id]}))};
-      }));
+      };
+      const board=await staffDashboard(local,judge,read);
+      if(!("history" in body&&body.history))return reply(board);
+      // A training desk already holds only sample reports.
+      const full=local?board:await withHistory(board,read);
+      return reply({...full,items:await withReportDates(full.items)});
     }
     const result = completion
       ? await resolutionPhoto(digest(secret), params)
