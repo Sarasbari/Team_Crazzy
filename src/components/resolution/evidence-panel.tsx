@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
 
+import { completionBlockers } from "@/lib/engines/capture";
 import { trainingHeaders, type Copy } from "./model";
 
 interface Finding {
@@ -156,7 +157,18 @@ export function EvidencePanel({ report, t }: { report: string; t: Copy }) {
           "या तपासण्या दुरुस्ती किंवा फसवणूक सिद्ध करत नाहीत.",
         )}
       </small>
-      {data.decision ? (
+      {completionBlockers(data.photos).length > 0 && ["VERIFY", "APPEAL"].includes(data.stage) ? (
+        <p role="alert">
+          <strong>
+            {t("These photos cannot complete the case.", "इन फ़ोटो से मामला पूरा नहीं हो सकता।", "या फोटोंवर प्रकरण पूर्ण करता येत नाही.")}
+          </strong>{" "}
+          {t(
+            "Send it back for rework. The worker must take new photos with the app camera at the site.",
+            "इसे दोबारा काम के लिए लौटाएँ। कर्मचारी को स्थल पर ऐप के कैमरे से नए फ़ोटो लेने होंगे।",
+            "पुन्हा कामासाठी परत पाठवा. कर्मचाऱ्याने स्थळी ॲपच्या कॅमेऱ्याने नवीन फोटो घेणे आवश्यक आहे.",
+          )}
+        </p>
+      ) : data.decision ? (
         <p>
           <strong>{t("Accepted by", "स्वीकार किया", "स्वीकारले")} {data.decision.reviewer}: </strong>
           {data.decision.reason}

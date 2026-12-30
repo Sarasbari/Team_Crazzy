@@ -1154,7 +1154,7 @@ export function CitizenFlow({
                           onApplyPreset={applySamplePreset}
                         />
                         {resolution && <>
-                          <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={copy} />
+                          <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={copy} protect={offDevice} />
                           <p>
                             {copy(
                               "Only the assigned team can see the location you agree to share. We leave it out of protected reports.",

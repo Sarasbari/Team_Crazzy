@@ -59,10 +59,16 @@ export async function policyOverview(): Promise<PolicyOverview> {
   };
 }
 
-export async function previewPolicy(
-  version: number,
-  uploaded: Partial<PolicyFiles>,
-): Promise<{ errors: PolicyError[]; preview: PolicyPreview | null }> {
+export interface PolicyCheck {
+  errors: PolicyError[];
+  preview: PolicyPreview | null;
+  /** Department names in the checked version, including ones not yet in force. */
+  names?: Record<string, string>;
+  /** Intake questions citizens would be asked that they are not asked today. */
+  questions?: string[];
+}
+
+export async function previewPolicy(version: number, uploaded: Partial<PolicyFiles>): Promise<PolicyCheck> {
   const next = parsePolicySnapshot(version, filesFor(version, uploaded));
   if (!next.ok) return { errors: next.errors, preview: null };
   const { version: active } = await policyOverview();
@@ -78,6 +84,8 @@ export async function previewPolicy(
   const rows = new Map(data.map((r) => [r.grievance_id as string, r]));
   return {
     errors: [],
+    names: Object.fromEntries([...next.snapshot.departments.values()].map((d) => [d.id, d.name])),
+    questions: [...next.snapshot.fields.values()].filter((f) => !current.snapshot.fields.has(f.id)).map((f) => f.prompt),
     preview: previewChanges(
       current.snapshot,
       next.snapshot,

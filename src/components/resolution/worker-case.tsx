@@ -2,7 +2,9 @@
 /** The field worker's job sheet: where to go, what to do, what proof to take, then finish. */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Camera, Check, CircleStop, Mic, Navigation, Ruler, Volume2 } from "lucide-react";
+import { CameraPick, type Shot } from "@/components/camera/camera";
 import { useVoiceRecorder } from "@/components/citizen/use-voice-recorder";
+import { farFromSpot } from "@/lib/engines/capture";
 import { instructionLines, jobStep, jobSteps, metersBetween, type JobStep } from "@/lib/engines/work-job";
 import { caseHeading } from "@/lib/i18n/catalog";
 import type { ChecklistState } from "@/lib/services/work-checklist";
@@ -156,6 +158,69 @@ function Travel({ t, row, place }: { t: Copy; row: Row; place: string }) {
     </div>
     {distance && <p role="status" className="oc-quiet">{distance}</p>}
   </>;
+}
+
+interface WorkerPhotoProps {
+  t: Copy;
+  row: Row;
+  kind: string;
+  /** The picture waiting to be confirmed. */
+  image: string;
+  /** Facts from the camera; absent until a shot is taken. */
+  shot?: Omit<Shot, "image">;
+  shoot: (shot: Shot) => void;
+}
+
+/** Takes the before or after photo with the camera, and says when and how close it was taken. */
+export function WorkerPhoto({ t, row, kind, image, shot, shoot }: WorkerPhotoProps) {
+  const [ghost, setGhost] = useState<string>();
+  const [spot, setSpot] = useState<{ latitude?: number | null; longitude?: number | null }>();
+  const before = kind === "after" ? row.photos?.find((photo) => photo.kind === "before")?.id : undefined;
+
+  useEffect(() => {
+    if (!before) return;
+    const controller = new AbortController();
+    api<{ image: string }>({ op: "image", report: row.report, image: before }, undefined, controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setGhost("data:image/jpeg;base64," + data.image); })
+      .catch(() => undefined); // The camera still works without the overlay.
+    return () => controller.abort();
+  }, [before, row.report]);
+
+  const pinned = row.hasSite && !row.protected;
+  useEffect(() => {
+    if (!pinned) return;
+    const controller = new AbortController();
+    api<{ latitude?: number | null; longitude?: number | null }>({ op: "site_view", report: row.report }, undefined, controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setSpot(data); })
+      .catch(() => undefined); // Only the distance line is missing.
+    return () => controller.abort();
+  }, [pinned, row.report]);
+
+  const location = shot?.location;
+  const meters = location && spot?.latitude != null && spot.longitude != null
+    ? metersBetween(location, { latitude: spot.latitude, longitude: spot.longitude })
+    : undefined;
+  const time = shot && new Date(shot.takenAt).toLocaleTimeString(t("en-IN", "hi-IN", "mr-IN"), { hour: "numeric", minute: "2-digit" });
+
+  return (
+    <div className="wk-helpers">
+      <CameraPick key={kind} t={t} autoOpen={!image} locate={!row.protected} ghost={before ? ghost : undefined}
+        label={image ? t("Retake photo", "फोटो फिर लें", "फोटो पुन्हा घ्या") : t("Open camera", "कैमरा खोलें", "कॅमेरा उघडा")}
+        shoot={shoot} />
+      {image && shot && <p role="status">
+        {t("Taken", "लिया गया", "घेतला")} {time}
+        {location
+          ? " · ±" + Math.round(location.accuracy) + " m"
+          : !row.protected && " · " + t("no location", "स्थान नहीं", "ठिकाण नाही")}
+        {meters !== undefined && " · " + t(`${meters} m from the complaint spot`, `शिकायत की जगह से ${meters} मी`, `तक्रारीच्या ठिकाणापासून ${meters} मी`)}
+      </p>}
+      {meters !== undefined && farFromSpot(meters, location?.accuracy) && <p className="wk-alert">
+        {t("This is far from the complaint spot. Retake it at the site, or say why in your note.",
+          "यह शिकायत की जगह से दूर है। स्थल पर फिर लें, या कारण लिखें।",
+          "हे तक्रारीच्या ठिकाणापासून दूर आहे. स्थळी पुन्हा घ्या, किंवा कारण लिहा.")}
+      </p>}
+    </div>
+  );
 }
 
 interface WorkerCardProps {

@@ -602,3 +602,54 @@
 .p9-mask{position:relative;width:fit-content;max-width:100%;cursor:crosshair}
 .p9-mask img{display:block;max-width:100%;height:auto!important;max-height:none!important;margin:0!important}
 .p9-mask i{position:absolute;width:20%;height:20%;background:#172d29}
+
+/* The Collector's overview: graphs and rule book. */
+.dv h2{margin:.1em 0 0}
+.dv .dv-note{margin:0 0 6px;color:#6b5843;font-size:14px}
+.dv-brief .dv-decisions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:14px 0 8px}
+.p9-board .dv-decisions article{display:grid;align-content:start;gap:4px;padding:16px;border-top:4px solid #cf582d}
+.p9-board .dv-decisions article:is([data-issue=risk],[data-issue=late]){border-top-color:#d8962f}
+.dv-decisions p{margin:0;font-size:14px}
+.p9-board .dv-decisions button{justify-self:start;margin-top:8px}
+.p9-board article.dv-card{padding:clamp(14px,2vw,24px)}
+.dv-card h3{margin-top:0}
+.dv-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.dv i{font-style:normal}
+.dv .dv-waiting{background:#cf582d}.dv .dv-working{background:#d8962f}.dv .dv-checking{background:#8a5f9e}.dv .dv-closed{background:#11584d}
+.dv-stack{display:flex;gap:2px;height:22px;border-radius:5px;overflow:hidden}
+.dv-stack i{display:block;flex-basis:0;min-width:3px}
+.dv-key{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
+.dv-stages{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.p9-board .dv-stages button{display:grid;gap:2px;justify-items:start;text-align:left;flex:1 1 130px}
+.dv-stages b{font:700 1.7rem Georgia,serif}
+.dv-months{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.p9-board .dv-months button{display:grid;gap:4px;justify-items:stretch;padding:4px 2px;border:0;background:none;box-shadow:none;border-radius:8px}
+.p9-board .dv-months button:hover{background:#efe7d4;color:#16483f}
+.dv-pair{display:flex;align-items:flex-end;justify-content:center;gap:2px;height:180px;border-bottom:1px solid #cfc4ac}
+.dv-pair i{display:block;width:min(40%,16px);border-radius:4px 4px 0 0}
+.dv-months small{text-align:center}
+.dv-legend{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 0;font-size:14px}
+.dv-map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.p9-board .dv-map button{display:grid;justify-items:center;gap:0;padding:5px 2px;border-radius:8px;font-size:12px;overflow:hidden}
+.p9-board .dv-map button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.p9-board .dv-map .dv-shade0{background:#f6f1e5}.p9-board .dv-map .dv-shade1{background:#e4efe9}.p9-board .dv-map .dv-shade2{background:#b9d6cb}
+.p9-board .dv-map .dv-shade3{background:#82b4a4;color:#10241f}.p9-board .dv-map .dv-shade4{background:#2f6f60;color:#fff}
+.p9-board .dv-map button:hover{outline:2px solid #173d35;outline-offset:-2px}
+.dv-departments{display:grid;gap:6px}
+.p9-board .dv-departments button{display:grid;grid-template-columns:minmax(0,13rem) minmax(0,1fr) 6rem;gap:12px;align-items:center;text-align:left;border:0;background:none;padding:4px 6px}
+.p9-board .dv-departments button:hover{background:#efe7d4;color:#16483f}
+.dv-departments .dv-stack{height:16px}
+.dv-rules{border-left:5px solid #623e58!important}
+.p9-board .dv-rules header h3{display:flex;align-items:center;gap:8px;margin:0}
+.dv-chip{background:#dcebe5;color:#0f4a40;border-radius:9px;padding:6px 12px;font-size:14px}
+.dv-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.dv-rules details{margin:10px 0}
+.dv-rules summary{cursor:pointer;color:#165b50;font-weight:600}
+.dv-rules label{display:grid;gap:4px;margin:8px 0;max-width:22rem}
+.dv-rules li{margin:4px 0;overflow-wrap:anywhere}
+.dv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px}
+.dv-tiles p{margin:0;background:#f1ead9;border-radius:10px;padding:10px 12px;font-size:13px}
+.dv-tiles p:last-child{background:#fbeadd}
+.dv-tiles b{display:block;font:700 1.6rem Georgia,serif}
+.dv-foot{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
+@media(max-width:600px){.p9-board .dv-map button{font-size:10px;padding:5px 0}.p9-board .dv-departments button{grid-template-columns:minmax(0,1fr) 5rem}.dv-departments .dv-track{grid-column:1/-1;grid-row:2}.dv-pair{height:100px}}

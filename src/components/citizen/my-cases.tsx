@@ -11,6 +11,7 @@ import { Residence } from "./residence";
 import type { Copy } from "@/components/resolution/model";
 import styles from "./my-cases.module.css";
 import {GoogleButton} from "./google-button";
+import {useClerkGoogle} from "./clerk-auth";
 import {FolderClosed, LogOut} from "lucide-react";
 
 export type CasesProps = { t: Copy; account: Account; track?: (id: string) => void; draft?: () => void; id?: string; secret?: string };
@@ -32,7 +33,9 @@ export function CaseSession({ t, id, secret, account, track, close, entry, profi
   const client = useRef<SupabaseClient | null>(account.session?.db ?? null);
   const active = useRef(true);
   const [phone, setPhone] = useState("");
-  const phoneEnabled=process.env.NEXT_PUBLIC_PHONE_OTP==="true" || process.env.NEXT_PUBLIC_SUPABASE_URL==="http://127.0.0.1:38912";
+  // Phone sign-in remains only for the browser tests' fixture backend.
+  const phoneEnabled=process.env.NEXT_PUBLIC_SUPABASE_URL==="http://127.0.0.1:38912";
+  const clerkGoogle = useClerkGoogle();
   const signedIn = !!account.session;
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -86,11 +89,14 @@ export function CaseSession({ t, id, secret, account, track, close, entry, profi
     <header><h2>{t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")}</h2>
       <button type="button" onClick={close}>{t("Close","बंद करें","बंद करा")}</button>
     </header>
-    <div className="js-identity"><b aria-hidden>{(account.session.email||"N")[0]?.toUpperCase()}</b>
+    <div className="js-identity">{account.session.picture
+      // eslint-disable-next-line @next/next/no-img-element
+      ?<img src={account.session.picture} alt="" width={44} height={44} referrerPolicy="no-referrer" style={{borderRadius:"50%"}}/>
+      :<b aria-hidden>{(account.session.email||"N")[0]?.toUpperCase()}</b>}
       <div><strong dir="auto">{account.session.email||t("Citizen","नागरिक","नागरिक")}</strong>
         <div>{account.session.local?t("Local demo","स्थानीय डेमो","स्थानिक डेमो"):account.session.google?"Google":t("Mobile","मोबाइल","मोबाईल")} ✓</div></div></div>
     <Residence picture={account.session.picture} token={account.session.token} t={t}/>
-    {!account.session.local&&<AccountControls session={account.session} t={t} linked={result=>accept(account.session!.db,result)}/>}
+    {!account.session.local&&<AccountControls session={account.session} t={t} linked={result=>accept(account.session!.db!,result)}/>}
     <button type="button" onClick={()=>{account.signOut();close()}}>{t("Sign out","साइन आउट","साइन आउट")}</button>
   </>;
   return <>
@@ -107,9 +113,15 @@ export function CaseSession({ t, id, secret, account, track, close, entry, profi
       "नई शिकायतें सहेजने के लिए साइन इन रहें। साझा फोन पर साइन आउट करें।", "नवीन तक्रारी जतन करण्यासाठी साइन इन रहा. सामायिक फोनवर साइन आउट करा.")}</p>
     </>}
     {!signedIn&&<GoogleButton disabled={busy} onClick={() => void run(async () => {
+      if (clerkGoogle) {
+        await clerkGoogle();
+        if (entry && !id && active.current) close();
+        return;
+      }
       const db = client.current ??= await newCitizenClient();
       accept(db, await googleLogin(db));
     })}>{t("Continue with Google", "Google से जारी रखें", "Google सह पुढे जा")}</GoogleButton>}
+    {!signedIn&&clerkGoogle&&<div id="clerk-captcha"/>}
     {!signedIn&&phoneEnabled&&<div className={styles.divider}>{t("or use your phone","या मोबाइल से","किंवा मोबाइल वापरा")}</div>}
     {!signedIn ? phoneEnabled&&<>
     <form key={phone} onSubmit={event => {
@@ -171,7 +183,7 @@ export function CaseSession({ t, id, secret, account, track, close, entry, profi
           <button disabled={busy}>{t("Save to my account", "मेरे खाते में जोड़ें", "माझ्या खात्यात जोडा")}</button>
         </form>}
 
-      {!account.session!.local&&<AccountControls session={account.session!} t={t} linked={result => accept(account.session!.db, result)} />}</details>
+      {!account.session!.local&&<AccountControls session={account.session!} t={t} linked={result => accept(account.session!.db!, result)} />}</details>
     </>}
     {!entry&&<details>
       <summary>{t("Recover access","खाता वापस पाएँ","खाते परत मिळवा")}</summary>

@@ -50,7 +50,7 @@ Citations: `src/components/citizen/citizen-flow.tsx:22`, `src/components/citizen
 | Surface | Role |
 |---|---|
 | Citizen Mode | Intake, voice STT, tracking without login |
-| [My Cases](../../../src/components/citizen/my-cases.tsx) | Phone or Google sign-in with an in-memory session. Eligible cases are saved at confirmation unless the citizen opts out. |
+| [My Cases](../../../src/components/citizen/my-cases.tsx) | Google sign-in: through [Clerk](../../../src/components/citizen/clerk-auth.tsx) where its keys are set (the server maps it to a citizen account in [clerk-citizen](../../../src/lib/auth/clerk-citizen.ts)), otherwise through Supabase with an in-memory session. Eligible cases are saved at confirmation unless the citizen opts out. |
 
 The [citizen cases route](../../../src/app/api/v1/citizen/cases/route.ts) verifies the [citizen identity](../../../src/lib/auth/citizen.ts). The [account route](../../../src/app/api/v1/citizen/account/route.ts) validates Nanded locality pairs and the [profile migration](../../../supabase/migrations/202612190002_citizen_profiles.sql) scopes residence decisions. See the [pilot guide](../../../docs/m1-pilot.md). The [account index](../../../supabase/migrations/202612190001_citizen_cases.sql) filters protected and pending cases at save and read time. Links grant status history only. [Case history](../../../src/components/citizen/case-history.tsx) uses the owner-scoped filtered view. [Account controls](../../../src/components/citizen/account-controls.tsx) handle provider linking and other-device sign-out. The existing encrypted Vault uses separate account and guest draft slots. See the [2.0 requirements](../../../docs/nivaranos_2_prd.md) for planned work.
 

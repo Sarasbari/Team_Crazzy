@@ -5,17 +5,19 @@
 import type { Desk, Related, Row } from "@/components/resolution/model";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import type { HotspotReport } from "@/lib/engines/hotspots";
-import { returnedReports, sameReports, type GroupMember } from "@/lib/engines/related-reports";
+import { earlierReports, returnedReports, sameReports, villageOf, type GroupMember } from "@/lib/engines/related-reports";
 import { logEvent } from "@/lib/observability/logger";
 import { redactContacts } from "@/lib/privacy/redact";
 import { reviewIncidentMember } from "./incident-review";
 import { resolutionRpc } from "./resolution";
 
 const FIELDS =
-  "grievance_id,category_id,normalized_locality,normalized_taluka,data_origin,sensitive,identity_hiding,submission_date,resolution_date";
+  "grievance_id,category_id,normalized_locality,normalized_taluka,data_origin,sensitive,identity_hiding,submission_date,resolution_date,status";
 /** Keeps an `in` filter inside a safe request length. */
 const BATCH = 150;
 const PAGE = 1000;
+/** Earlier reports listed on the card; the rest are only counted. */
+const EARLIER_SHOWN = 5;
 
 interface Grievance {
   grievance_id: string;
@@ -27,6 +29,7 @@ interface Grievance {
   identity_hiding: boolean;
   submission_date: string;
   resolution_date: string | null;
+  status: string;
   summary_en?: string | null;
   complaint_text?: string | null;
 }
@@ -48,15 +51,16 @@ async function inBatches<T>(values: string[], read: (batch: string[]) => Promise
   return (await Promise.all(batches.map(read))).flatMap((result) => checked<T>(result));
 }
 
-/** Every earlier report from these places; the database returns at most one page per read. */
-async function reportsIn(localities: string[]): Promise<Grievance[]> {
+/** Every report from a village, however the place was typed; the database returns one page per read. */
+async function reportsIn(village: string): Promise<Grievance[]> {
   const rows: Grievance[] = [];
-  for (let start = 0; localities.length; start += PAGE) {
+  const pattern = "%" + village.replace(/[\\%_]/g, "\\$&") + "%";
+  for (let start = 0; ; start += PAGE) {
     const page = checked<Grievance>(
       await getSupabaseAdmin()
         .from("grievances")
         .select(FIELDS)
-        .in("normalized_locality", localities)
+        .ilike("normalized_locality", pattern)
         .eq("sensitive", false)
         .eq("identity_hiding", false)
         .not("category_id", "is", null)
@@ -91,8 +95,8 @@ async function lookup(district: string, rows: readonly Row[]): Promise<Map<strin
   );
   const byId = new Map(details.map((g) => [g.grievance_id, g]));
 
-  const localities = [...new Set(ids.map((id) => byId.get(id)?.normalized_locality).filter((x): x is string => !!x))];
-  const area = await reportsIn(localities);
+  const villages = [...new Set(ids.map((id) => villageOf(byId.get(id)?.normalized_locality)).filter((x): x is string => !!x))];
+  const area = [...new Map((await Promise.all(villages.map(reportsIn))).flat().map((g) => [g.grievance_id, g])).values()];
 
   const cases = new Map(
     (
@@ -124,14 +128,21 @@ async function lookup(district: string, rows: readonly Row[]): Promise<Map<strin
         summary: redactContacts(other.summary_en || other.complaint_text || "").slice(0, 120),
       }];
     });
+    const village = villageOf(mine.normalized_locality);
+    const taluka = mine.normalized_taluka;
+    const inVillage = (g: Grievance) =>
+      !!village &&
+      villageOf(g.normalized_locality)?.toLowerCase() === village.toLowerCase() &&
+      (!taluka || !g.normalized_taluka || g.normalized_taluka === taluka);
     const neighbours: HotspotReport[] = area
-      .filter((g) => g.normalized_locality === mine.normalized_locality && visible(g, mine))
+      .filter((g) => inVillage(g) && visible(g, mine))
       .map((g) => ({
         report: g.grievance_id,
         category: g.category_id!,
         categoryName: g.category_id!,
-        taluka: g.normalized_taluka ?? "",
-        locality: g.normalized_locality ?? "",
+        // One spelling of the place, so the same village groups together.
+        taluka: taluka ?? "",
+        locality: village!,
         origin: g.data_origin,
         filed: g.submission_date.slice(0, 10),
         repaired: g.resolution_date?.slice(0, 10) ?? null,
@@ -141,7 +152,17 @@ async function lookup(district: string, rows: readonly Row[]): Promise<Map<strin
       ...item,
       stage: cases.get(item.report)?.stage ?? null,
     }));
-    found.set(row.report, { same, returned });
+    const self = neighbours.find((n) => n.report === row.report);
+    const shown = new Set([...same, ...returned].map((item) => item.report));
+    const past = self ? earlierReports(self, neighbours, shown) : [];
+    const earlier = past.slice(0, EARLIER_SHOWN).map((item) => ({
+      report: item.report,
+      filed: item.filed,
+      repaired: item.repaired,
+      stage: cases.get(item.report)?.stage ?? null,
+      status: area.find((g) => g.grievance_id === item.report)!.status,
+    }));
+    found.set(row.report, { same, returned, earlier, earlierTotal: past.length, village });
   }
   return found;
 }
@@ -180,7 +201,7 @@ async function officerCase(auth: string, report: string) {
 
 export async function relatedDetail(auth: string, report: string): Promise<Related> {
   const { desk, row } = await officerCase(auth, report);
-  return (await lookup(desk.district, [row])).get(report) ?? { same: [], returned: [] };
+  return (await lookup(desk.district, [row])).get(report) ?? { same: [], returned: [], earlier: [], earlierTotal: 0, village: null };
 }
 
 /** "Same problem" confirms both reports; "Not the same" removes only the other one from the group. */

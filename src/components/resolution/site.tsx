@@ -1,7 +1,8 @@
 "use client";
+import { CameraPick, type Shot } from "../camera/camera";
 import {Preview} from "../citizen/evidence";
 import { useEffect, useRef, useState } from "react";
-import { Camera, MapPin, LocateFixed, ImagePlus } from "lucide-react";
+import { MapPin, LocateFixed, ImagePlus } from "lucide-react";
 import { GeoMap } from "./geo";
 import { api, type Copy } from "./model";
 
@@ -64,7 +65,10 @@ export function SiteInput({
   onChange,
   t,
   initial,
+  protect = false,
 }: {
+  /** A protected report never takes its location from the camera. */
+  protect?: boolean;
   initial?: Proof;
   onChange: (v: Draft) => void;
   t: Copy;
@@ -176,6 +180,18 @@ export function SiteInput({
       if (token === sequence.current) setBusy(false);
     }
   }
+  /** A camera photo brings the time and place of the shot; a pin the citizen chose stays. */
+  function shot(taken: Shot) {
+    sequence.current++;
+    setBusy(false);
+    setMessage("");
+    setConsent(false);
+    setPhoto(taken.image);
+    setCapturedAt(taken.takenAt);
+    if (pin?.source === "manual") return;
+    if (taken.location) setPin({ source: "device", ...taken.location });
+    else if (pin?.source === "photo") setPin(undefined);
+  }
   function locate() {
     if (!navigator.geolocation) {
       setMessage("Location unavailable. Enter a landmark.");
@@ -225,25 +241,22 @@ export function SiteInput({
         )}
       </p>
       <div className="rv-flex">
-        {[true, false].map((camera) => (
-          <label className="rv-pick" key={String(camera)}>
-            {camera ? <Camera size={17} /> : <ImagePlus size={17} />}
-            {camera
-              ? t("Take photo", "फ़ोटो लें", "फोटो काढा")
-              : t("Choose photo", "फ़ोटो चुनें", "फोटो निवडा")}
-            <input
-              type="file"
-              name={camera ? "camera" : "site-photo"}
-              accept="image/jpeg,image/png,image/webp"
-              capture={camera ? "environment" : undefined}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void pick(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        ))}
+        <CameraPick t={t} locate={!protect} longest={1280} disabled={busy}
+          label={t("Take photo", "फ़ोटो लें", "फोटो काढा")} shoot={shot} choose={(f) => void pick(f)} />
+        <label className="rv-pick">
+          <ImagePlus size={17} />
+          {t("Choose from gallery", "गैलरी से चुनें", "गॅलरीतून निवडा")}
+          <input
+            type="file"
+            name="site-photo"
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void pick(f);
+              e.target.value = "";
+            }}
+          />
+        </label>
       </div>
       {photo && (
         <div className="rv-flex">

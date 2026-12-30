@@ -1,4 +1,5 @@
-import {judgeOutcomes,staffDashboard} from "@/lib/services/staff-dashboard";
+import {judgeOutcomes,staffDashboard,withHistory} from "@/lib/services/staff-dashboard";
+import {withReportDates} from "@/lib/services/report-dates";
 import {taskQueue} from "@/lib/engines/staff-queue";
 import {redactTurns} from "@/lib/engines/dialogue";
 import { citizenId } from "@/lib/auth/citizen";
@@ -11,6 +12,7 @@ import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
 import { flagInjection } from "@/lib/ai/injection-log";
 import {
+  proofBlockers,
   resolutionEnabled,
   resolutionPhoto,
   resolutionRequest,
@@ -300,6 +302,12 @@ export async function POST(request: NextRequest) {
         params.attachments=body.attachments.map(({src,share})=>({src,share}));
       }
     }
+    // A gallery file can be an old or edited picture: work proof comes from the camera only.
+    if(body.op==="command"&&body.action==="PHOTO"&&!body.live)return reply({},422);
+    if(body.op==="command"&&body.action==="VERIFY"){
+      const blockers=await proofBlockers(digest(secret),body.report);
+      if(blockers.length)return reply({blockers},422);
+    }
     if(op==="command"&&["VERIFY","UPHOLD"].includes(body.action)&&!body.note?.trim()){
       const desk=await resolutionRpc(digest(secret),"list",{filter:"all",offset:0,limit:10,search:body.report});
       const row=desk.cases.find((x:{report:string})=>x.report===body.report);
@@ -374,9 +382,9 @@ export async function POST(request: NextRequest) {
           params.image = encoded;
           params.checksum = digest(encoded);
           const {photoFacts}=await import("@/lib/evidence/photo");
-          const {device,...rest}=params as typeof params&{device?:Parameters<typeof photoFacts>[2]};
+          const {device,live,...rest}=params as typeof params&{device?:Parameters<typeof photoFacts>[2];live?:boolean;capturedAt?:string};
           params=rest;
-          params.evidence=await photoFacts(Buffer.from(file.split(",")[1]!,"base64"),buffer,device);
+          params.evidence=await photoFacts(Buffer.from(file.split(",")[1]!,"base64"),buffer,device,{at:rest.capturedAt,live});
         }
       } catch {
         return reply({}, 422);
@@ -415,11 +423,16 @@ export async function POST(request: NextRequest) {
     }
     if(op==="dashboard"){
       const auth=digest(secret);
-      return reply(await staffDashboard(local,judge,async source=>{
+      const read=async(source:"LIVE"|"SYNTHETIC_DEMO")=>{
         const board=await resolutionRpc(auth,"dashboard",{source});
         const {data,error}=await getSupabaseAdmin().rpc("district_interventions",{p_auth:auth,p_source:source});
         return {...board,limited:!!error,items:board.items.map((item:{id:string})=>({...item,...data?.[item.id]}))};
-      }));
+      };
+      const board=await staffDashboard(local,judge,read);
+      if(!("history" in body&&body.history))return reply(board);
+      // A training desk already holds only sample reports.
+      const full=local?board:await withHistory(board,read);
+      return reply({...full,items:await withReportDates(full.items)});
     }
     const result = completion
       ? await resolutionPhoto(digest(secret), params)

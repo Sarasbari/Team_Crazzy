@@ -27,6 +27,7 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: [
   "yash-ideapad-slim-3-15iah8.tail900624.ts.net",
   "*.ts.net",
+  "*.ngrok-free.dev",
 ],
   serverExternalPackages: [
     "@opentelemetry/api",

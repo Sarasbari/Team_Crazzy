@@ -1,6 +1,5 @@
 "use client";
 import {placeLabel} from "./officer-case";
-import { PolicyPanel } from "./policy-panel";
 import { SafetyNotice } from "./safety-notice";
 import { LinkedTasks } from "./linked-tasks";
 import { SilentCitizens } from "./followups";
@@ -232,6 +231,8 @@ export function ResolutionPortal({
   const [loaded,setLoaded]=useState<{screen?:Screen;page:number;size:number}>({page,size});
   const [admin, setAdmin] = useState(false);
   const [operations, setOperations] = useState(false);
+  // The Collector sees the report list under the overview only when asked for.
+  const [browse, setBrowse] = useState(false);
   const [unit, setUnit] = useState("");
   const last = useRef(false);
   const background = useRef(false);
@@ -412,6 +413,7 @@ export function ResolutionPortal({
   const counts = desk?.counts ?? {};
   const all = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const person = desk?.role;
+  const overview = person === "admin" && !screen && !operations && !admin && tab === "all" && !search;
   const preferredStages =
     person === "worker"
       ? ["ALLOCATED", "STARTED", "RETURNED"]
@@ -788,7 +790,9 @@ export function ResolutionPortal({
                     {t("Saved. The queue has been updated.", "सहेजा गया।", "जतन केले.")}
                   </p>
                 )}
-                {person==="admin"&&!screen&&!operations&&!admin&&tab==="all"&&!search&&<DistrictBoard total={all} t={t} catalog={catalog} version={version} demo={demo||isolated} open={id=>{filter("all");setSearch(id);setSelected(id)}}/>}
+                {overview&&<DistrictBoard total={all} t={t} catalog={catalog} version={version} demo={demo||isolated} reload={done}
+                  browsing={browse} browse={()=>setBrowse(v=>!v)} open={id=>{filter("all");setSearch(id);setSelected(id)}}/>}
+                {person==="admin"&&!screen&&!operations&&!admin&&tab==="all"&&search&&<p><button type="button" onClick={()=>filter("all")}>← {t("Back to overview","सारांश पर लौटें","आढाव्याकडे परत")}</button></p>}
                 {screen?<section className="js-connected" aria-busy={busy} data-screen={screen}>
                   <h1>{caption(screen,t)}</h1>
                   {error? <button onClick={refresh}>{t("Retry","फिर प्रयास करें","पुन्हा प्रयत्न करा")}</button>:
@@ -817,8 +821,8 @@ export function ResolutionPortal({
                     />
                   )
                 ) : admin && person === "admin" ? (
-                  <><PolicyPanel t={t} reload={done} /><SafetyNotice report={null} t={t} /><Admin desk={desk} t={t} reload={done} catalog={catalog} /></>
-                ) : (
+                  <><SafetyNotice report={null} t={t} /><Admin desk={desk} t={t} reload={done} catalog={catalog} /></>
+                ) : overview&&!browse ? null : (
                   <div className="rv-layout">
                     <div className="sd-list">
                       {desk.role==="officer"&&<Escalations key={"escalations-"+desk.member} t={t}/>}

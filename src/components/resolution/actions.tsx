@@ -7,7 +7,7 @@ import {IntakeBrief} from "./intake-brief";
 import {CaseFacts,DueChip,NextStep,RelatedReports,placeLabel} from "./officer-case";
 import {departmentTurn,officerTurn,overdueDays} from "@/lib/engines/related-reports";
 import {AssignWorker,departmentHeadline} from "./department-case";
-import {Checklist,NoteHelpers,WorkerCard} from "./worker-case";
+import {Checklist,NoteHelpers,WorkerCard,WorkerPhoto} from "./worker-case";
 import {instructionLines} from "@/lib/engines/work-job";
 import {publicLabel} from "../citizen/public-label";
 import { caseHeading, catalogLabel } from "@/lib/i18n/catalog";
@@ -84,6 +84,7 @@ export function CaseActions({
   const [kind, setKind] = useState("before");
   const [capture, setCapture] = useState("");
   const [device, setDevice] = useState<{latitude:number;longitude:number;accuracy:number}>();
+  const [live, setLive] = useState(false);
   const [reassigning, reassign] = useState(false);
   const [preview, setPreview] = useState<{
     id: string;
@@ -142,6 +143,7 @@ export function CaseActions({
     setKey(crypto.randomUUID());
     setImage("");
     setDevice(undefined);
+    setLive(false);
   }
   const choices = desk.roster
     ?.filter((w) => (!row.protected || w.clearance) && desk.loads?.[w.id] !== undefined)
@@ -169,16 +171,16 @@ export function CaseActions({
         ...(action === "ALLOCATE" ? { worker } : {}),
         ...(needSite ? { site, relation } : {}),
         ...(action==="SUBMIT"?{clip:clips[0]?.src,exception:repair||!missing.length?undefined:exception}:{}),
-        ...(action === "PHOTO" ? { image, kind, capturedAt: capture || undefined, device } : {}),
+        ...(action === "PHOTO" ? { image, kind, capturedAt: capture || undefined, device, ...(live ? { live: true } : {}) } : {}),
       });
       begin("");
       reload();
     } catch (e) {
       const held = !quick && ["VERIFY", "UPHOLD"].includes(action) && e instanceof Error && e.message === "422";
       setError(held
-        ? t("Not completed. If “Repair evidence check” shows a hold, record why you accept the evidence first. No changes saved.",
-            "पूरा नहीं हुआ। यदि “मरम्मत प्रमाण जाँच” में रोक दिखे, तो पहले स्वीकार करने का कारण दर्ज करें। कोई बदलाव सहेजा नहीं गया।",
-            "पूर्ण झाले नाही. “दुरुस्ती पुरावा तपासणी” मध्ये रोक दिसल्यास आधी स्वीकारण्याचे कारण नोंदवा. कोणताही बदल जतन झाला नाही.")
+        ? t("Not completed. See “Repair evidence check”: send unusable photos back for rework, or record why you accept a doubt. No changes saved.",
+            "पूरा नहीं हुआ। “मरम्मत प्रमाण जाँच” देखें: बेकार फ़ोटो हों तो दोबारा काम के लिए लौटाएँ, या संदेह स्वीकार करने का कारण लिखें। कोई बदलाव सहेजा नहीं गया।",
+            "पूर्ण झाले नाही. “दुरुस्ती पुरावा तपासणी” पाहा: फोटो निरुपयोगी असल्यास पुन्हा कामासाठी परत पाठवा, किंवा शंका स्वीकारण्याचे कारण नोंदवा. कोणताही बदल जतन झाला नाही.")
         : explain(e, t));
     } finally {
       setBusy(false);
@@ -353,39 +355,16 @@ export function CaseActions({
                   <option value="after">{t("After","बाद","नंतर")}</option>
                 </select>
               </label>
-              <label>
+              <p>
                 {t(
                   "Officers may share approved photos with the citizen. Avoid faces and addresses · max 8 MB",
                   "स्वीकृत तस्वीर नागरिक देख सकते हैं। चेहरा या पता न दिखाएँ · 8 MB",
                   "मंजूर फोटो नागरिक पाहू शकतात. चेहरे व पत्ते टाळा · 8 MB",
                 )}
-                <input
-                  type="file"
-                  required={!image}
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => {
-                    setImage("");
-                    const file = e.target.files?.[0];
-                    if (!file || file.size > 8_000_000) {
-                      setError("Image exceeds 8 MB");
-                      return;
-                    }
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                      setError("");
-                      setImage(String(reader.result));
-                      setCapture(new Date().toISOString());
-                      // Used only when the photo itself carries no location.
-                      navigator.geolocation?.getCurrentPosition(
-                        ({coords})=>setDevice({latitude:coords.latitude,longitude:coords.longitude,accuracy:coords.accuracy}),
-                        ()=>setDevice(undefined),
-                        {enableHighAccuracy:true,timeout:10000,maximumAge:60000},
-                      );
-                    };
-                    reader.readAsDataURL(file);
-                  }}
-                />
-              </label>
+              </p>
+              <WorkerPhoto t={t} row={row} kind={kind} image={image}
+                shot={live?{takenAt:capture,location:device}:undefined}
+                shoot={(taken)=>{setError("");setImage(taken.image);setCapture(taken.takenAt);setDevice(taken.location);setLive(true);dirty(true);setKey(crypto.randomUUID())}}/>
             </>
           ) : (
             <label>
@@ -421,12 +400,13 @@ export function CaseActions({
               <Vault
                 t={t}
                 scope={["work", desk.member, row.report, row.job, action].join(":")}
-                data={{ image, kind, capture, note, device }}
+                data={{ image, kind, capture, note, device, live }}
                 restore={(d) => {
                   setImage(d.image);
                   setKind(d.kind);
                   setCapture(d.capture);
                   setDevice(d.device);
+                  setLive(!!d.live);
                   setNote(d.note);
                   setKey(crypto.randomUUID());
                 }}

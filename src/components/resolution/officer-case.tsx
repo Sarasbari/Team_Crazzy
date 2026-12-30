@@ -1,7 +1,7 @@
 "use client";
 /** The officer's view of a case: whose turn it is, the facts, and the other reports beside it. */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Copy as CopyIcon, ExternalLink, Hourglass, Repeat2, TriangleAlert, UserCheck, CircleCheck } from "lucide-react";
+import { Copy as CopyIcon, ExternalLink, Hourglass, Repeat2, TriangleAlert, UserCheck, CircleCheck, History } from "lucide-react";
 import { reportFields } from "@/lib/engines/report-chat";
 import type { Turn } from "@/lib/engines/related-reports";
 import { api, date, explain, word, type Copy, type Related, type Row } from "./model";
@@ -120,28 +120,50 @@ export function RelatedReports({ t, row, open }: { t: Copy; row: Row; open?: (re
     }
   }
 
-  if (row.protected) return null;
+  const title = t("Similar reports", "मिलती-जुलती शिकायतें", "सारख्या तक्रारी");
+  // The section is always on the card, so the officer knows the lookup happened.
+  const section = (count: number | undefined, body: ReactNode) => <section className="oc-block" aria-label={title}>
+    <h3><CopyIcon size={16} aria-hidden="true" />{title}{count !== undefined && " · " + count}</h3>
+    {body}
+  </section>;
+
+  if (row.protected) {
+    return section(undefined, <p className="oc-quiet">{t("Not shown for protected reports.", "सुरक्षित शिकायतों के लिए नहीं दिखतीं।", "संरक्षित तक्रारींसाठी दाखवत नाही.")}</p>);
+  }
   if (error && !related) {
-    return <p role="status" className="oc-quiet">{t("Related reports could not load.", "संबंधित शिकायतें नहीं खुलीं।", "संबंधित तक्रारी उघडल्या नाहीत.")}{" "}
-      <button type="button" onClick={() => void load()}>{t("Retry", "फिर प्रयास करें", "पुन्हा प्रयत्न करा")}</button></p>;
+    return section(undefined, <p role="status" className="oc-quiet">{t("Related reports could not load.", "संबंधित शिकायतें नहीं खुलीं।", "संबंधित तक्रारी उघडल्या नाहीत.")}{" "}
+      <button type="button" onClick={() => void load()}>{t("Retry", "फिर प्रयास करें", "पुन्हा प्रयत्न करा")}</button></p>);
   }
-  if (!related) return <p role="status" className="oc-quiet">{t("Looking for related reports…", "संबंधित शिकायतें खोज रहे हैं…", "संबंधित तक्रारी शोधत आहोत…")}</p>;
-  const { same, returned } = related;
-  if (!same.length && !returned.length) {
-    return <p className="oc-quiet">{t("No related reports found.", "कोई संबंधित शिकायत नहीं मिली।", "संबंधित तक्रार आढळली नाही.")}</p>;
+  if (!related) {
+    return section(undefined, <p role="status" className="oc-quiet">{t("Looking for related reports…", "संबंधित शिकायतें खोज रहे हैं…", "संबंधित तक्रारी शोधत आहोत…")}</p>);
   }
+  const { same, returned, earlier, earlierTotal, village } = related;
+  const total = same.length + returned.length + earlierTotal;
   const unchecked = same.filter((x) => x.match === "strong" || x.match === "possible").length;
   const day = (value: string) => new Date(value).toLocaleDateString(t("en-IN", "hi-IN", "mr-IN"),
     { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
   const number = (report: string, stage: string | null) => open && stage
     ? <button type="button" className="oc-grv" onClick={() => open(report)}>{report}<ExternalLink size={13} aria-hidden="true" /></button>
     : <code>{report}</code>;
+  const statuses: Record<string, string> = {
+    Submitted: t("Submitted", "दर्ज", "दाखल"),
+    "In Progress": t("In progress", "कार्य जारी", "काम सुरू"),
+    Resolved: t("Resolved", "हल हुआ", "निराकरण झाले"),
+    Closed: t("Closed", "बंद", "बंद"),
+  };
 
-  return <>
-    {!!same.length && <section className="oc-block" aria-label={t("Same problem", "वही समस्या", "तीच समस्या")}>
-      <h3><CopyIcon size={16} aria-hidden="true" />{t("Same problem", "वही समस्या", "तीच समस्या")} · {same.length}
+  return section(total, <>
+    {!total && <p className="oc-quiet">{village
+      ? t(`None yet. No likely duplicate, failed repair or earlier report of this type in ${village}.`,
+        `अभी कोई नहीं। ${village} में इस प्रकार की पहले की शिकायत नहीं मिली।`,
+        `अजून एकही नाही. ${village} येथे या प्रकारची आधीची तक्रार आढळली नाही.`)
+      : t("None yet. The report names no village, so earlier reports cannot be searched.",
+        "अभी कोई नहीं। शिकायत में गाँव नहीं है, इसलिए पुरानी शिकायतें नहीं खोजी जा सकतीं।",
+        "अजून एकही नाही. तक्रारीत गाव नाही, त्यामुळे जुन्या तक्रारी शोधता येत नाहीत.")}</p>}
+    {!!same.length && <>
+      <h4><CopyIcon size={15} aria-hidden="true" />{t("Same problem", "वही समस्या", "तीच समस्या")} · {same.length}
         {!!unchecked && <span className="oc-chip" data-tone="soon">{t(`${unchecked} to check`, `${unchecked} जाँचनी हैं`, `${unchecked} तपासायच्या`)}</span>}
-      </h3>
+      </h4>
       <ul className="oc-related">{same.map((item) => <li key={item.report}>
         <div>
           <p>{number(item.report, item.stage)}
@@ -159,16 +181,31 @@ export function RelatedReports({ t, row, open }: { t: Copy; row: Row; open?: (re
         </div>}
       </li>)}</ul>
       <small>{t("Nothing is merged. Each citizen keeps their own report number.", "कुछ भी जोड़ा नहीं जाता। हर नागरिक का क्रमांक वही रहता है।", "काहीही एकत्र होत नाही. प्रत्येक नागरिकाचा क्रमांक तोच राहतो.")}</small>
-    </section>}
-    {!!returned.length && <section className="oc-block" aria-label={t("Came back after repair", "मरम्मत के बाद फिर", "दुरुस्तीनंतर पुन्हा")}>
-      <h3><Repeat2 size={16} aria-hidden="true" />{t("Came back after repair", "मरम्मत के बाद फिर", "दुरुस्तीनंतर पुन्हा")}</h3>
+    </>}
+    {!!returned.length && <>
+      <h4><Repeat2 size={15} aria-hidden="true" />{t("Came back after repair", "मरम्मत के बाद फिर", "दुरुस्तीनंतर पुन्हा")} · {returned.length}</h4>
       <ul className="oc-related">{returned.map((item) => <li key={item.report}>
         <div><p>{number(item.report, item.stage)}</p>
           <small>{t(`Repaired ${day(item.repaired)} · reported again after ${item.days} days`,
             `${day(item.repaired)} को मरम्मत · ${item.days} दिन बाद फिर दर्ज`,
             `${day(item.repaired)} रोजी दुरुस्ती · ${item.days} दिवसांनी पुन्हा नोंद`)}</small></div>
       </li>)}</ul>
-    </section>}
+    </>}
+    {!!earlierTotal && <>
+      <h4><History size={15} aria-hidden="true" />{t("Earlier reports here", "यहाँ की पहले की शिकायतें", "येथील आधीच्या तक्रारी")} · {earlierTotal}</h4>
+      <small>{t(`Same type of problem in ${village}`, `${village} में इसी प्रकार की समस्या`, `${village} येथील याच प्रकारची समस्या`)}</small>
+      <ul className="oc-related">{earlier.map((item) => <li key={item.report}>
+        <div>
+          <p>{number(item.report, item.stage)}
+            <span className="oc-chip" data-tone={item.repaired ? "ok" : "soon"}>{item.repaired
+              ? t("Repaired", "मरम्मत हुई", "दुरुस्त") + " " + day(item.repaired)
+              : (item.stage && word(t, item.stage)) || statuses[item.status] || item.status}</span>
+          </p>
+          <small>{t("Filed", "दर्ज", "नोंद")} {day(item.filed)}</small>
+        </div>
+      </li>)}</ul>
+      {earlierTotal > earlier.length && <small>{t(`and ${earlierTotal - earlier.length} older`, `और ${earlierTotal - earlier.length} पुरानी`, `आणि ${earlierTotal - earlier.length} जुन्या`)}</small>}
+    </>}
     {error && <p role="alert">{error}</p>}
-  </>;
+  </>);
 }
