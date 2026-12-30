@@ -136,3 +136,24 @@ export function analyzeHotspots(rows: HotspotReport[], today: string): HotspotAn
   single.sort((a, b) => size(b) - size(a) || latest(b).localeCompare(latest(a)));
   return { recurring, single };
 }
+
+/**
+ * The officer decision that covers a pattern. A pattern is keyed by its reports, so a new
+ * report changes the key: the earlier decision still counts, with the newer reports named.
+ */
+export function matchReview<T extends { key: string }>(
+  spot: Hotspot,
+  reviews: T[],
+): { review: T; newReports: string[] } | null {
+  const area = (key: string) => key.slice(0, key.lastIndexOf(":"));
+  const current = spot.incidents.flatMap((i) => i.reports.map((r) => r.report));
+  let best: { review: T; newReports: string[] } | null = null;
+  for (const review of reviews) {
+    if (area(review.key) !== area(spot.key)) continue;
+    const seen = new Set(review.key.slice(review.key.lastIndexOf(":") + 1).split(","));
+    const newReports = current.filter((id) => !seen.has(id));
+    if (newReports.length === current.length) continue;
+    if (!best || newReports.length < best.newReports.length) best = { review, newReports };
+  }
+  return best;
+}

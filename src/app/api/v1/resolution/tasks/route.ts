@@ -26,7 +26,7 @@ const requestSchema = z.discriminatedUnion("op", [
     op: z.literal("act"),
     task: z.uuid(),
     revision: z.int().nonnegative(),
-    action: z.enum(["START", "NOTE", "DONE", "TRANSFER", "RESOLVE"]),
+    action: z.enum(["START", "NOTE", "DONE", "TRANSFER", "RESOLVE", "CANCEL"]),
     note: z.string().trim().max(500).optional(),
     department: department.optional(),
   }),

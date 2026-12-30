@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { parse } from "csv-parse/sync";
 import { resolutionFixture } from "../tests/integration/resolution-fixture";
 import { digest } from "../src/lib/auth/receipt";
@@ -181,7 +181,32 @@ export async function seededCity(historyLimit=0) {
   }
   if (receipts.size !== 12) throw Error("Invalid citizen seed");
   console.log("citizen", receipts.size);
-  // Training personas are limited to the original fixture members of the listening role.
+  // Demo only: every department has a head and a field worker, including ones a later
+  // policy version adds. Created after the history so seeded assignments do not change.
+  let staffing: Promise<void> = Promise.resolve();
+  // One run at a time, so parallel requests cannot add the same person twice.
+  const ensureStaff = () => (staffing = staffing.catch(() => {}).then(addMissingStaff));
+  async function addMissingStaff() {
+    const missing = await db.query<{ department_id: string }>(
+      `select d.department_id from departments d cross join (values('department'),('worker')) r(role)
+       where not exists(select from resolution_members m where m.department=d.department_id and m.role=r.role)
+       group by d.department_id order by d.department_id`,
+    );
+    for (const { department_id } of missing.rows) {
+      for (const [role, person] of [["department", `Lead ${department_id}`], ["worker", `Crew ${department_id}`]] as const) {
+        if (members.some((m) => m.role === role && m.department === department_id)) continue;
+        const id = randomUUID();
+        codes[id] = key();
+        await db.query(
+          "insert into resolution_members(id,person,role,department,district,credential) values($1,$2,$3,$4,'Nanded',$5)",
+          [id, person, role, department_id, digest(codes[id])],
+        );
+        members.push({ id, person, role, department: department_id });
+      }
+    }
+  }
+  await ensureStaff();
+  // Training personas are limited to the demo members of the listening role.
   const logins = new Map<string, Promise<string>>();
   async function sessionFor(role: string, person: string) {
     const member = members.find((m) => m.role === role && m.person === person);
@@ -210,5 +235,6 @@ export async function seededCity(historyLimit=0) {
     reviewer,
     publisher,
     sessionFor,
+    ensureStaff,
   };
 }

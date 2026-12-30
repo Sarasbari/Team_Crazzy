@@ -71,6 +71,8 @@ async function runMaintenance(request: Request, rawBody: unknown): Promise<NextR
     if (request.method === "GET") {
       const swept = await getSupabaseAdmin().rpc("escalate_sweep");
       if (swept.error) logEvent("warn", "maintenance.escalation_sweep.failed", { error: swept.error.message });
+      const reminded = await getSupabaseAdmin().rpc("followup_sweep");
+      if (reminded.error) logEvent("warn", "maintenance.followup_sweep.failed", { error: reminded.error.message });
     }
     const reaped = options.reap_stuck_analyses
       ? await reapStuckAnalyses({

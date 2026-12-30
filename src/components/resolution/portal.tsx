@@ -459,14 +459,17 @@ export function ResolutionPortal({
         )}
         {isolated&&desk?.trainingPeople&&<label className="pc-person">
           {t("Demo","डेमो","डेमो")}
-          <select value={desk.member} disabled={busy} onChange={e=>{
+          <select value={demo?desk.member:desk.person} disabled={busy} onChange={e=>{
             if(!safe())return;
             const destination=new URL(location.href);
             destination.searchParams.set("persona",e.target.value);
             destination.searchParams.set("lang",lang);
             window.location.href=destination.href;
           }}>
-            {(demo?members:desk.memberships).map(member=><option key={member.id} value={member.id}>{staffName(t,member.person)} · {word(t,member.role)}{member.department?" · "+publicLabel(t,member.department):""}</option>)}
+            {demo
+              ?members.map(member=><option key={member.id} value={member.id}>{staffName(t,member.person)} · {word(t,member.role)}{member.department?" · "+publicLabel(t,member.department):""}</option>)
+              /* The demo gateway lists every staff member of this portal's role by name. */
+              :desk.trainingPeople.map(person=>{const unit=person.match(/D\d{3}$/)?.[0];return <option key={person} value={person}>{person}{unit?" · "+publicLabel(t,unit):""}</option>})}
           </select>
         </label>}
         <LanguageBar lang={lang} change={setLang}/>

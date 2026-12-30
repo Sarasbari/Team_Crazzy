@@ -8,7 +8,7 @@ import type {Row} from "@/components/resolution/model";
 const turn=z.object({
  reply:z.string().trim().min(2).max(400),ready:z.boolean(),
  suggestions:z.array(z.string().trim().min(1).max(80)).max(3),
- issues:z.array(z.object({category:z.string().regex(/^C0(0[1-9]|[12][0-9]|30)$/),quotes:z.array(z.string().min(1)).min(1),hint:z.string().max(180)})).min(1).max(6)
+ issues:z.array(z.object({category:z.string().regex(/^C\d{3}$/),quotes:z.array(z.string().min(1)).min(1),hint:z.string().max(180)})).min(1).max(6)
 });
 type Category={category_id:string;subcategory:string;sensitive:boolean;identity_hiding:boolean};
 const unsafe=(v:string)=>reportFields(v).restricted||/https?:|@|(?:\d[\s().+-]*){8}|GRV-\d+|has been (submitted|filed|registered|closed|rejected)|I (submitted|filed|closed|rejected)/iu.test(v);
