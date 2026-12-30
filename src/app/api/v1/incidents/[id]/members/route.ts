@@ -4,6 +4,7 @@ import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { jsonError } from "@/lib/http/responses";
 import { patchIncidentMemberRequestSchema } from "@/lib/schemas";
 import { scheduleLangfuseFlush, withTracedSpan } from "@/lib/telemetry/langfuse";
+import { reviewIncidentMember } from "@/lib/services/incident-review";
 
 function normalizeIncidentIdParam(raw: string): string {
   const trimmed = decodeURIComponent(raw).trim().toUpperCase();
@@ -101,57 +102,9 @@ export async function PATCH(
         "nivaran.link_status": link_status,
       },
     },
-    async () => {
-      const { error: updErr } = await supabase
-        .from("incident_members")
-        .update({
-          link_status,
-          confirmed_by: "HUMAN_OFFICER",
-        })
-        .eq("incident_id", incidentId)
-        .eq("grievance_id", grievance_id);
-
-      if (updErr) throw new Error(updErr.message);
-
-      const { count } = await supabase
-        .from("incident_members")
-        .select("grievance_id", { count: "exact", head: true })
-        .eq("incident_id", incidentId)
-        .neq("link_status", "REJECTED");
-
-      const activeCount = count ?? 0;
-      await supabase
-        .from("incident_groups")
-        .update({
-          case_count: activeCount,
-          last_seen: new Date().toISOString(),
-        })
-        .eq("incident_id", incidentId);
-
-      const { data: auditRow, error: logErr } = await supabase
-        .from("action_logs")
-        .insert({
-          grievance_id,
-          actor: "HUMAN_OFFICER",
-          action: "INCIDENT_MEMBER_REVIEWED",
-          arguments: { incident_id: incidentId, link_status, note: note ?? null },
-          result: { link_status, active_case_count: activeCount },
-          ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
-        })
-        .select("id")
-        .single();
-
-      if (logErr) throw new Error(logErr.message);
-
-      return {
-        incident_id: incidentId,
-        grievance_id,
-        link_status,
-        confirmed_by: "HUMAN_OFFICER",
-        case_count: activeCount,
-        audit_id: auditRow?.id ?? null,
-      };
-    }
+    () => reviewIncidentMember(supabase, {
+      incidentId, report: grievance_id, status: link_status as "CONFIRMED" | "REJECTED", note: note ?? null, idempotencyKey,
+    })
   );
 
   return NextResponse.json(result, { status: 200 });

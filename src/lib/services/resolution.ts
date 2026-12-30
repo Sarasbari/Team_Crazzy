@@ -86,6 +86,8 @@ export const resolutionRequest = z.discriminatedUnion("op", [
   z.strictObject({op:z.literal("community"),offset:z.int().nonnegative(),search:z.string().max(80),view:z.enum(["all","resolved","active","following"])}),
   z.strictObject({op:z.literal("dashboard")}),
   z.strictObject({ op: z.literal("site_view"), report }),
+  z.strictObject({ op: z.literal("related"), report }),
+  z.strictObject({ op: z.literal("link"), report, other: report, decision: z.enum(["CONFIRMED", "REJECTED"]) }),
   z.strictObject({
     op: z.literal("export"),
     from: z.iso.date(),
