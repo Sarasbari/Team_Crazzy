@@ -68,7 +68,9 @@ python -I map/_tools/links.py .
 ## Automatic answers, notices and alerts
 - **Auto-resolution (ADR-11):** only information requests in `C013`, `C014`, `C015`, `C019`, `C022`, `C025`. The model may judge intent, a reported problem vetoes it, and each fixed answer links an official page (no department has reviewed the wording). The case waits for the citizen to confirm or dispute. Problem reports, sensitive cases and low-confidence cases go to people.
 - **Audit:** AI actions are logged as `AI_SYSTEM` with model, confidence, timestamp and reasoning.
-- **Email/WhatsApp:** opt-in from the receipt page. Messages carry only the report number, go only to addresses in `NOTIFY_ALLOWLIST_*`, and are never sent for protected reports. Without credentials or a contact they are recorded as simulated. Contacts are deleted 7 days after closure.
+- **Email/WhatsApp:** opt-in from the receipt page. Each key moment has its own wording; WhatsApp is used only when the case needs attention, is completed or is escalated. Citizen messages carry only the report number and are never sent for protected reports. Without credentials or a contact they are recorded as simulated. Contacts are deleted 7 days after closure.
+- **Officer alerts:** escalations (email and WhatsApp) and deadline warnings (email) go to `NOTIFY_OFFICER_EMAIL` and `NOTIFY_OFFICER_PHONE`. They carry no complaint text, and for protected reports only the report number. Every message, citizen or officer, goes only to addresses in `NOTIFY_ALLOWLIST_*`.
+- **Demo deadline:** `npm run demo:expire -- GRV-00810` makes one citizen-filed report overdue, so a missed-deadline escalation can be shown on the live database.
 - **Proactive alerts:** a server timer runs deadline alerts, escalations, reminders, webhook retries and message delivery every 60s (`NIVARAN_SCHEDULER_SECONDS`, `0` disables). `.github/workflows/maintenance.yml` is the backup for hosts that stop idle processes.
 
 ## Core Invariants & Disclaimers

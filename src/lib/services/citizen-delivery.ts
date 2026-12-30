@@ -1,7 +1,7 @@
 /**
- * Sends queued citizen notices by email (SMTP) and WhatsApp (Meta Cloud API).
- * Only addresses on the allowlist receive anything, so a demo can never message
- * a stranger. Addresses and message bodies are never logged.
+ * Sends queued citizen notices and officer alerts by email (SMTP) and WhatsApp
+ * (Meta Cloud API). Only addresses on the allowlist receive anything, so a demo
+ * can never message a stranger. Addresses and message bodies are never logged.
  */
 import { createTransport } from "nodemailer";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
@@ -16,6 +16,10 @@ export interface OutboundMessage {
   body: string;
   address: string;
   language: string | null;
+  /** The moment being announced; it picks the WhatsApp template. */
+  kind?: string;
+  /** Absent for a citizen notice. */
+  audience?: "OFFICER";
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -40,6 +44,33 @@ export function isConfigured(channel: OutboundMessage["channel"], env: Env): boo
     : /^\d{6,}$/.test(env.WHATSAPP_PHONE_NUMBER_ID ?? "") && (env.WHATSAPP_TOKEN ?? "").length > 30;
 }
 
+const TEMPLATE_SETTING: Readonly<Record<string, string>> = {
+  ESCALATED: "WHATSAPP_TEMPLATE_ESCALATED",
+  GRIEVANCE_ESCALATED: "WHATSAPP_TEMPLATE_ESCALATED",
+  GRIEVANCE_REOPENED: "WHATSAPP_TEMPLATE_ESCALATED",
+  NEEDS_INFO: "WHATSAPP_TEMPLATE_ACTION",
+  ANSWERED: "WHATSAPP_TEMPLATE_ACTION",
+  GRIEVANCE_RESOLVED: "WHATSAPP_TEMPLATE_CLOSED",
+};
+
+/** A moment without an approved template of its own uses the shared one. */
+export function whatsappTemplate(kind: string, env: Env): string {
+  return env[TEMPLATE_SETTING[kind] ?? ""] || env.WHATSAPP_TEMPLATE_NAME || "grievance_update";
+}
+
+/** Officer alerts go to one configured contact. Empty when none is set. */
+export function officerAddress(channel: OutboundMessage["channel"], env: Env): string {
+  return channel === "EMAIL"
+    ? (env.NOTIFY_OFFICER_EMAIL ?? "").trim()
+    : digitsWithCountry(env.NOTIFY_OFFICER_PHONE ?? "");
+}
+
+export function emailSubject(message: Pick<OutboundMessage, "report" | "audience">): string {
+  return message.audience === "OFFICER"
+    ? `[Officer] Grievance ${message.report}`
+    : `[Citizen] Update on grievance ${message.report}`;
+}
+
 async function sendEmail(message: OutboundMessage, env: Env): Promise<void> {
   const transport = createTransport({
     host: env.SMTP_HOST || "smtp.gmail.com",
@@ -53,7 +84,7 @@ async function sendEmail(message: OutboundMessage, env: Env): Promise<void> {
   await transport.sendMail({
     from: { name: "NivaranOS demo", address: env.SMTP_USER! },
     to: message.address,
-    subject: `Update on grievance ${message.report}`,
+    subject: emailSubject(message),
     text: message.body,
   });
 }
@@ -69,7 +100,7 @@ async function sendWhatsApp(message: OutboundMessage, env: Env): Promise<void> {
       to: message.address,
       type: "template",
       template: {
-        name: env.WHATSAPP_TEMPLATE_NAME || "grievance_update",
+        name: whatsappTemplate(message.kind ?? "", env),
         language: { code: language },
         components: [{ type: "body", parameters: [{ type: "text", text: message.report }] }],
       },
@@ -81,32 +112,55 @@ async function sendWhatsApp(message: OutboundMessage, env: Env): Promise<void> {
   throw new Error(`WhatsApp HTTP ${response.status} code ${failure?.error?.code ?? "unknown"}`);
 }
 
+interface Queue {
+  claim: string;
+  finish: string;
+  address: (message: OutboundMessage) => OutboundMessage;
+}
+
+const queues = (env: Env): readonly Queue[] => [
+  { claim: "claim_citizen_messages", finish: "finish_citizen_message", address: (message) => message },
+  {
+    claim: "claim_staff_messages",
+    finish: "finish_staff_message",
+    address: (message) => ({ ...message, address: officerAddress(message.channel, env), language: null, audience: "OFFICER" }),
+  },
+];
+
+async function drain(db: ReturnType<typeof getSupabaseAdmin>, queue: Queue, env: Env): Promise<void> {
+  const { data, error } = await db.rpc(queue.claim, { p_limit: 10 });
+  if (error || !Array.isArray(data)) {
+    // PGRST202: the database does not have this queue yet.
+    if (error && error.code !== "PGRST202") {
+      logEvent("warn", "citizen.delivery.claim_failed", { code: error.code, error: error.message });
+    }
+    return;
+  }
+  for (const claimed of data as OutboundMessage[]) {
+    const message = queue.address(claimed);
+    let status = "SIMULATED_SENT";
+    let failure: string | null = null;
+    if (message.address && isConfigured(message.channel, env) && isAllowed(message.channel, message.address, env)) {
+      try {
+        await (message.channel === "EMAIL" ? sendEmail : sendWhatsApp)(message, env);
+        status = "SENT";
+      } catch (cause) {
+        status = "FAILED";
+        const code = (cause as { code?: unknown }).code;
+        // SMTP errors can quote the recipient, so only their code is kept.
+        failure = message.channel === "EMAIL" ? `SMTP ${String(code ?? "error")}` : (cause as Error).message;
+        logEvent("warn", "citizen.delivery.failed", { channel: message.channel, error: failure });
+      }
+    }
+    await db.rpc(queue.finish, { p_id: message.id, p_status: status, p_error: failure });
+  }
+}
+
 /** Never throws: a notice must not fail the action that caused it. */
 export async function deliverCitizenMessages(env: Env = process.env): Promise<void> {
   try {
     const db = getSupabaseAdmin();
-    const { data, error } = await db.rpc("claim_citizen_messages", { p_limit: 10 });
-    if (error || !Array.isArray(data)) {
-      if (error) logEvent("warn", "citizen.delivery.claim_failed", { code: error.code, error: error.message });
-      return;
-    }
-    for (const message of data as OutboundMessage[]) {
-      let status = "SIMULATED_SENT";
-      let failure: string | null = null;
-      if (isConfigured(message.channel, env) && isAllowed(message.channel, message.address, env)) {
-        try {
-          await (message.channel === "EMAIL" ? sendEmail : sendWhatsApp)(message, env);
-          status = "SENT";
-        } catch (cause) {
-          status = "FAILED";
-          const code = (cause as { code?: unknown }).code;
-          // SMTP errors can quote the recipient, so only their code is kept.
-          failure = message.channel === "EMAIL" ? `SMTP ${String(code ?? "error")}` : (cause as Error).message;
-          logEvent("warn", "citizen.delivery.failed", { channel: message.channel, error: failure });
-        }
-      }
-      await db.rpc("finish_citizen_message", { p_id: message.id, p_status: status, p_error: failure });
-    }
+    for (const queue of queues(env)) await drain(db, queue, env);
   } catch (error) {
     logEvent("warn", "citizen.delivery.unavailable", { error: error instanceof Error ? error.name : "unknown" });
   }
