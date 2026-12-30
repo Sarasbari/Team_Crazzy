@@ -1943,3 +1943,17 @@ html:not(:lang(en)) :is(.pj-hero, .pj-compose) h1 {
 .pc-confirm button.pc-confirm-add{border:0;background:none;padding:0;min-height:0;color:#8a4a06;text-decoration:underline}
 .pc-confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 .pc-confirm button.pc-confirm-send{background:var(--pc-teal);border-color:var(--pc-teal);color:#fff}
+
+/* Department: pick a worker and send, inside the next-step banner. */
+.rv-card .oc-next form.oc-assign{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin:0;padding:12px;border-radius:12px;background:var(--pc-paper);color:var(--ink-primary)}
+.rv-card .oc-assign>*{margin:0}
+.oc-assign fieldset{border:0;padding:0;display:grid;gap:6px;min-width:0}
+.oc-assign legend{font-size:13px;font-weight:600;padding:0;margin-bottom:6px}
+.rv-card .oc-assign label.oc-worker{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px;margin:0;padding:10px 12px;border:var(--pc-rule);border-radius:12px;cursor:pointer}
+.rv-card .oc-assign label.oc-worker:has(input:checked){border-color:var(--pc-teal);background:#eaf3ec}
+.rv-card .oc-assign label.oc-worker input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--pc-teal)}
+.oc-worker>span:first-of-type{flex:1 1 120px;display:grid;line-height:1.3}
+.oc-worker small{color:var(--ink-secondary)}
+.oc-ready{display:flex;flex-wrap:wrap;gap:6px}
+.rv-card .oc-ready button{min-height:34px;padding:5px 12px;border-radius:18px;font-size:13px;text-align:start}
+.rv-card .oc-next p.oc-reason{margin:0;padding:8px 12px;border-radius:10px;background:var(--pc-paper);color:var(--ink-primary);overflow-wrap:anywhere}

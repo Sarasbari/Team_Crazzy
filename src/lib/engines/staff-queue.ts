@@ -16,6 +16,7 @@ export const queueViews = {
   yourTurn: {role:"officer", stage:"all"},
   repeat: {role:"officer", stage:"all"},
   sensitive: {role:"officer", stage:"all"},
+  toAssign: {role:"department", stage:"all"},
 } as const;
 type View = keyof typeof queueViews;
 
@@ -27,6 +28,7 @@ function matches(view:View, desk:Desk, row:Row){
   if(view==="yourTurn")return officerTurn(row,actions(desk,row))==="yours";
   if(view==="repeat")return !!row.related&&(row.related.same>0||row.related.returned);
   if(view==="sensitive")return row.protected;
+  if(view==="toAssign")return row.stage==="ASSIGNED"||row.stage==="ACKNOWLEDGED";
   return row.escalated;
 }
 

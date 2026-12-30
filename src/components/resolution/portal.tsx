@@ -839,9 +839,13 @@ export function ResolutionPortal({
                           <small>{desk.total}</small>
                         </h2>
 
-                        {person === "officer" && <div className="oc-filters" role="group" aria-label={t("Show","दिखाएँ","दाखवा")}>
-                          {([["all",t("All","सभी","सर्व")],["view:yourTurn",t("Your turn","आपकी बारी","तुमची पाळी")],["due",t("Overdue","विलंबित","विलंबित")],
-                              ["view:repeat",t("Repeat issues","दोहराव","पुनरावृत्ती")],["view:sensitive",t("Sensitive","संवेदनशील","संवेदनशील")]] as [string,string][]).map(([value,label])=>
+                        {(person === "officer" || person === "department") && <div className="oc-filters" role="group" aria-label={t("Show","दिखाएँ","दाखवा")}>
+                          {((person === "officer"
+                            ? [["all",t("All","सभी","सर्व")],["view:yourTurn",t("Your turn","आपकी बारी","तुमची पाळी")],["due",t("Overdue","विलंबित","विलंबित")],
+                              ["view:repeat",t("Repeat issues","दोहराव","पुनरावृत्ती")],["view:sensitive",t("Sensitive","संवेदनशील","संवेदनशील")]]
+                            : [["all",t("All","सभी","सर्व")],["view:toAssign",t("To assign","काम सौंपें","काम नेमा")],
+                              ["BLOCKED",t("Blocked","रुके हुए","थांबलेली")],["due",t("Overdue","विलंबित","विलंबित")]]
+                          ) as [string,string][]).map(([value,label])=>
                             <button type="button" key={value} aria-pressed={tab===value} onClick={()=>filter(value)}>{label}</button>)}
                         </div>}
                         <div className="rv-flex">
@@ -875,6 +879,10 @@ export function ResolutionPortal({
                               <option value="view:yourTurn">{t("Your turn","आपकी बारी","तुमची पाळी")}</option>
                               <option value="view:repeat">{t("Repeat issues","दोहराव","पुनरावृत्ती")}</option>
                               <option value="view:sensitive">{t("Sensitive","संवेदनशील","संवेदनशील")}</option>
+                            </>}
+                            {person === "department" && <>
+                              <option value="view:toAssign">{t("To assign","काम सौंपें","काम नेमा")}</option>
+                              {!tabs.includes("BLOCKED") && <option value="BLOCKED">{t("Blocked","रुके हुए","थांबलेली")}</option>}
                             </>}
                             {tabs.map((k) => (
                               <option key={k} value={k}>

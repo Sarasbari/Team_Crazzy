@@ -5,7 +5,8 @@ import { LinkedTasks } from "./linked-tasks";
 import {dueDate} from "./staff-copy";
 import {IntakeBrief} from "./intake-brief";
 import {CaseFacts,DueChip,NextStep,RelatedReports,placeLabel} from "./officer-case";
-import {officerTurn,overdueDays} from "@/lib/engines/related-reports";
+import {departmentTurn,officerTurn,overdueDays} from "@/lib/engines/related-reports";
+import {AssignWorker,departmentHeadline} from "./department-case";
 import {publicLabel} from "../citizen/public-label";
 import { caseHeading, catalogLabel } from "@/lib/i18n/catalog";
 import { Fragment, useEffect, useState } from "react";
@@ -81,6 +82,7 @@ export function CaseActions({
   const [kind, setKind] = useState("before");
   const [capture, setCapture] = useState("");
   const [device, setDevice] = useState<{latitude:number;longitude:number;accuracy:number}>();
+  const [reassigning, reassign] = useState(false);
   const [preview, setPreview] = useState<{
     id: string;
     kind: string;
@@ -502,7 +504,7 @@ export function CaseActions({
         ))}
       </dl>}
       {(row.note||row.proof||row.deadline)&&<dl>
-        {row.note && !row.instructions?.some((item) => item.note === row.note) && (
+        {row.note && !(desk.role==="department"&&row.stage==="BLOCKED") && !row.instructions?.some((item) => item.note === row.note) && (
           <>
             <dt>{t("Note", "नोट", "टीप")}</dt>
             <dd>{row.note}</dd>
@@ -660,6 +662,53 @@ export function CaseActions({
       </details>
     </section>;
   }
+  if(desk.role==="department"){
+    const late=overdueDays(row.due,nowMs);
+    // A case waiting for a worker shows the assign form; an assigned one shows it on request.
+    const open=departmentTurn(row.stage)==="yours"||(row.stage==="ALLOCATED"&&reassigning);
+    return <section className="rv-card rv-detail oc" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
+      <div className="oc-top">
+        <span><code>{row.report}</code> <span className="rv-status">{word(t,row.stage)}</span></span>
+        <DueChip row={row} late={late} now={nowMs} t={t}/>
+      </div>
+      <h2>{caseHeading(t,row)}</h2>
+      <NextStep t={t} row={row} turn={departmentTurn(row.stage)} unit="" late={late} title={departmentHeadline(t,row,word(t,row.stage),desk.roster.find(w=>w.id===row.worker)?.person)}>
+        {row.stage==="BLOCKED"&&row.note&&<p className="oc-reason" dir="auto"><b>{t("Worker’s reason","कर्मचारी का कारण","कर्मचाऱ्याचे कारण")}</b> · {row.note}</p>}
+        {action?actionArea:open&&<AssignWorker key={"assign-"+row.report} t={t} row={row} workers={choices??[]} loads={desk.loads??{}}
+          photos={repair} done={reload} dirty={dirty} decline={()=>begin("RETURN")}/>}
+        {!action&&row.stage==="ALLOCATED"&&<div className="rv-flex">
+          <button type="button" onClick={()=>{reassign(!reassigning);if(reassigning)dirty(false)}}>
+            {reassigning?t("Keep the current worker","वही कर्मचारी रखें","सध्याचा कर्मचारी ठेवा"):t("Change worker","कर्मचारी बदलें","कर्मचारी बदला")}</button>
+        </div>}
+        {error && <p role="alert">{error}</p>}
+      </NextStep>
+      {row.protected&&<p role="note">{t("Protected referral. Use the approved specialist channel. Do not attach identifying evidence.","सुरक्षित मामला। निजी जानकारी न जोड़ें।","संरक्षित प्रकरण. वैयक्तिक माहिती देऊ नका.")}</p>}
+      {row.escalated&&<p role="alert">{t("Escalated for attention","वरिष्ठ समीक्षा","वरिष्ठ तपासणी")}</p>}
+      {row.disputed&&<p role="alert">{t("Shared proof disputed. Check the site again.","प्रमाण पर आपत्ति। फिर जाँचें।","पुरावा विवादित. पुन्हा तपासा.")}</p>}
+      <CaseFacts t={t} row={row} anonymous/>
+      {staffNotes}
+      {row.description&&<section className="oc-block">
+        <h3>{t("What the citizen reported","नागरिक ने क्या बताया","नागरिकाने काय सांगितले")} <small>· {t("not verified","अपुष्ट","अपुष्ट")}</small></h3>
+        <blockquote dir="auto">{redactContacts(row.description)}</blockquote>
+      </section>}
+      {row.job&&row.site&&<p>{row.site}</p>}
+      {row.hasSite&&!row.protected&&<section className="oc-block">
+        <h3>{t("Citizen\u2019s photo or video","नागरिक का फोटो या वीडियो","नागरिकाचा फोटो किंवा व्हिडिओ")}</h3>
+        <SiteView report={row.report} t={t}/>
+      </section>}
+      {proofFiles}
+      {checkList}
+      {row.job&&!action&&<TaskList desk={desk} row={row} t={t} reload={reload} version={row.revision} dirty={dirty}/>}
+      <details><summary>{t("Linked tasks","जुड़े कार्य","जोडलेली कामे")}</summary>
+        <LinkedTasks key={"tasks-"+row.report} report={row.report} t={t} catalog={catalog}/>
+      </details>
+      {caseGuide}
+      <details><summary>{t("Timeline and report details","समयरेखा और विवरण","कालक्रम व तपशील")}</summary>
+        {reportDetails}
+        <Timeline row={row} t={t}/>
+      </details>
+    </section>;
+  }
   return (
     <section className="rv-card rv-detail" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
       <div className="rv-flex">
@@ -668,7 +717,7 @@ export function CaseActions({
       </div>
       <h2>{caseHeading(t,row)}</h2>
       {desk.role==="admin"&&<SafetyNotice key={"safety-"+row.report} report={row.report} t={t}/>}
-      {(desk.role==="admin"||desk.role==="department")&&<LinkedTasks key={"tasks-"+row.report} report={row.report} t={t} catalog={catalog}/>}
+      {desk.role==="admin"&&<LinkedTasks key={"tasks-"+row.report} report={row.report} t={t} catalog={catalog}/>}
       {(unit||place)&&<p>{[unit,place].filter(Boolean).join(" · ")}</p>}
       {row.due&&row.stage!=="CLOSED"&&Number.isFinite(hoursLeft)&&<div className="pn-clock">
         <b style={{color:hoursLeft<=0?"#a43819":"#165b50"}}>
@@ -714,9 +763,6 @@ export function CaseActions({
       </section>}
       {actionArea}
       {error && <p role="alert">{error}</p>}
-      {row.job && desk.role === "department" && !action && (
-        <TaskList desk={desk} row={row} t={t} reload={reload} version={row.revision} dirty={dirty} />
-      )}
       <Timeline row={row} t={t} />
     </section>
   );

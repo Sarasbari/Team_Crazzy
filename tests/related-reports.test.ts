@@ -93,3 +93,14 @@ test("the department's turn is a new, accepted or blocked case", () => {
   for (const stage of ["ALLOCATED", "STARTED", "RETURNED", "VERIFY", "RESPONSE"]) assert.equal(departmentTurn(stage), "waiting", stage);
   assert.equal(departmentTurn("CLOSED"), "done");
 });
+
+test("the to-assign queue holds new and accepted cases, for the department only", async () => {
+  const rows = ["ASSIGNED", "STARTED", "ACKNOWLEDGED", "BLOCKED"].map((stage, i) => ({ report: `GRV-${i}`, stage }));
+  const read = (role: string) => async () =>
+    ({ role, member: "m", total: rows.length, cases: rows }) as unknown as Desk;
+
+  const queue = await taskQueue("toAssign", 0, 10, read("department"));
+
+  assert.deepEqual(queue.cases.map((row) => row.report), ["GRV-0", "GRV-2"]);
+  await assert.rejects(taskQueue("toAssign", 0, 10, read("officer")), { code: "42501" });
+});
