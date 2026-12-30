@@ -1,4 +1,5 @@
 "use client";
+import {placeLabel} from "./officer-case";
 import { PolicyPanel } from "./policy-panel";
 import { SafetyNotice } from "./safety-notice";
 import { LinkedTasks } from "./linked-tasks";
@@ -839,10 +840,13 @@ export function ResolutionPortal({
                           <small>{desk.total}</small>
                         </h2>
 
-                        {(person === "officer" || person === "department") && <div className="oc-filters" role="group" aria-label={t("Show","दिखाएँ","दाखवा")}>
+                        {person !== "admin" && <div className="oc-filters" role="group" aria-label={t("Show","दिखाएँ","दाखवा")}>
                           {((person === "officer"
                             ? [["all",t("All","सभी","सर्व")],["view:yourTurn",t("Your turn","आपकी बारी","तुमची पाळी")],["due",t("Overdue","विलंबित","विलंबित")],
                               ["view:repeat",t("Repeat issues","दोहराव","पुनरावृत्ती")],["view:sensitive",t("Sensitive","संवेदनशील","संवेदनशील")]]
+                            : person === "worker"
+                            ? [["all",t("All","सभी","सर्व")],["ALLOCATED",t("To start","शुरू करें","सुरू करा")],["STARTED",t("In progress","जारी","सुरू")],
+                              ["RETURNED",t("Sent back","लौटाए गए","परत आलेली")],["BLOCKED",t("Blocked","रुके हुए","थांबलेली")]]
                             : [["all",t("All","सभी","सर्व")],["view:toAssign",t("To assign","काम सौंपें","काम नेमा")],
                               ["BLOCKED",t("Blocked","रुके हुए","थांबलेली")],["due",t("Overdue","विलंबित","विलंबित")]]
                           ) as [string,string][]).map(([value,label])=>
@@ -884,6 +888,7 @@ export function ResolutionPortal({
                               <option value="view:toAssign">{t("To assign","काम सौंपें","काम नेमा")}</option>
                               {!tabs.includes("BLOCKED") && <option value="BLOCKED">{t("Blocked","रुके हुए","थांबलेली")}</option>}
                             </>}
+                            {person === "worker" && ["RETURNED","BLOCKED"].filter(k=>!tabs.includes(k)).map(k=><option key={k} value={k}>{word(t,k)}</option>)}
                             {tabs.map((k) => (
                               <option key={k} value={k}>
                                 {word(t, k)}
@@ -909,6 +914,7 @@ export function ResolutionPortal({
                               <code>{r.report}</code>{r.department&&!r.protected&&(person==="officer"||person==="admin")&&" · "+publicLabel(t,r.department)}
                             </span>
                             <strong>{caseHeading(t,r)}</strong>
+                            {person === "worker" && r.location && <span className="wk-row-place" dir="auto">{placeLabel(r.location)}</span>}
                             {r.related && (r.related.same > 0 || r.related.returned) && <span className="oc-tags">
                               {r.related.same > 0 && <span className="oc-chip" data-tone="soon">+{r.related.same} {t("same","समान","समान")}</span>}
                               {r.related.returned && <span className="oc-chip" data-tone="late">{t("Came back","फिर हुई","पुन्हा झाली")}</span>}

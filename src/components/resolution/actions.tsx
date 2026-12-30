@@ -7,6 +7,8 @@ import {IntakeBrief} from "./intake-brief";
 import {CaseFacts,DueChip,NextStep,RelatedReports,placeLabel} from "./officer-case";
 import {departmentTurn,officerTurn,overdueDays} from "@/lib/engines/related-reports";
 import {AssignWorker,departmentHeadline} from "./department-case";
+import {Checklist,NoteHelpers,WorkerCard} from "./worker-case";
+import {instructionLines} from "@/lib/engines/work-job";
 import {publicLabel} from "../citizen/public-label";
 import { caseHeading, catalogLabel } from "@/lib/i18n/catalog";
 import { Fragment, useEffect, useState } from "react";
@@ -340,6 +342,8 @@ export function CaseActions({
             {!repair&&mode!=="officer_note"&&missing.length>0&&<label>{t("Why are photos not applicable?","फ़ोटो क्यों लागू नहीं हैं?","फोटो का लागू नाहीत?")}<input required minLength={5} maxLength={200} value={exception} onChange={e=>setException(e.target.value)}/></label>}
             {!row.protected&&<Evidence t={t} items={clips} change={saveClips} videoOnly/>}
           </>}
+          {desk.role==="worker"&&["SUBMIT","BLOCK"].includes(action)&&<NoteHelpers t={t} blocked={action==="BLOCK"} note={note}
+            change={(value)=>{setNote(value);dirty(true);setKey(crypto.randomUUID())}}/>}
           {action === "PHOTO" ? (
             <>
               <label>
@@ -385,7 +389,11 @@ export function CaseActions({
             </>
           ) : (
             <label>
-              {["ASK", "VERIFY"].includes(action) && !row.protected
+              {desk.role==="worker"&&action==="BLOCK"
+                ? t("Why are you stuck?", "क्यों अटके हैं?", "अडचण काय आहे?")
+                : desk.role==="worker"&&action==="SUBMIT"
+                ? t("What did you do?", "क्या किया?", "काय केले?")
+                : ["ASK", "VERIFY"].includes(action) && !row.protected
                 ? t("Citizen-facing message", "नागरिक संदेश", "नागरिक संदेश")
                 : t(
                     "Instructions, reason or service reference",
@@ -494,9 +502,12 @@ export function CaseActions({
         </dl>
       </details>
   </>;
+  // The department reads its latest instruction as the worker's checklist, so it is not repeated.
+  const listed=desk.role==="department"&&row.job?instructionLines(row.instructions).since:"";
+  const notes=row.instructions?.filter((item)=>!(item.action==="ALLOCATE"&&item.at===listed))??[];
   const staffNotes = <>
-      {!!row.instructions?.length&&<dl>
-        {row.instructions.map((item) => (
+      {!!notes.length&&<dl>
+        {notes.map((item) => (
           <Fragment key={item.at + item.action}>
             <dt>{instructionLabel(t, item.action)} · {date(item.at, t)}</dt>
             <dd>{item.note}</dd>
@@ -527,7 +538,6 @@ export function CaseActions({
   const proofFiles = <>
       {(desk.role==="officer"||desk.role==="department")&&row.job&&!row.protected&&<EvidencePanel key={"evidence-"+row.report+row.revision} report={row.report} t={t}/>}
       {desk.role==="worker"&&row.photos?.length?<ProofPreview key={row.report+row.revision} row={row} t={t}/>:null}
-      {desk.role==="worker"&&row.stage==="VERIFY"&&<p className="p9-stamp" role="status">{t("Sent to officer · Awaiting completion","अधिकारी को भेजा","अधिकाऱ्याकडे पाठवले")}</p>}
       {row.photos?.map((p, i) => (
         <button
           key={p.id}
@@ -696,6 +706,7 @@ export function CaseActions({
         <h3>{t("Citizen\u2019s photo or video","नागरिक का फोटो या वीडियो","नागरिकाचा फोटो किंवा व्हिडिओ")}</h3>
         <SiteView report={row.report} t={t}/>
       </section>}
+      {row.job&&<Checklist key={"ticks-"+row.report+row.revision} t={t} row={row} editable={false}/>}
       {proofFiles}
       {checkList}
       {row.job&&!action&&<TaskList desk={desk} row={row} t={t} reload={reload} version={row.revision} dirty={dirty}/>}
@@ -708,6 +719,17 @@ export function CaseActions({
         <Timeline row={row} t={t}/>
       </details>
     </section>;
+  }
+  if(desk.role==="worker"){
+    return <WorkerCard key={"job-"+row.report} t={t} row={row} member={desk.member} now={nowMs} late={overdueDays(row.due,nowMs)}
+      photos={repair} actions={list} busy={busy} form={action?actionArea:null} error={error}
+      start={()=>void submit(true)} begin={(next,photo)=>{begin(next);if(photo)setKind(photo)}}
+      proof={proofFiles} checks={checkList} guide={caseGuide}
+      details={<details><summary>{t("Timeline and report details","समयरेखा और विवरण","कालक्रम व तपशील")}</summary>
+        {reportDetails}
+        {staffNotes}
+        <Timeline row={row} t={t}/>
+      </details>}/>;
   }
   return (
     <section className="rv-card rv-detail" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
@@ -727,9 +749,6 @@ export function CaseActions({
       {row.description&&<blockquote>{redactContacts(row.description)}</blockquote>}
       {row.job&&row.site&&<p>{row.site}</p>}
       {row.waitingDay&&<p className="rv-alert">{t("Awaiting your review for over 24 hours","24 घंटे से लंबित","२४ तासांपासून प्रलंबित")}</p>}
-      {row.hasSite && !row.protected && desk.role !== "admin" && (
-        <SiteView report={row.report} t={t} />
-      )}
       {row.protected && (
         <p role="note">
           {t(
@@ -756,11 +775,6 @@ export function CaseActions({
       )}
       {proofFiles}
       {caseGuide}
-      {desk.role==="worker"&&!action&&!row.protected&&list.includes("PHOTO")&&<section className="pc-portrait">
-        {(["before","after"] as const).map(stage=><button key={stage} type="button" data-action="PHOTO" onClick={()=>{begin("PHOTO");setKind(stage)}}>
-          {missing.includes(stage)?"+ ":"✓ "}{stage==="before"?t("Before photo","पहले का फोटो","पूर्वीचा फोटो"):t("After photo","बाद का फोटो","नंतरचा फोटो")}</button>)}
-        {repair&&<small>{t("Both photos are needed for review.","जाँच के लिए दोनों फ़ोटो ज़रूरी हैं।","तपासणीसाठी दोन्ही फोटो आवश्यक आहेत.")}</small>}
-      </section>}
       {actionArea}
       {error && <p role="alert">{error}</p>}
       <Timeline row={row} t={t} />

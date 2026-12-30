@@ -273,6 +273,12 @@ export async function POST(request: NextRequest) {
         ?await relatedDetail(digest(secret),body.report)
         :await reviewMatch(digest(secret),body.report,body.other,body.decision));
     }
+    if(body.op==="checklist"||body.op==="tick"){
+      const {readChecklist,saveChecklist}=await import("@/lib/services/work-checklist");
+      return respond(body.op==="checklist"
+        ?await readChecklist(digest(secret),body.report)
+        :await saveChecklist(digest(secret),body.report,body.since,body.done));
+    }
     if (op === "provision") {
       const code = randomBytes(32).toString("hex");
       const result = await resolutionRpc(digest(secret), op, {

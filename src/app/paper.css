@@ -1957,3 +1957,33 @@ html:not(:lang(en)) :is(.pj-hero, .pj-compose) h1 {
 .oc-ready{display:flex;flex-wrap:wrap;gap:6px}
 .rv-card .oc-ready button{min-height:34px;padding:5px 12px;border-radius:18px;font-size:13px;text-align:start}
 .rv-card .oc-next p.oc-reason{margin:0;padding:8px 12px;border-radius:10px;background:var(--pc-paper);color:var(--ink-primary);overflow-wrap:anywhere}
+
+/* Field worker job sheet: steps, checklist and one big next button. */
+.rv-card .wk-alert{margin:0;padding:10px 14px;border-radius:12px;background:#fbe7e2;color:#80230f;overflow-wrap:anywhere}
+.wk-done{display:flex;gap:8px;align-items:center;margin:0;padding:12px 14px;border-radius:12px;background:#e2efe3;color:#1d4a2b}
+.wk-steps{display:flex;gap:6px;list-style:none;margin:0;padding:0}
+.wk-steps li{flex:1 1 0;min-width:0}
+.rv-card .wk-steps button{width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border-radius:12px;font-size:12px;line-height:1.3;text-align:center;background:var(--pc-paper);color:var(--ink-secondary);border:var(--pc-rule)}
+.wk-steps b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#eceae2;color:#4b4f46}
+.wk-steps li[data-state=done] b{background:#dfeedd;color:#1f4d27}
+.wk-steps li[data-state=current] b{background:var(--pc-teal);color:#fff}
+.rv-card .wk-steps li[data-state=current] button{color:var(--ink-primary);font-weight:600;border-color:var(--pc-teal)}
+.rv-card .wk-steps button[aria-expanded=true]{background:#eaf3ec}
+.wk-panel{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding:14px;border:var(--pc-rule);border-radius:14px}
+.rv-card .wk-panel>*{margin:0}
+.rv-card .wk-panel h3{margin:0 0 6px;font-size:14px}
+.rv-card .wk-place{font-size:19px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.wk-panel blockquote{white-space:pre-line}
+.rv-card .wk a.wk-directions,.rv-card a.wk-directions{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:8px 18px;border-radius:24px;background:var(--pc-teal);color:#fff;text-decoration:none;font-weight:600}
+.wk button{display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.wk-list{border:0;padding:0;margin:0;display:grid;gap:6px;min-width:0}
+.wk-list legend{padding:0;margin-bottom:6px;font-weight:600;font-size:14px}
+.wk-list legend small{font-weight:400;color:var(--ink-secondary)}
+.rv-card .wk-list label{display:flex;flex-direction:row;gap:12px;align-items:flex-start;margin:0;padding:10px 12px;border:var(--pc-rule);border-radius:12px;overflow-wrap:anywhere}
+.rv-card .wk-list label[data-done=true]{background:#eaf3ec}
+.rv-card .wk-list input{flex:none;width:20px;height:20px;min-height:0;margin:1px 0 0;accent-color:var(--pc-teal)}
+.wk-helpers{display:grid;gap:8px}
+.wk-bar{position:sticky;bottom:8px;z-index:2;display:flex;gap:8px;flex-wrap:wrap;padding:8px;border-radius:30px;background:var(--pc-paper);border:var(--pc-rule);box-shadow:0 6px 20px #17211822}
+.rv-card .wk-bar button{min-height:48px;border-radius:24px}
+.rv-card .wk-bar button.rv-primary{flex:1 1 160px}
+.wk-row-place{font-size:13px;color:var(--ink-secondary);overflow-wrap:anywhere}

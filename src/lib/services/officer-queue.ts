@@ -1,4 +1,5 @@
 import { redactContacts } from "@/lib/privacy/redact";
+import { CHECKLIST_ACTION } from "@/lib/engines/work-job";
 import { priorityIds } from "@/lib/officer-priority";
 import {
   buildQueueCursorFilter,
@@ -339,6 +340,7 @@ export async function getOfficerQueue(
   const unmaskCountByGrv = new Map<string, number>();
 
   for (const log of (logsData ?? []) as OfficerActionLogItem[]) {
+    if (log.action === CHECKLIST_ACTION) continue; // Ticks would crowd out the case history.
     if (log.action === "IDENTITY_UNMASKED") {
       unmaskCountByGrv.set(
         log.grievance_id,
