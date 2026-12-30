@@ -6,7 +6,6 @@ import {dueDate,staffName} from "./staff-copy";
 import {IntakeBrief} from "./intake-brief";
 import {publicLabel} from "../citizen/public-label";
 import { caseHeading, catalogLabel } from "@/lib/i18n/catalog";
-import { SENSITIVE_CATEGORY_IDS } from "@/lib/constants/enums";
 import { Fragment, useEffect, useState } from "react";
 import {
   api,
@@ -502,7 +501,7 @@ export function CaseActions({
                 }}
               >
                 {catalog.categories
-                  .filter((c) => c.id === row.category || !(SENSITIVE_CATEGORY_IDS as readonly string[]).includes(c.id))
+                  .filter((c) => c.id === row.category || !c.protected)
                   .map((c) => (
                     <option key={c.id} value={c.id}>
                       {catalogLabel(t, c.id, c.name)}

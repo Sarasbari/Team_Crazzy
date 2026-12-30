@@ -12,6 +12,7 @@ import { connect } from "node:net";
 import { cp, stat, readdir } from "node:fs/promises";
 import { key, seededCity } from "./seed-city";
 import { seedHotspotExamples } from "./demo-hotspots";
+import { activateTrainingPolicy } from "./training-policy";
 import { digest } from "../src/lib/auth/receipt";
 import {
   ensureGatewayTelemetry,
@@ -28,6 +29,9 @@ const command = process.argv[2] ?? "all";
 const judge = process.env.PAPER_JUDGE==="1";
 const qa = process.env.PAPER_QA === "1";
 const dev = process.argv.includes("--dev");
+// The demo apps run the organizers' V2 rules. The judge rehearsal starts at V1
+// so that an update can be activated while it runs.
+const policyVersion = Number(process.env.PAPER_POLICY || (dev && !judge && !qa ? 2 : 1));
 let base = judge ? 3800 : qa ? 3600 : 3000;
 const devControl = judge ? 3797 : qa ? 3597 : 3497;
 async function available(first: number) {
@@ -219,6 +223,7 @@ async function main() {
   }
   const historyLimit=verify?4:!qa&&process.env.PAPER_PROVIDERS==="1"?Number(process.env.PAPER_HISTORY_LIMIT||0):0;
   let city = await seededCity(historyLimit);
+  await activateTrainingPolicy(city, policyVersion);
   // Two made-up patterns for the judge demo, in this disposable database only.
   if (dev) await seedHotspotExamples(city.db);
   // The disposable demo has no scheduler, so reminders and escalations are swept here.
@@ -1318,6 +1323,7 @@ async function main() {
     if (action === "reset") {
       const old = city;
       city = await seededCity(historyLimit);
+      await activateTrainingPolicy(city, policyVersion);
       if (dev) await seedHotspotExamples(city.db);
       if(judge)await (await import("./judge-clock")).prepareClock(city);
       await old.db.close();

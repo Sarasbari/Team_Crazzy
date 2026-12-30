@@ -88,9 +88,9 @@ export function CaseSession({ t, id, secret, account, track, close, entry, profi
     </header>
     <div className="js-identity"><b aria-hidden>{(account.session.email||"N")[0]?.toUpperCase()}</b>
       <div><strong dir="auto">{account.session.email||t("Citizen","नागरिक","नागरिक")}</strong>
-        <div>{account.session.google?"Google":t("Mobile","मोबाइल","मोबाईल")} ✓</div></div></div>
+        <div>{account.session.local?t("Local demo","स्थानीय डेमो","स्थानिक डेमो"):account.session.google?"Google":t("Mobile","मोबाइल","मोबाईल")} ✓</div></div></div>
     <Residence picture={account.session.picture} token={account.session.token} t={t}/>
-    <AccountControls session={account.session} t={t} linked={result=>accept(account.session!.db,result)}/>
+    {!account.session.local&&<AccountControls session={account.session} t={t} linked={result=>accept(account.session!.db,result)}/>}
     <button type="button" onClick={()=>{account.signOut();close()}}>{t("Sign out","साइन आउट","साइन आउट")}</button>
   </>;
   return <>
@@ -145,7 +145,7 @@ export function CaseSession({ t, id, secret, account, track, close, entry, profi
       <details open={!!id}><summary>{t("Link a receipt or manage account","रसीद या खाता","पावती किंवा खाते")}</summary>
       <section className="js-profile">
         <div className="nv-kicker">{t("My profile","मेरी प्रोफ़ाइल","माझी माहिती")}</div>
-        <strong>{account.session!.google?"Google":t("Mobile","मोबाइल","मोबाईल")} · {t("Signed in","साइन इन किया","साइन इन केले")}</strong>
+        <strong>{account.session!.local?t("Local demo","स्थानीय डेमो","स्थानिक डेमो"):account.session!.google?"Google":t("Mobile","मोबाइल","मोबाईल")} · {t("Signed in","साइन इन किया","साइन इन केले")}</strong>
         {account.session!.email&&<p dir="auto">{account.session!.email}</p>}
       <Residence picture={account.session!.picture} token={account.session!.token} t={t} />
       </section>
@@ -171,7 +171,7 @@ export function CaseSession({ t, id, secret, account, track, close, entry, profi
           <button disabled={busy}>{t("Save to my account", "मेरे खाते में जोड़ें", "माझ्या खात्यात जोडा")}</button>
         </form>}
 
-      <AccountControls session={account.session!} t={t} linked={result => accept(account.session!.db, result)} /></details>
+      {!account.session!.local&&<AccountControls session={account.session!} t={t} linked={result => accept(account.session!.db, result)} />}</details>
     </>}
     {!entry&&<details>
       <summary>{t("Recover access","खाता वापस पाएँ","खाते परत मिळवा")}</summary>

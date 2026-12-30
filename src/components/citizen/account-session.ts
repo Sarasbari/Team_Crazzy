@@ -84,6 +84,8 @@ export type CitizenSession = {
   signedAt: number;
   google: boolean;
   phone: boolean;
+  /** Local no-login mode: there is no account to link or manage. */
+  local?: boolean;
 };
 
 export type SessionPhase = "signed_out" | "signed_in" | "associated" | "separate";

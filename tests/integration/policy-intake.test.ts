@@ -93,14 +93,26 @@ test("new reports follow local rules, review flags and questions", { skip: !exis
   const held = await intake(manual!.category_id, "Nanded", "AUTO_ASSIGNED", "D001");
   assert.equal((await read(held.report)).stage, "REVIEW_PENDING");
 
-  // Valid answers are saved and not asked again, without marking the case for re-evaluation.
+  // Valid answers are saved and not asked again.
   await gateway.rpc("policy_save_answers", {
     p_report: local.report,
     p_answers: { landmark: "Bus stand" },
     p_missing: ["access_blocked", "days_seen"],
   });
   assert.deepEqual((await read(local.report)).missing_fields, ["access_blocked", "days_seen"]);
-  assert.deepEqual(await gateway.rpc("policy_open_cases", {}), []);
+  // Every citizen report joins the re-check list by itself. History rows never do.
+  const listed = async () =>
+    (await gateway.rpc<{ report: string }[]>("policy_open_cases", {})).map((c) => c.report);
+  assert.ok((await listed()).includes(local.report));
+  assert.ok((await listed()).includes(held.report));
+  await db.query(
+    `insert into grievances(grievance_id,submission_date,complaint_text,language,category_id,normalized_taluka,
+       status,data_origin,workflow_stage,receipt_hash,sla_days,due_at)
+     values('GRV-00001',date '2026-12-01','History row','en-IN','C001','Nanded','Submitted','SYNTHETIC_DEMO',
+       'REVIEW_PENDING',$1,5,now())`,
+    [digest(randomUUID())],
+  );
+  assert.ok(!(await listed()).includes("GRV-00001"));
   const [active] = await rows<{ snapshot: ActivePolicy }>("select snapshot from policy_versions where version=4");
   assert.deepEqual(
     outstandingQuestions(active!.snapshot, "C001", { landmark: "Bus stand", days_seen: 999 }).map((q) => q.id),

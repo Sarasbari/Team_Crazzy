@@ -9,6 +9,8 @@ export interface CatalogCategory {
   days: string;
   /** Set once a policy version defines how repairs are proved. */
   evidence?: "before_after" | "officer_note" | null;
+  /** Sensitive or identity-hiding: staff cannot move a case into or out of it. */
+  protected?: boolean;
 }
 
 /** The activated tables, or null before any activation or when they cannot be read. */
@@ -18,7 +20,7 @@ async function activeCatalog() {
     const { data: state } = await supabase.from("policy_state").select("version,hash").maybeSingle();
     if (!state?.hash) return null;
     const [c, d, v] = await Promise.all([
-      supabase.from("category_master").select("category_id,subcategory,responsible_department_id,sla_days").order("category_id"),
+      supabase.from("category_master").select("category_id,subcategory,responsible_department_id,sla_days,sensitive,identity_hiding").order("category_id"),
       supabase.from("departments").select("department_id,department_name").order("department_id"),
       supabase.from("policy_versions").select("snapshot").eq("version", state.version).maybeSingle(),
     ]);
@@ -32,6 +34,7 @@ async function activeCatalog() {
         department: x.responsible_department_id,
         days: String(x.sla_days),
         evidence: evidence.get(x.category_id),
+        protected: x.sensitive === true || x.identity_hiding === true,
       })),
       departments: d.data.map((x) => ({ id: x.department_id as string, name: x.department_name as string })),
     };
@@ -61,6 +64,7 @@ export async function resolutionCatalog(): Promise<{
     name: c.subcategory!,
     department: c.responsible_department_id!,
     days: c.sla_days!,
+    protected: c.sensitive === "True" || c.identity_hiding === "True",
   }));
   return { categories, departments };
 }

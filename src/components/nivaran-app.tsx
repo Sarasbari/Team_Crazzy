@@ -1,5 +1,6 @@
 "use client";
 
+import { LocalCitizen } from "@/components/citizen/local-citizen";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Lock, Settings, ShieldCheck } from "lucide-react";
@@ -116,6 +117,7 @@ export function NivaranApp({
             </div>
           </div>
 
+          {liveNoAuth && <LocalCitizen />}
           {liveNoAuth && (
             <LiveRoleBar
               current={mode === "officer" ? "officer" : "citizen"}

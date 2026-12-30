@@ -10,7 +10,7 @@ export type Membership = {
   district: string;
 };
 export type Catalog = {
-  categories: { id: string; name: string; department: string; days: string; evidence?: "before_after" | "officer_note" | null }[];
+  categories: { id: string; name: string; department: string; days: string; evidence?: "before_after" | "officer_note" | null; protected?: boolean }[];
   departments: { id: string; name: string }[];
 };
 export type Row = {

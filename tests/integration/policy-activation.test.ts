@@ -79,7 +79,9 @@ test("activation is atomic, idempotent and re-evaluates only open demo cases", {
   assert.equal(baseline.outcome, "ACTIVATED", JSON.stringify(baseline));
 
   const demo = await intake();
+  // Like a history row: not on the re-check list, so no update touches it.
   const bystander = await intake();
+  await db.query("delete from policy_cases where report=$1", [bystander.report]);
   await gateway.rpc("policy_mark_demo_case", { p_report: demo.report, p_answers: {}, p_submitted_on: "2026-12-01" });
   await rpc(demo.owner, "enroll", { report: demo.report });
 
