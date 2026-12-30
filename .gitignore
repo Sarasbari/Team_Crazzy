@@ -77,6 +77,9 @@ __pycache__/
 # Local notification plan draft
 /docs/notification_plan.md
 
+# Local voice agent plan draft
+/docs/voice_agent_plan.md
+
 # Local organizer policy update packs (V2/V3/V4 and invalid fixtures)
 /data/README.txt
 /data/V[0-9]*/
