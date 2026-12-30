@@ -7,7 +7,7 @@ import json, secrets, uuid, sys
 main = '--main' in sys.argv
 width=int(os.environ.get("NIVARAN_WIDTH", "1280"))
 viewport=dict(width=width,height=844 if width<700 else 900)
-accounts = {name: dict(member=str(uuid.uuid4()), credential=secrets.token_hex(32)) for name in ['Mira', 'Crew D002', 'Lead D002', 'Dev']}
+accounts = {name: dict(member=str(uuid.uuid4()), credential=secrets.token_hex(32), username=name.lower().replace(' ', '-'), password=secrets.token_hex(12)) for name in ['Mira', 'Crew D002', 'Lead D002', 'Dev']}
 import urllib.request, threading
 external=main and os.environ.get("NIVARAN_ROLLBACK_BROWSER")=="1"
 origin='http://127.0.0.1:3479' if external else 'http://127.0.0.1:3498'
@@ -54,8 +54,8 @@ try:
         print('unauthorized rejected')
 
         def staff_login(name):
-            for k, v in accounts[name].items():
-                loc('[name=' + k + ']').fill(v)
+            for k in ['username', 'password']:
+                loc('[name=' + k + ']').fill(accounts[name][k])
             click('Sign in')
             loc('.rv-brief').wait_for()
         if main:
@@ -299,7 +299,7 @@ try:
         loc('[data-action=ASSIGN]').wait_for(state='detached')
         assert not loc('[data-action=REWORK]').count()
         click('Sign out')
-        loc('[name=credential]').wait_for()
+        loc('[name=username]' if main else '[name=credential]').wait_for()
         assert c.request.post(endpoint, data=login).status == 401
         print('signout ok')
         b.close()
