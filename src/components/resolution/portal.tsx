@@ -1,4 +1,5 @@
 "use client";
+import {placeLabel} from "./officer-case";
 import { PolicyPanel } from "./policy-panel";
 import { SafetyNotice } from "./safety-notice";
 import { LinkedTasks } from "./linked-tasks";
@@ -192,9 +193,6 @@ function AiRow({ t, ai }: { t: Copy; ai: NonNullable<Row["ai"]> }) {
       </span>
       {ai.summary && <span>{ai.summary}</span>}
       {ai.reason && <span>{t("Rule", "नियम", "नियम")}: {ai.reason}</span>}
-      {ai.duplicates.length > 0 && (
-        <span>{t("Possible duplicate of", "संभावित दोहराव", "संभाव्य पुनरावृत्ती")} {ai.duplicates.slice(0, 3).join(", ")}</span>
-      )}
     </small>
   );
 }
@@ -397,6 +395,19 @@ export function ResolutionPortal({
     setAdmin(false);
     setOperations(false);
     setSuccess(false);
+  }
+  /** Shows a case from a notice or a related report, even when this page of the queue lacks it. */
+  function openReport(report: string) {
+    if (!safe()) return;
+    setSuccess(false);
+    if (!desk?.cases.some((c) => c.report === report)) {
+      setTab("all");
+      setSearch(report);
+      setPage(1);
+    }
+    setSelected(report);
+    if (innerWidth < 900)
+      document.getElementById("rv-case")?.scrollIntoView();
   }
   const counts = desk?.counts ?? {};
   const all = Object.values(counts).reduce((sum, n) => sum + n, 0);
@@ -819,18 +830,7 @@ export function ResolutionPortal({
                         selected={row?.report}
                         catalog={catalog}
                         t={t}
-                        open={(report) => {
-                          if (!safe()) return;
-                          setSuccess(false);
-                          if (!desk.cases.some((c) => c.report === report)) {
-                            setTab("all");
-                            setSearch(report);
-                            setPage(1);
-                          }
-                          setSelected(report);
-                          if (innerWidth < 900)
-                            document.getElementById("rv-case")?.scrollIntoView();
-                        }}
+                        open={openReport}
                       />
                       <section className="rv-card sd-queue">
                         <h2>
@@ -840,6 +840,18 @@ export function ResolutionPortal({
                           <small>{desk.total}</small>
                         </h2>
 
+                        {person !== "admin" && <div className="oc-filters" role="group" aria-label={t("Show","दिखाएँ","दाखवा")}>
+                          {((person === "officer"
+                            ? [["all",t("All","सभी","सर्व")],["view:yourTurn",t("Your turn","आपकी बारी","तुमची पाळी")],["due",t("Overdue","विलंबित","विलंबित")],
+                              ["view:repeat",t("Repeat issues","दोहराव","पुनरावृत्ती")],["view:sensitive",t("Sensitive","संवेदनशील","संवेदनशील")]]
+                            : person === "worker"
+                            ? [["all",t("All","सभी","सर्व")],["ALLOCATED",t("To start","शुरू करें","सुरू करा")],["STARTED",t("In progress","जारी","सुरू")],
+                              ["RETURNED",t("Sent back","लौटाए गए","परत आलेली")],["BLOCKED",t("Blocked","रुके हुए","थांबलेली")]]
+                            : [["all",t("All","सभी","सर्व")],["view:toAssign",t("To assign","काम सौंपें","काम नेमा")],
+                              ["BLOCKED",t("Blocked","रुके हुए","थांबलेली")],["due",t("Overdue","विलंबित","विलंबित")]]
+                          ) as [string,string][]).map(([value,label])=>
+                            <button type="button" key={value} aria-pressed={tab===value} onClick={()=>filter(value)}>{label}</button>)}
+                        </div>}
                         <div className="rv-flex">
                           <input
                             placeholder={t("Search by report number","शिकायत क्रमांक खोजें","तक्रार क्रमांक शोधा")}
@@ -867,6 +879,16 @@ export function ResolutionPortal({
                             )}
                             <option value="due">{t("Overdue", "विलंबित", "विलंबित")}</option>
                             <option value="exceptions">{t("Needs attention","ध्यान दें","लक्ष द्या")}</option>
+                            {person === "officer" && <>
+                              <option value="view:yourTurn">{t("Your turn","आपकी बारी","तुमची पाळी")}</option>
+                              <option value="view:repeat">{t("Repeat issues","दोहराव","पुनरावृत्ती")}</option>
+                              <option value="view:sensitive">{t("Sensitive","संवेदनशील","संवेदनशील")}</option>
+                            </>}
+                            {person === "department" && <>
+                              <option value="view:toAssign">{t("To assign","काम सौंपें","काम नेमा")}</option>
+                              {!tabs.includes("BLOCKED") && <option value="BLOCKED">{t("Blocked","रुके हुए","थांबलेली")}</option>}
+                            </>}
+                            {person === "worker" && ["RETURNED","BLOCKED"].filter(k=>!tabs.includes(k)).map(k=><option key={k} value={k}>{word(t,k)}</option>)}
                             {tabs.map((k) => (
                               <option key={k} value={k}>
                                 {word(t, k)}
@@ -892,6 +914,11 @@ export function ResolutionPortal({
                               <code>{r.report}</code>{r.department&&!r.protected&&(person==="officer"||person==="admin")&&" · "+publicLabel(t,r.department)}
                             </span>
                             <strong>{caseHeading(t,r)}</strong>
+                            {person === "worker" && r.location && <span className="wk-row-place" dir="auto">{placeLabel(r.location)}</span>}
+                            {r.related && (r.related.same > 0 || r.related.returned) && <span className="oc-tags">
+                              {r.related.same > 0 && <span className="oc-chip" data-tone="soon">+{r.related.same} {t("same","समान","समान")}</span>}
+                              {r.related.returned && <span className="oc-chip" data-tone="late">{t("Came back","फिर हुई","पुन्हा झाली")}</span>}
+                            </span>}
                             {r.hasSite && (
                               <small className="rv-evidence-tag">
                                 {t("Site evidence", "स्थल प्रमाण", "स्थळाचा पुरावा")}
@@ -970,6 +997,7 @@ export function ResolutionPortal({
                           t={t}
                           catalog={catalog}
                           reload={done}
+                          open={openReport}
                           dirty={(v) => {
                             dirty.current = v;
                           }}

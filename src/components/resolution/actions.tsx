@@ -2,8 +2,13 @@
 import { redactContacts } from "@/lib/privacy/redact";
 import { SafetyNotice } from "./safety-notice";
 import { LinkedTasks } from "./linked-tasks";
-import {dueDate,staffName} from "./staff-copy";
+import {dueDate} from "./staff-copy";
 import {IntakeBrief} from "./intake-brief";
+import {CaseFacts,DueChip,NextStep,RelatedReports,placeLabel} from "./officer-case";
+import {departmentTurn,officerTurn,overdueDays} from "@/lib/engines/related-reports";
+import {AssignWorker,departmentHeadline} from "./department-case";
+import {Checklist,NoteHelpers,WorkerCard} from "./worker-case";
+import {instructionLines} from "@/lib/engines/work-job";
 import {publicLabel} from "../citizen/public-label";
 import { caseHeading, catalogLabel } from "@/lib/i18n/catalog";
 import { Fragment, useEffect, useState } from "react";
@@ -46,8 +51,11 @@ export function CaseActions({
   reload,
   dirty,
   initial,
+  open,
 }: {
   initial?: string;
+  /** Jumps to another case, when the host can. */
+  open?: (report: string) => void;
   desk: Desk;
   row: Row;
   t: Copy;
@@ -76,6 +84,7 @@ export function CaseActions({
   const [kind, setKind] = useState("before");
   const [capture, setCapture] = useState("");
   const [device, setDevice] = useState<{latitude:number;longitude:number;accuracy:number}>();
+  const [reassigning, reassign] = useState(false);
   const [preview, setPreview] = useState<{
     id: string;
     kind: string;
@@ -177,261 +186,9 @@ export function CaseActions({
   }
   const list = actions(desk, row, nowMs);
   const hoursLeft=Math.ceil((Date.parse(row.due)-nowMs)/3600000);
-  const place=[...new Set(row.location?.split(",").map(part=>part.trim()).filter(Boolean))].join(", ");
+  const place=placeLabel(row.location);
   const unit=row.department&&(desk.role==="officer"||desk.role==="admin")?publicLabel(t,row.department):"";
-  return (
-    <section className="rv-card rv-detail" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
-      <div className="rv-flex">
-        <code>{row.report}</code>
-        <span className="rv-status">{word(t, row.stage)}</span>
-      </div>
-      <h2>{caseHeading(t,row)}</h2>
-      {(desk.role==="officer"||desk.role==="admin")&&<SafetyNotice key={"safety-"+row.report} report={row.report} t={t}/>}
-      {(desk.role==="officer"||desk.role==="admin"||desk.role==="department")&&<LinkedTasks key={"tasks-"+row.report} report={row.report} t={t} catalog={catalog}/>}
-      {(unit||place)&&<p>{[unit,place].filter(Boolean).join(" · ")}</p>}
-      {row.due&&row.stage!=="CLOSED"&&Number.isFinite(hoursLeft)&&<div className="pn-clock">
-        <b style={{color:hoursLeft<=0?"#a43819":"#165b50"}}>
-          {hoursLeft<=0?t("Overdue since","समय सीमा बीती","मुदत संपली"):t("Due","समय सीमा","मुदत")} · {dueDate(t,row.due)} IST
-        </b>
-      </div>}
-      {desk.role==="officer"&&<IntakeBrief key={desk.member+row.report+row.revision} member={desk.member} row={row} t={t}/>}
-      {row.description&&(desk.role==="officer"&&!row.protected&&(!!row.dialogue?.length||!!row.assessments?.length)
-        ? <details><summary>{t("Full complaint","पूरी शिकायत","संपूर्ण तक्रार")}</summary><blockquote>{redactContacts(row.description)}</blockquote></details>
-        : <blockquote>{redactContacts(row.description)}</blockquote>)}
-      {row.job&&row.site&&<p>{row.site}</p>}
-      {desk.role==="department"&&suggested&&list.includes("ALLOCATE")&&<div className="pn-fold">
-        <strong>{t("Lowest current workload","सबसे कम कार्यभार","सर्वात कमी काम")} · {staffName(t,suggested.person)}</strong>
-        <p>{desk.loads?.[suggested.id]} {t("active jobs. Check availability first.","सक्रिय। उपलब्धता जाँचें।","सक्रिय. उपलब्धता तपासा.")}</p>
-      </div>}
-      {desk.role === "officer" && row.stage === "ROUTING" && (
-        <div className="rv-guidance">
-          {row.category==="C001"&&<p>{t("Confirm road ownership before dispatch. If unclear, refer to district coordination.","सड़क का स्वामित्व जाँचें। अस्पष्ट होने पर जिला समन्वय से संपर्क करें।","रस्त्याची मालकी तपासा. शंका असल्यास जिल्हा समन्वयाकडे पाठवा.")}</p>}
-          {t("Suggested by category", "श्रेणी के अनुसार", "श्रेणीनुसार")} ·{" "}
-          {catalog.departments.find((d) => d.id === def)?.name ?? def}
-        </div>
-      )}
-      {!!row.nearby?.length && (
-        <div className="rv-guidance">
-          <strong>
-            {t(
-              "Possible duplicates · same category within 250 m",
-              "250 मीटर के भीतर समान शिकायत",
-              "२५० मीटरमधील समान तक्रार",
-            )}
-          </strong>
-          {row.nearby.map((x) => (
-            <p key={x.report}>
-              {x.report} · {x.meters} m · {word(t, x.stage)}
-            </p>
-          ))}
-          <small>
-            {t(
-              "Compare these reports before assignment. No automatic merge.",
-              "भेजने से पहले जाँचें।",
-              "वाटपाआधी तपासा.",
-            )}
-          </small>
-        </div>
-      )}
-      {desk.trainingPeople&&desk.role==="officer"&&!row.protected&&<RoutingReview key={"routing-"+row.report} t={t} row={row} catalog={catalog}/>}
-      {row.waitingDay&&<p className="rv-alert">{t("Awaiting your review for over 24 hours","24 घंटे से लंबित","२४ तासांपासून प्रलंबित")}</p>}
-      {row.reporter&&desk.role==="officer"&&!row.protected&&<div className="pc-portrait">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {row.portrait?<img width="52" height="52" alt="" src={row.portrait}/>:<strong>{row.reporter.split(" ").map(n=>n[0]).join("")}</strong>}
-        {t("Reported by","शिकायतकर्ता","तक्रारदार")} · {row.reporter}</div>}
-      {(row.hasSite||(["APPEAL","DISPUTED"].includes(row.stage)&&desk.role==="officer")) && !row.protected && desk.role !== "admin" && (
-        <SiteView report={row.report} t={t} />
-      )}
-      {row.protected && (
-        <p role="note">
-          {t(
-            "Protected referral. Use the approved specialist channel. Do not attach identifying evidence.",
-            "सुरक्षित मामला। निजी जानकारी न जोड़ें।",
-            "संरक्षित प्रकरण. वैयक्तिक माहिती देऊ नका.",
-          )}
-        </p>
-      )}
-      <details>
-        <summary>{t("Report details","शिकायत का विवरण","तक्रारीचा तपशील")}</summary>
-        <dl>
-          <dt>{t("Observed","देखा गया","नोंद वेळ")}</dt>
-          <dd>{date(row.observed,t)} IST</dd>
-          {row.stage==="CLOSED"&&<><dt>{t("Due","समय सीमा","मुदत")}</dt><dd>{date(row.due,t)}</dd></>}
-        {row.job && (
-          <>
-            <dt>{t("Work order", "कार्य आदेश", "कामाचा आदेश")}</dt>
-            <dd>
-              #{row.job.slice(0, 8)}
-            </dd>
-          </>
-        )}
-        {row.previous && (
-          <>
-            <dt>{t("Previous work", "पिछला कार्य", "मागील काम")}</dt>
-            <dd>#{row.previous.slice(0, 8)}</dd>
-          </>
-        )}
-        </dl>
-      </details>
-      {!!row.instructions?.length&&<dl>
-        {row.instructions.map((item) => (
-          <Fragment key={item.at + item.action}>
-            <dt>{instructionLabel(t, item.action)} · {date(item.at, t)}</dt>
-            <dd>{item.note}</dd>
-          </Fragment>
-        ))}
-      </dl>}
-      {(row.note||row.proof||row.deadline)&&<dl>
-        {row.note && !row.instructions?.some((item) => item.note === row.note) && (
-          <>
-            <dt>{t("Note", "नोट", "टीप")}</dt>
-            <dd>{row.note}</dd>
-          </>
-        )}
-        {row.proof && (
-          <>
-            <dt>{t("Evidence", "प्रमाण", "पुरावा")}</dt>
-            <dd>{row.proof}</dd>
-          </>
-        )}
-        {row.deadline && (
-          <>
-            <dt>{t("Reply by", "उत्तर तिथि", "उत्तर मुदत")}</dt>
-            <dd>{date(row.deadline,t)}</dd>
-          </>
-        )}
-      </dl>}
-      {row.checks?.map((check) => (
-        <p key={check.hours}>
-          {check.hours} h · {date(check.due,t)} IST{" "}
-          {check.outcome
-            ? word(t, check.outcome)
-            : check.mine &&
-              !row.disputed &&
-              !action && (
-                <button
-                  disabled={!check.ready}
-                  onClick={() => {
-                    setHours(check.hours);
-                    begin("CHECK");
-                  }}
-                >
-                  {word(t, "CHECK")}
-                </button>
-              )}
-        </p>
-      ))}
-      {row.escalated && (
-        <p role="alert">{t("Escalated for attention", "वरिष्ठ समीक्षा", "वरिष्ठ तपासणी")}</p>
-      )}
-      {row.disputed && (
-        <p role="alert">
-          {t(
-            "Shared proof disputed. Check the site again.",
-            "प्रमाण पर आपत्ति। फिर जाँचें।",
-            "पुरावा विवादित. पुन्हा तपासा.",
-          )}
-        </p>
-      )}
-      {(desk.role==="officer"||desk.role==="department")&&row.job&&!row.protected&&<EvidencePanel key={"evidence-"+row.report+row.revision} report={row.report} t={t}/>}
-      {desk.role==="worker"&&row.photos?.length?<ProofPreview key={row.report+row.revision} row={row} t={t}/>:null}
-      {desk.role==="worker"&&row.stage==="VERIFY"&&<p className="p9-stamp" role="status">{t("Sent to officer · Awaiting completion","अधिकारी को भेजा","अधिकाऱ्याकडे पाठवले")}</p>}
-      {row.photos?.map((p, i) => (
-        <button
-          key={p.id}
-          onClick={async () => {
-            try {
-              const result = await api<{
-                image: string;
-                capturedAt: string;
-                shareable: boolean;
-                checksum: string;
-              }>({
-                op: "image",
-                report: row.report,
-                image: p.id,
-              });
-              setPreview({
-                id: p.id,
-                kind: p.kind,
-                capturedAt: result.capturedAt,
-                shareable: result.shareable,
-                checksum: result.checksum,
-              });
-              setView(result.image);
-            } catch (e) {
-              setError(explain(e, t));
-            }
-          }}
-        >
-          {p.kind==="before"?t("before","पहले","पूर्वी"):p.kind==="after"?t("after","बाद","नंतर"):p.kind} · {i + 1}
-        </button>
-      ))}
-      {view && (
-        <div>
-          {preview && (
-            <p>
-              {date(preview.capturedAt,t)} IST · SHA-256 {preview.checksum.slice(0, 16)}…
-            </p>
-          )}
-          {preview?.shareable &&
-            desk.role === "officer" &&
-            row.stage === "VERIFY" &&
-            !row.protected && (
-              <label className="rv-flex">
-                <input
-                  type="checkbox"
-                  checked={release[preview.kind] === preview.id}
-                  onChange={(e) => {
-                    const next = { ...release };
-                    if (e.target.checked) next[preview.kind] = preview.id;
-                    else delete next[preview.kind];
-                    setRelease(next);
-                    dirty(!!Object.keys(next).length);
-                  }}
-                />
-                {t(
-                  "Safe for Community and My Cases. No faces, private documents, addresses or plates.",
-                  "निजी विवरण नहीं हैं। समुदाय और नागरिक को दिखाएँ।",
-                  "खाजगी माहिती नाही. समुदाय व नागरिकाला दाखवा.",
-                )}
-              </label>
-            )}
-          {desk.role==="worker"&&row.stage==="STARTED"&&preview&&<button type="button" disabled={removing} onClick={async()=>{
-            if(!confirm(t("Remove this photo? You can add a replacement.","फ़ोटो हटाएँ?","फोटो हटवायचा?")))return;
-            remove(true);
-            try{await api({op:"command",report:row.report,revision:row.revision,key:crypto.randomUUID(),action:"REMOVE_PHOTO",proofId:preview.id});
-              setView("");reload()}catch(e){setError(explain(e,t))}finally{remove(false)}
-          }}>{t("Remove photo","फोटो हटाएँ","फोटो हटवा")}</button>}
-          <button onClick={() => setView("")}>× {t("Close", "बंद", "बंद")}</button>
-          {preview?.shareable&&desk.role==="officer"&&row.stage==="VERIFY"&&<p>
-            {t("Tap private details to cover them before publishing.","निजी विवरण ढकने के लिए टैप करें।","खासगी तपशील झाकण्यासाठी टॅप करा.")}
-            <button type="button" onClick={()=>mask({...masks,[preview.id]:[]})}>{t("Clear covers","आवरण हटाएँ","आवरण काढा")}</button>
-          </p>}
-          <div className="p9-mask" onClick={e=>{
-            if(!preview?.shareable||desk.role!=="officer"||row.stage!=="VERIFY")return;
-            const rect=e.currentTarget.getBoundingClientRect();
-            const points=masks[preview.id]??[];
-            if(points.length<40)mask({...masks,[preview.id]:[...points,[(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height]]});
-          }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={"data:image/jpeg;base64," + view} alt={t("Private task evidence","निजी कार्य प्रमाण","खाजगी पुरावा")} />
-            {preview&&masks[preview.id]?.map(([x,y],i)=><i key={i} style={{top:Math.min(80,Math.max(0,y*100-10))+"%",left:Math.min(80,Math.max(0,x*100-10))+"%"}}/>)}
-          </div>
-        </div>
-      )}
-      {!action&&<CaseGuide key={desk.member+"-"+row.report+"-"+row.revision} desk={desk} row={row} t={t}
-        review={(proposal)=>{
-          if(!busy&&proposals(desk,row).includes(proposal)){
-            begin(proposal);
-            requestAnimationFrame(()=>document.querySelector(".rv-confirm")?.scrollIntoView({block:"center"}));
-          }
-        }}/>}
-      {desk.role==="worker"&&!action&&!row.protected&&list.includes("PHOTO")&&<section className="pc-portrait">
-        {(["before","after"] as const).map(stage=><button key={stage} type="button" data-action="PHOTO" onClick={()=>{begin("PHOTO");setKind(stage)}}>
-          {missing.includes(stage)?"+ ":"✓ "}{stage==="before"?t("Before photo","पहले का फोटो","पूर्वीचा फोटो"):t("After photo","बाद का फोटो","नंतरचा फोटो")}</button>)}
-        {repair&&<small>{t("Both photos are needed for review.","जाँच के लिए दोनों फ़ोटो ज़रूरी हैं।","तपासणीसाठी दोन्ही फोटो आवश्यक आहेत.")}</small>}
-      </section>}
+  const actionArea = <>
       {!action ? (
         <div className="rv-flex">
           {list.filter(a=>a!=="PHOTO"||desk.role!=="worker"||row.protected).map((a, i) => (
@@ -585,6 +342,8 @@ export function CaseActions({
             {!repair&&mode!=="officer_note"&&missing.length>0&&<label>{t("Why are photos not applicable?","फ़ोटो क्यों लागू नहीं हैं?","फोटो का लागू नाहीत?")}<input required minLength={5} maxLength={200} value={exception} onChange={e=>setException(e.target.value)}/></label>}
             {!row.protected&&<Evidence t={t} items={clips} change={saveClips} videoOnly/>}
           </>}
+          {desk.role==="worker"&&["SUBMIT","BLOCK"].includes(action)&&<NoteHelpers t={t} blocked={action==="BLOCK"} note={note}
+            change={(value)=>{setNote(value);dirty(true);setKey(crypto.randomUUID())}}/>}
           {action === "PHOTO" ? (
             <>
               <label>
@@ -630,7 +389,11 @@ export function CaseActions({
             </>
           ) : (
             <label>
-              {["ASK", "VERIFY"].includes(action) && !row.protected
+              {desk.role==="worker"&&action==="BLOCK"
+                ? t("Why are you stuck?", "क्यों अटके हैं?", "अडचण काय आहे?")
+                : desk.role==="worker"&&action==="SUBMIT"
+                ? t("What did you do?", "क्या किया?", "काय केले?")
+                : ["ASK", "VERIFY"].includes(action) && !row.protected
                 ? t("Citizen-facing message", "नागरिक संदेश", "नागरिक संदेश")
                 : t(
                     "Instructions, reason or service reference",
@@ -683,17 +446,337 @@ export function CaseActions({
           </div>
         </form>
       )}
-      {error && <p role="alert">{error}</p>}
-      {row.job && desk.role === "department" && !action && (
-        <TaskList
-          desk={desk}
-          row={row}
-          t={t}
-          reload={reload}
-          version={row.revision}
-          dirty={dirty}
-        />
+  </>;
+  const checkList = <>
+      {row.checks?.map((check) => (
+        <p key={check.hours}>
+          {check.hours} h · {date(check.due,t)} IST{" "}
+          {check.outcome
+            ? word(t, check.outcome)
+            : check.mine &&
+              !row.disputed &&
+              !action && (
+                <button
+                  disabled={!check.ready}
+                  onClick={() => {
+                    setHours(check.hours);
+                    begin("CHECK");
+                  }}
+                >
+                  {word(t, "CHECK")}
+                </button>
+              )}
+        </p>
+      ))}
+  </>;
+  const caseGuide = <>
+      {!action&&<CaseGuide key={desk.member+"-"+row.report+"-"+row.revision} desk={desk} row={row} t={t}
+        review={(proposal)=>{
+          if(!busy&&proposals(desk,row).includes(proposal)){
+            begin(proposal);
+            requestAnimationFrame(()=>document.querySelector(".rv-confirm")?.scrollIntoView({block:"center"}));
+          }
+        }}/>}
+  </>;
+  const reportDetails = <>
+      <details>
+        <summary>{t("Report details","शिकायत का विवरण","तक्रारीचा तपशील")}</summary>
+        <dl>
+          <dt>{t("Observed","देखा गया","नोंद वेळ")}</dt>
+          <dd>{date(row.observed,t)} IST</dd>
+          {row.stage==="CLOSED"&&<><dt>{t("Due","समय सीमा","मुदत")}</dt><dd>{date(row.due,t)}</dd></>}
+        {row.job && (
+          <>
+            <dt>{t("Work order", "कार्य आदेश", "कामाचा आदेश")}</dt>
+            <dd>
+              #{row.job.slice(0, 8)}
+            </dd>
+          </>
+        )}
+        {row.previous && (
+          <>
+            <dt>{t("Previous work", "पिछला कार्य", "मागील काम")}</dt>
+            <dd>#{row.previous.slice(0, 8)}</dd>
+          </>
+        )}
+        </dl>
+      </details>
+  </>;
+  // The department reads its latest instruction as the worker's checklist, so it is not repeated.
+  const listed=desk.role==="department"&&row.job?instructionLines(row.instructions).since:"";
+  const notes=row.instructions?.filter((item)=>!(item.action==="ALLOCATE"&&item.at===listed))??[];
+  const staffNotes = <>
+      {!!notes.length&&<dl>
+        {notes.map((item) => (
+          <Fragment key={item.at + item.action}>
+            <dt>{instructionLabel(t, item.action)} · {date(item.at, t)}</dt>
+            <dd>{item.note}</dd>
+          </Fragment>
+        ))}
+      </dl>}
+      {(row.note||row.proof||row.deadline)&&<dl>
+        {row.note && !(desk.role==="department"&&row.stage==="BLOCKED") && !row.instructions?.some((item) => item.note === row.note) && (
+          <>
+            <dt>{t("Note", "नोट", "टीप")}</dt>
+            <dd>{row.note}</dd>
+          </>
+        )}
+        {row.proof && (
+          <>
+            <dt>{t("Evidence", "प्रमाण", "पुरावा")}</dt>
+            <dd>{row.proof}</dd>
+          </>
+        )}
+        {row.deadline && (
+          <>
+            <dt>{t("Reply by", "उत्तर तिथि", "उत्तर मुदत")}</dt>
+            <dd>{date(row.deadline,t)}</dd>
+          </>
+        )}
+      </dl>}
+  </>;
+  const proofFiles = <>
+      {(desk.role==="officer"||desk.role==="department")&&row.job&&!row.protected&&<EvidencePanel key={"evidence-"+row.report+row.revision} report={row.report} t={t}/>}
+      {desk.role==="worker"&&row.photos?.length?<ProofPreview key={row.report+row.revision} row={row} t={t}/>:null}
+      {row.photos?.map((p, i) => (
+        <button
+          key={p.id}
+          onClick={async () => {
+            try {
+              const result = await api<{
+                image: string;
+                capturedAt: string;
+                shareable: boolean;
+                checksum: string;
+              }>({
+                op: "image",
+                report: row.report,
+                image: p.id,
+              });
+              setPreview({
+                id: p.id,
+                kind: p.kind,
+                capturedAt: result.capturedAt,
+                shareable: result.shareable,
+                checksum: result.checksum,
+              });
+              setView(result.image);
+            } catch (e) {
+              setError(explain(e, t));
+            }
+          }}
+        >
+          {p.kind==="before"?t("before","पहले","पूर्वी"):p.kind==="after"?t("after","बाद","नंतर"):p.kind} · {i + 1}
+        </button>
+      ))}
+      {view && (
+        <div>
+          {preview && (
+            <p>
+              {date(preview.capturedAt,t)} IST · SHA-256 {preview.checksum.slice(0, 16)}…
+            </p>
+          )}
+          {preview?.shareable &&
+            desk.role === "officer" &&
+            row.stage === "VERIFY" &&
+            !row.protected && (
+              <label className="rv-flex">
+                <input
+                  type="checkbox"
+                  checked={release[preview.kind] === preview.id}
+                  onChange={(e) => {
+                    const next = { ...release };
+                    if (e.target.checked) next[preview.kind] = preview.id;
+                    else delete next[preview.kind];
+                    setRelease(next);
+                    dirty(!!Object.keys(next).length);
+                  }}
+                />
+                {t(
+                  "Safe for Community and My Cases. No faces, private documents, addresses or plates.",
+                  "निजी विवरण नहीं हैं। समुदाय और नागरिक को दिखाएँ।",
+                  "खाजगी माहिती नाही. समुदाय व नागरिकाला दाखवा.",
+                )}
+              </label>
+            )}
+          {desk.role==="worker"&&row.stage==="STARTED"&&preview&&<button type="button" disabled={removing} onClick={async()=>{
+            if(!confirm(t("Remove this photo? You can add a replacement.","फ़ोटो हटाएँ?","फोटो हटवायचा?")))return;
+            remove(true);
+            try{await api({op:"command",report:row.report,revision:row.revision,key:crypto.randomUUID(),action:"REMOVE_PHOTO",proofId:preview.id});
+              setView("");reload()}catch(e){setError(explain(e,t))}finally{remove(false)}
+          }}>{t("Remove photo","फोटो हटाएँ","फोटो हटवा")}</button>}
+          <button onClick={() => setView("")}>× {t("Close", "बंद", "बंद")}</button>
+          {preview?.shareable&&desk.role==="officer"&&row.stage==="VERIFY"&&<p>
+            {t("Tap private details to cover them before publishing.","निजी विवरण ढकने के लिए टैप करें।","खासगी तपशील झाकण्यासाठी टॅप करा.")}
+            <button type="button" onClick={()=>mask({...masks,[preview.id]:[]})}>{t("Clear covers","आवरण हटाएँ","आवरण काढा")}</button>
+          </p>}
+          <div className="p9-mask" onClick={e=>{
+            if(!preview?.shareable||desk.role!=="officer"||row.stage!=="VERIFY")return;
+            const rect=e.currentTarget.getBoundingClientRect();
+            const points=masks[preview.id]??[];
+            if(points.length<40)mask({...masks,[preview.id]:[...points,[(e.clientX-rect.left)/rect.width,(e.clientY-rect.top)/rect.height]]});
+          }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={"data:image/jpeg;base64," + view} alt={t("Private task evidence","निजी कार्य प्रमाण","खाजगी पुरावा")} />
+            {preview&&masks[preview.id]?.map(([x,y],i)=><i key={i} style={{top:Math.min(80,Math.max(0,y*100-10))+"%",left:Math.min(80,Math.max(0,x*100-10))+"%"}}/>)}
+          </div>
+        </div>
       )}
+  </>;
+  if(desk.role==="officer"){
+    const turn=officerTurn(row,list);
+    const late=overdueDays(row.due,nowMs);
+    const suggestedUnit=catalog.departments.find((d) => d.id === def)?.name ?? def;
+    const why=row.stage==="ROUTING"
+      ?t("Suggested by category","श्रेणी के अनुसार","श्रेणीनुसार")+" · "+suggestedUnit
+      :unit&&t(`Why ${unit}: it handles this type of problem.`,`${unit}: इस प्रकार की समस्या इसी विभाग की है।`,`${unit}: या प्रकारची समस्या याच विभागाची आहे.`);
+    const siteShown=(row.hasSite||["APPEAL","DISPUTED"].includes(row.stage))&&!row.protected;
+    return <section className="rv-card rv-detail oc" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
+      <div className="oc-top">
+        <span><code>{row.report}</code>{unit&&" · "+unit} <span className="rv-status">{word(t,row.stage)}</span></span>
+        <DueChip row={row} late={late} now={nowMs} t={t}/>
+      </div>
+      <h2>{caseHeading(t,row)}</h2>
+      <SafetyNotice key={"safety-"+row.report} report={row.report} t={t}/>
+      <NextStep t={t} row={row} turn={turn} unit={unit||suggestedUnit||""} late={late}>
+        {actionArea}
+        {error && <p role="alert">{error}</p>}
+      </NextStep>
+      {why&&<p className="oc-quiet">{why}{row.ai?.reason&&" "+t("Rule","नियम","नियम")+": "+row.ai.reason}</p>}
+      {row.stage==="ROUTING"&&row.category==="C001"&&<p className="rv-guidance">{t("Confirm road ownership before dispatch. If unclear, refer to district coordination.","सड़क का स्वामित्व जाँचें। अस्पष्ट होने पर जिला समन्वय से संपर्क करें।","रस्त्याची मालकी तपासा. शंका असल्यास जिल्हा समन्वयाकडे पाठवा.")}</p>}
+      {row.protected&&<p role="note">{t("Protected referral. Use the approved specialist channel. Do not attach identifying evidence.","सुरक्षित मामला। निजी जानकारी न जोड़ें।","संरक्षित प्रकरण. वैयक्तिक माहिती देऊ नका.")}</p>}
+      {row.escalated&&<p role="alert">{t("Escalated for attention","वरिष्ठ समीक्षा","वरिष्ठ तपासणी")}</p>}
+      {row.disputed&&<p role="alert">{t("Shared proof disputed. Check the site again.","प्रमाण पर आपत्ति। फिर जाँचें।","पुरावा विवादित. पुन्हा तपासा.")}</p>}
+      <CaseFacts t={t} row={row}/>
+      <RelatedReports key={"related-"+row.report} t={t} row={row} open={open}/>
+      {desk.trainingPeople&&!row.protected&&<RoutingReview key={"routing-"+row.report} t={t} row={row} catalog={catalog}/>}
+      <IntakeBrief key={desk.member+row.report+row.revision} member={desk.member} row={row} t={t}/>
+      {row.job&&row.site&&<p>{row.site}</p>}
+      {(siteShown||!!row.assessments?.length)&&<section className="oc-block">
+        <h3>{t("Citizen\u2019s photo or video","नागरिक का फोटो या वीडियो","नागरिकाचा फोटो किंवा व्हिडिओ")}{!!row.assessments?.length&&" · "+row.assessments.length}</h3>
+        {row.assessments?.map((x,i)=><p key={i} className="oc-quiet" data-flag={x.state!=="related"}>{t("File","फ़ाइल","फाइल")} {i+1}: {x.state==="unchecked"
+          ?t("not checked by AI. Look before relying on it.","एआई ने नहीं जाँचा। देखकर ही भरोसा करें।","एआयने तपासले नाही. पाहूनच विश्वास ठेवा.")
+          :"AI · "+x.reason}</p>)}
+        {siteShown&&<SiteView report={row.report} t={t}/>}
+      </section>}
+      {proofFiles}
+      {checkList}
+      {staffNotes}
+      <details><summary>{t("Linked tasks","जुड़े कार्य","जोडलेली कामे")}</summary>
+        <LinkedTasks key={"tasks-"+row.report} report={row.report} t={t} catalog={catalog}/>
+      </details>
+      {caseGuide}
+      <details><summary>{t("Timeline and report details","समयरेखा और विवरण","कालक्रम व तपशील")}</summary>
+        {reportDetails}
+        <Timeline row={row} t={t}/>
+      </details>
+    </section>;
+  }
+  if(desk.role==="department"){
+    const late=overdueDays(row.due,nowMs);
+    // A case waiting for a worker shows the assign form; an assigned one shows it on request.
+    const open=departmentTurn(row.stage)==="yours"||(row.stage==="ALLOCATED"&&reassigning);
+    return <section className="rv-card rv-detail oc" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
+      <div className="oc-top">
+        <span><code>{row.report}</code> <span className="rv-status">{word(t,row.stage)}</span></span>
+        <DueChip row={row} late={late} now={nowMs} t={t}/>
+      </div>
+      <h2>{caseHeading(t,row)}</h2>
+      <NextStep t={t} row={row} turn={departmentTurn(row.stage)} unit="" late={late} title={departmentHeadline(t,row,word(t,row.stage),desk.roster.find(w=>w.id===row.worker)?.person)}>
+        {row.stage==="BLOCKED"&&row.note&&<p className="oc-reason" dir="auto"><b>{t("Worker’s reason","कर्मचारी का कारण","कर्मचाऱ्याचे कारण")}</b> · {row.note}</p>}
+        {action?actionArea:open&&<AssignWorker key={"assign-"+row.report} t={t} row={row} workers={choices??[]} loads={desk.loads??{}}
+          photos={repair} done={reload} dirty={dirty} decline={()=>begin("RETURN")}/>}
+        {!action&&row.stage==="ALLOCATED"&&<div className="rv-flex">
+          <button type="button" onClick={()=>{reassign(!reassigning);if(reassigning)dirty(false)}}>
+            {reassigning?t("Keep the current worker","वही कर्मचारी रखें","सध्याचा कर्मचारी ठेवा"):t("Change worker","कर्मचारी बदलें","कर्मचारी बदला")}</button>
+        </div>}
+        {error && <p role="alert">{error}</p>}
+      </NextStep>
+      {row.protected&&<p role="note">{t("Protected referral. Use the approved specialist channel. Do not attach identifying evidence.","सुरक्षित मामला। निजी जानकारी न जोड़ें।","संरक्षित प्रकरण. वैयक्तिक माहिती देऊ नका.")}</p>}
+      {row.escalated&&<p role="alert">{t("Escalated for attention","वरिष्ठ समीक्षा","वरिष्ठ तपासणी")}</p>}
+      {row.disputed&&<p role="alert">{t("Shared proof disputed. Check the site again.","प्रमाण पर आपत्ति। फिर जाँचें।","पुरावा विवादित. पुन्हा तपासा.")}</p>}
+      <CaseFacts t={t} row={row} anonymous/>
+      {staffNotes}
+      {row.description&&<section className="oc-block">
+        <h3>{t("What the citizen reported","नागरिक ने क्या बताया","नागरिकाने काय सांगितले")} <small>· {t("not verified","अपुष्ट","अपुष्ट")}</small></h3>
+        <blockquote dir="auto">{redactContacts(row.description)}</blockquote>
+      </section>}
+      {row.job&&row.site&&<p>{row.site}</p>}
+      {row.hasSite&&!row.protected&&<section className="oc-block">
+        <h3>{t("Citizen\u2019s photo or video","नागरिक का फोटो या वीडियो","नागरिकाचा फोटो किंवा व्हिडिओ")}</h3>
+        <SiteView report={row.report} t={t}/>
+      </section>}
+      {row.job&&<Checklist key={"ticks-"+row.report+row.revision} t={t} row={row} editable={false}/>}
+      {proofFiles}
+      {checkList}
+      {row.job&&!action&&<TaskList desk={desk} row={row} t={t} reload={reload} version={row.revision} dirty={dirty}/>}
+      <details><summary>{t("Linked tasks","जुड़े कार्य","जोडलेली कामे")}</summary>
+        <LinkedTasks key={"tasks-"+row.report} report={row.report} t={t} catalog={catalog}/>
+      </details>
+      {caseGuide}
+      <details><summary>{t("Timeline and report details","समयरेखा और विवरण","कालक्रम व तपशील")}</summary>
+        {reportDetails}
+        <Timeline row={row} t={t}/>
+      </details>
+    </section>;
+  }
+  if(desk.role==="worker"){
+    return <WorkerCard key={"job-"+row.report} t={t} row={row} member={desk.member} now={nowMs} late={overdueDays(row.due,nowMs)}
+      photos={repair} actions={list} busy={busy} form={action?actionArea:null} error={error}
+      start={()=>void submit(true)} begin={(next,photo)=>{begin(next);if(photo)setKind(photo)}}
+      proof={proofFiles} checks={checkList} guide={caseGuide}
+      details={<details><summary>{t("Timeline and report details","समयरेखा और विवरण","कालक्रम व तपशील")}</summary>
+        {reportDetails}
+        {staffNotes}
+        <Timeline row={row} t={t}/>
+      </details>}/>;
+  }
+  return (
+    <section className="rv-card rv-detail" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
+      <div className="rv-flex">
+        <code>{row.report}</code>
+        <span className="rv-status">{word(t, row.stage)}</span>
+      </div>
+      <h2>{caseHeading(t,row)}</h2>
+      {desk.role==="admin"&&<SafetyNotice key={"safety-"+row.report} report={row.report} t={t}/>}
+      {desk.role==="admin"&&<LinkedTasks key={"tasks-"+row.report} report={row.report} t={t} catalog={catalog}/>}
+      {(unit||place)&&<p>{[unit,place].filter(Boolean).join(" · ")}</p>}
+      {row.due&&row.stage!=="CLOSED"&&Number.isFinite(hoursLeft)&&<div className="pn-clock">
+        <b style={{color:hoursLeft<=0?"#a43819":"#165b50"}}>
+          {hoursLeft<=0?t("Overdue since","समय सीमा बीती","मुदत संपली"):t("Due","समय सीमा","मुदत")} · {dueDate(t,row.due)} IST
+        </b>
+      </div>}
+      {row.description&&<blockquote>{redactContacts(row.description)}</blockquote>}
+      {row.job&&row.site&&<p>{row.site}</p>}
+      {row.waitingDay&&<p className="rv-alert">{t("Awaiting your review for over 24 hours","24 घंटे से लंबित","२४ तासांपासून प्रलंबित")}</p>}
+      {row.protected && (
+        <p role="note">
+          {t(
+            "Protected referral. Use the approved specialist channel. Do not attach identifying evidence.",
+            "सुरक्षित मामला। निजी जानकारी न जोड़ें।",
+            "संरक्षित प्रकरण. वैयक्तिक माहिती देऊ नका.",
+          )}
+        </p>
+      )}
+      {reportDetails}
+      {staffNotes}
+      {checkList}
+      {row.escalated && (
+        <p role="alert">{t("Escalated for attention", "वरिष्ठ समीक्षा", "वरिष्ठ तपासणी")}</p>
+      )}
+      {row.disputed && (
+        <p role="alert">
+          {t(
+            "Shared proof disputed. Check the site again.",
+            "प्रमाण पर आपत्ति। फिर जाँचें।",
+            "पुरावा विवादित. पुन्हा तपासा.",
+          )}
+        </p>
+      )}
+      {proofFiles}
+      {caseGuide}
+      {actionArea}
+      {error && <p role="alert">{error}</p>}
       <Timeline row={row} t={t} />
     </section>
   );

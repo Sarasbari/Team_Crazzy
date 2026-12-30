@@ -4,7 +4,9 @@ import {relevantTurns} from "@/lib/engines/dialogue";
 import {Check} from "../paper/evidence-check";
 import {Issues,splitIssues,useAutoCategory} from "../paper/issues";
 import {ReportChat,useDialogue} from "../paper/report-chat";
-import { suggestCategory,DraftNote } from "../paper/desk-notes";
+import { suggestCategory } from "../paper/desk-notes";
+import { LiveReport } from "../paper/live-report";
+import { ConfirmReport } from "../paper/confirm-report";
 import { useMemo, useState, useRef } from "react";
 import dynamic from "next/dynamic";
 import { OutboxNotice, useOutbox } from "./outbox";
@@ -13,7 +15,8 @@ import { useProfile } from "./residence";
 import type { Attachment } from "./evidence";
 import { CitizenHome } from "./citizen-home";
 import { AnimatePresence } from "motion/react";
-import { CitizenStep1Describe } from "@/components/citizen/step1-describe";
+import { ArrowLeft } from "lucide-react";
+import { CitizenStep1Describe, CitizenStep1Place } from "@/components/citizen/step1-describe";
 import { CitizenTrackBar } from "@/components/citizen/track-bar";
 import { usePathname, useRouter } from "next/navigation";
 import { useCitizenSession } from "./account-session";
@@ -179,6 +182,7 @@ export function CitizenFlow({
   const [selectedLocality, setSelectedLocality] = useState(() => initialPreset?.locality ?? "");
 
   const [submitting, setSubmitting] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [savingPatch, setSavingPatch] = useState(false);
   const [step1Error, setStep1Error] = useState<string | null>(null);
@@ -204,7 +208,7 @@ export function CitizenFlow({
     errMicDenied: t.errMicDenied,
     onTranscript: (transcript, draft, clarify, protect) => {
       if (protect) setProtectVoice(true);
-      if (step===1) dialogue.record(transcript);
+      if (step===1) dialogue.record(draft ?? transcript, transcript);
       else if (draft !== undefined) setSpeech({ original: transcript, draft, clarify: !!clarify });
       else appendSpeech(transcript);
       setStep1Error(null);
@@ -385,9 +389,15 @@ export function CitizenFlow({
       return;
     }
 
-    if (!window.confirm([trimmed, selectedTaluka, selectedLocality, categories?.find(c=>c.id===category)?.name,
-      copy("Confirm and register this report?", "शिकायत दर्ज करें?", "तक्रार नोंदवायची का?")].filter(Boolean).join("\n"))) return;
     setStep1Error(null);
+    setReviewing(true);
+  }
+
+  /** Runs only from the review dialog. */
+  async function registerReport() {
+    setReviewing(false);
+    if (submitting || tracking) return;
+    const trimmed = complaintText.trim();
     setSubmitting(true);
 
     try {
@@ -843,49 +853,69 @@ export function CitizenFlow({
             ? t.micListening
             : t.micTranscribing
           : t.describeTitle;
+  // The describe screen shares the demo report screen's layout and classes.
+  const composing = step === 1 && !lookup;
+  const goHome = () => {
+    voice.cancelRecording();
+    if (step === 3) resetToNewGrievance();
+    else {
+      setStep(1);
+      setWelcome(true);
+      setLookup(false);
+    }
+  };
   return (
-    <section aria-label={copy("Citizen Grievance Intake","नागरिक शिकायत दर्ज करें","नागरिक तक्रार नोंदवा")} className="pc-flow">
-      {account.session && step !== 3 && (
-        <div className="pc-account-choice">
-          {!lookup && <label>
-            <input type="checkbox" checked={account.autoSave} disabled={savingPatch || submitting}
-              onChange={event => account.setAutoSave(event.target.checked)} />
-            {copy("Save this case to my account if eligible", "योग्य होने पर मेरे खाते में सहेजें", "पात्र असल्यास खात्यात जतन करा")}
-          </label>}
-          <button type="button" disabled={savingPatch || submitting || analyzing || tracking} onClick={receiptAccount.signOut}>
-            {copy("Sign out", "साइन आउट", "साइन आउट")}
+    <section aria-label={copy("Citizen Grievance Intake","नागरिक शिकायत दर्ज करें","नागरिक तक्रार नोंदवा")} className={composing ? "pc-flow pc-flow-report rv-shell pc-desk" : "pc-flow"}>
+      {composing ? (
+        <div className="rv-flex pj-nav">
+          <button type="button" className="pc-return" disabled={submitting || savingPatch || analyzing || tracking} onClick={goHome}>
+            <ArrowLeft size={16} />
+            {copy("Home", "मुख्य पृष्ठ", "मुख्यपृष्ठ")}
+          </button>
+          <button type="button" aria-pressed="true">{copy("New report", "नई शिकायत", "नवीन तक्रार")}</button>
+          <button
+            type="button"
+            aria-pressed="false"
+            disabled={submitting || savingPatch || analyzing}
+            onClick={() => {
+              voice.cancelRecording();
+              setLookup(true);
+            }}
+          >
+            {copy("Track a report", "शिकायत की स्थिति", "तक्रार तपासा")}
           </button>
         </div>
-      )}
-      <div className="pc-flow-intro">
-        <button
-          className="pc-home"
-          disabled={submitting || savingPatch || analyzing || tracking}
-          onClick={() => {
-            voice.cancelRecording();
-            if (step === 3) resetToNewGrievance();
-            else {
-              setStep(1);
-              setWelcome(true);
-              setLookup(false);
-            }
-          }}
-        >
-          ← {{ en: "Home", hi: "मुख्य पृष्ठ", mr: "मुख्यपृष्ठ" }[lang]}
-        </button>
-        <h1>{title}</h1>
-        {voice.recording && (
-          <button type="button" className="pc-stop" onClick={voice.toggleVoiceRecording}>
-            {{ en: "Stop recording", hi: "रिकॉर्डिंग रोकें", mr: "रेकॉर्डिंग थांबवा" }[lang]}
+      ) : (
+        <div className="pc-flow-intro">
+          <button className="pc-home" disabled={submitting || savingPatch || analyzing || tracking} onClick={goHome}>
+            ← {{ en: "Home", hi: "मुख्य पृष्ठ", mr: "मुख्यपृष्ठ" }[lang]}
           </button>
-        )}
-        <div
-          key={art}
-          className={"pc-object pc-" + art}
-          aria-hidden="true"
-          style={{ backgroundImage: "url(/paper/" + art + ".webp)" }}
-        />
-      </div>
+          <h1>{title}</h1>
+          <div
+            key={art}
+            className={"pc-object pc-" + art}
+            aria-hidden="true"
+            style={{ backgroundImage: "url(/paper/" + art + ".webp)" }}
+          />
+        </div>
+      )}
+      {reviewing && composing && <ConfirmReport
+        t={copy}
+        text={complaintText.trim()}
+        problem={category ? catalogLabel(copy, category, categories?.find(c=>c.id===category)?.name ?? category) : ""}
+        place={[selectedLocality,selectedTaluka].filter(Boolean).join(", ")}
+        photos={attachments.length+(site.local?.photo?1:0)}
+        shared={attachments.filter(item=>item.share).length+(site.proof?.photo?1:0)}
+        pinned={site.proof?.latitude!==undefined||!!site.proof?.landmark}
+        back={() => setReviewing(false)}
+        addPlace={() => {
+          setReviewing(false);
+          const options = document.querySelector<HTMLDetailsElement>(".pj-evidence details.pc-options");
+          if (options) options.open = true;
+          setTimeout(() => document.getElementById("citizen-taluka")?.focus());
+        }}
+        send={() => void registerReport()}
+      />}
       <div className="pc-form-stack">
         {notice}
         {(!lookup || step === 3) && (
@@ -965,7 +995,7 @@ export function CitizenFlow({
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
-                    className="civic-focus min-h-11 rounded-lg bg-[var(--ink-primary)] px-3 text-white"
+                    className="rv-primary civic-focus min-h-11 rounded-lg px-3"
                     onClick={() => {
                       setSelectedLocality(place.locality);
                       setSelectedTaluka(place.taluka);
@@ -1030,8 +1060,8 @@ export function CitizenFlow({
             {/* Main Step Card */}
             {resolution && !lookup && (
               <>
-                <details className="pc-options" hidden={multiple||step>2||(step===2&&(analyzing||!!record?.category_id))} open={step===2}><summary>{copy("More options","और विकल्प","आणखी पर्याय")}</summary>
-                {((step === 1 && !multiple) || (step === 2 && !analyzing && !record?.category_id)) && (
+                <details className="pc-options" hidden={multiple||step!==2||analyzing||!!record?.category_id} open={step===2}><summary>{copy("More options","और विकल्प","आणखी पर्याय")}</summary>
+                {step === 2 && !analyzing && !record?.category_id && (
                   <div className="rv-card">
                     <label>
                       {copy("Report category", "श्रेणी", "तक्रार वर्ग")}
@@ -1042,11 +1072,7 @@ export function CitizenFlow({
                         disabled={savingPatch || submitting}
                         onChange={(e) => setCategory(e.target.value)}
                       >
-                        <option value="">
-                          {step === 1
-                            ? copy("Suggest automatically", "स्वचालित सुझाव", "आपोआप सुचवा")
-                            : copy("Select a category", "श्रेणी चुनें", "वर्ग निवडा")}
-                        </option>
+                        <option value="">{copy("Select a category", "श्रेणी चुनें", "वर्ग निवडा")}</option>
                         {categories?.map((c) => (
                           <option key={c.id} value={c.id}>
                             {catalogLabel(copy, c.id, c.name)}
@@ -1054,77 +1080,108 @@ export function CitizenFlow({
                         ))}
                       </select>
                     </label>
-                    {step === 2 && (
-                      <p>
-                        {copy(
-                          "Check the category before sending to the officer.",
-                          "भेजने से पहले श्रेणी जाँचें।",
-                          "पाठवण्यापूर्वी वर्ग तपासा.",
-                        )}
-                      </p>
-                    )}
-                  </div>
-                )}
-                <div hidden={step !== 1||multiple}>
-                  <div className="rv-card">
-
-                    <SiteInput
-                      key={restored.version}
-                      initial={restored.proof}
-                      onChange={setSite}
-                      t={copy}
-                    />
                     <p>
                       {copy(
-                        "Only the assigned team can see the location you agree to share. We leave it out of protected reports.",
-                        "सुरक्षित शिकायतों में स्थल विवरण नहीं भेजा जाएगा।",
-                        "संरक्षित तक्रारींसाठी स्थळाचा तपशील पाठवला जाणार नाही.",
+                        "Check the category before sending to the officer.",
+                        "भेजने से पहले श्रेणी जाँचें।",
+                        "पाठवण्यापूर्वी वर्ग तपासा.",
                       )}
                     </p>
                   </div>
-                </div>
+                )}
                 </details>
               </>
             )}
             <div
               className={
-                "pc-sheet pc-sheet-" +
-                art +
-                " rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 civic-card-shadow sm:p-5"
+                composing
+                  ? "pj-compose-host"
+                  : "pc-sheet pc-sheet-" + art + " rounded-[14px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 civic-card-shadow sm:p-5"
               }
             >
-              {!multiple&&draftPanel}
-              {step===1 && <>
-                <ReportChat ai={ai} split={multiple} dialogue={dialogue} voice={voice} t={copy} check={setSentMessage} category={category} choose={resolution?setCategory:undefined} protect={protectVoice} attached={attachments.length} suggestion={suggestCategory(complaintText)} site={selectedLocality} text={complaintText} limit={5000} change={setComplaintText}>{resolution&&<Evidence t={copy} items={attachments} change={attach}/>}{!multiple&&!protectVoice&&attachments.map((file,index)=><Check key={index} index={index} file={file} change={attach} category={category} text={complaintText} t={copy} access={account.session?.token}/>)}</ReportChat>
-                {multiple?<Issues initial={ai.answer?.issues} turns={dialogue.turns} update={attach} key={complaintText} text={complaintText} t={copy} files={attachments} catalog={categories??[]} language={lang} access={account.session?.token} protectedVoice={protectVoice} merge={()=>merge(complaintText)} pending={!!dialogue.reply||voice.recording||voice.transcribing}/>:<DraftNote choose={resolution&&account.session&&sentMessage!==complaintText&&!protectVoice?setCategory:undefined} access={account.session?.token} t={copy} name={categories?.find(c=>c.id===category)?.name} site={[selectedLocality,selectedTaluka].filter(Boolean).join(", ")} category={category} text={complaintText}/>}
-              </>}
+              <div className={composing ? "pj-compose" : undefined}>
+                {composing && <div className="pj-description">
+                  <h1>{copy("Report a problem", "समस्या बताएँ", "समस्या सांगा")}</h1>
+                  <p>{copy("Tell us what happened in your own words. You can check it before it is registered.", "अपने शब्दों में बताएँ। दर्ज होने से पहले आप जाँच सकते हैं।", "तुमच्या शब्दांत सांगा. नोंदवण्यापूर्वी तुम्ही तपासू शकता.")}</p>
+                  <div className="pj-town" aria-hidden="true" />
+                  <div className="rv-card">
+                    <ReportChat ai={ai} split={multiple} dialogue={dialogue} voice={voice} t={copy} check={setSentMessage} category={category} choose={resolution?setCategory:undefined} protect={protectVoice} attached={attachments.length} suggestion={suggestCategory(complaintText)} site={selectedLocality} text={complaintText} limit={5000} change={setComplaintText}>{resolution&&<Evidence t={copy} items={attachments} change={attach}/>}{!multiple&&!protectVoice&&attachments.map((file,index)=><Check key={index} index={index} file={file} change={attach} category={category} text={complaintText} t={copy} access={account.session?.token}/>)}</ReportChat>
+                  </div>
+                </div>}
+                <div className={composing ? "rv-card pj-evidence" : undefined}>
+                  {!multiple&&draftPanel}
+                  {composing && (multiple
+                    ? <Issues initial={ai.answer?.issues} turns={dialogue.turns} update={attach} key={complaintText} text={complaintText} t={copy} files={attachments} catalog={categories??[]} language={lang} access={account.session?.token} protectedVoice={protectVoice} merge={()=>merge(complaintText)} pending={!!dialogue.reply||voice.recording||voice.transcribing}/>
+                    : <>
+                      <LiveReport text={complaintText} t={copy} site={[selectedLocality,selectedTaluka].filter(Boolean).join(", ")} category={category} attached={attachments.length+(site.local?.photo?1:0)} catalog={categories??[]}/>
+                      <CitizenStep1Describe
+                        label={copy("Your description", "समस्या लिखें", "समस्या लिहा")}
+                        placeholder={copy("Write here or use the assistant.", "यहाँ लिखें या सहायक का उपयोग करें।", "इथे लिहा किंवा सहाय्यक वापरा.")}
+                        complaintText={complaintText}
+                        onComplaintChange={(text) => {
+                          setComplaintText(text);
+                          if (step1Error) setStep1Error(null);
+                        }}
+                        step1Error={step1Error}
+                        shakeTrigger={shakeTrigger}
+                        onSubmit={handleSaveAndAnalyze}
+                      />
+                    </>)}
+                  {/* Stays mounted on every step so a consented location is not lost. */}
+                  {!lookup && (
+                    <div hidden={step !== 1 || multiple}>
+                      <details className="pc-options">
+                        <summary>{copy("More options", "और विकल्प", "आणखी पर्याय")}</summary>
+                        {resolution && step === 1 && (
+                          <label>
+                            {copy("Type of problem", "सुझाई श्रेणी", "सुचवलेला वर्ग")}
+                            <select className="w-full" name="report-category" value={category} disabled={savingPatch || submitting} onChange={(e) => setCategory(e.target.value)}>
+                              <option value="">{copy("Suggest automatically", "स्वचालित सुझाव", "आपोआप सुचवा")}</option>
+                              {categories?.map((c) => <option key={c.id} value={c.id}>{catalogLabel(copy, c.id, c.name)}</option>)}
+                            </select>
+                          </label>
+                        )}
+                        <CitizenStep1Place
+                          t={t}
+                          selectedTaluka={selectedTaluka}
+                          onTalukaChange={(taluka) => {
+                            setSelectedTaluka(taluka);
+                            setSelectedLocality("");
+                          }}
+                          selectedLocality={selectedLocality}
+                          onLocalityChange={setSelectedLocality}
+                          availableLocalities={availableLocalities}
+                          onApplyPreset={applySamplePreset}
+                        />
+                        {resolution && <>
+                          <SiteInput key={restored.version} initial={restored.proof} onChange={setSite} t={copy} />
+                          <p>
+                            {copy(
+                              "Only the assigned team can see the location you agree to share. We leave it out of protected reports.",
+                              "सुरक्षित शिकायतों में स्थल विवरण नहीं भेजा जाएगा।",
+                              "संरक्षित तक्रारींसाठी स्थळाचा तपशील पाठवला जाणार नाही.",
+                            )}
+                          </p>
+                        </>}
+                      </details>
+                    </div>
+                  )}
+                  {composing && !multiple && <>
+                    {site.pending && <p role="status">{copy("Open More options to finish or remove the location.", "स्थान जाँचने या हटाने के लिए और विकल्प खोलें।", "ठिकाण तपासण्यासाठी किंवा काढण्यासाठी आणखी पर्याय उघडा.")}</p>}
+                    <div className="rv-flex">
+                      <button
+                        type="submit"
+                        form="citizen-step-1"
+                        className="rv-primary"
+                        disabled={!complaintText.trim() || submitting || !!outbox.waiting || ai.pending || !!dialogue.reply.trim() || voice.recording || voice.transcribing}
+                      >
+                        {submitting ? t.savingBtn : copy("Review & confirm", "जाँचें और दर्ज करें", "तपासा व नोंदवा")}
+                      </button>
+                    </div>
+                  </>}
+                </div>
+              </div>
               <AnimatePresence mode="wait">
-                {step === 1 && !multiple && (
-                  <CitizenStep1Describe
-                    t={t}
-                    complaintText={complaintText}
-                    onComplaintChange={(text) => {
-                      setComplaintText(text);
-                      if (step1Error) setStep1Error(null);
-                    }}
-                    selectedTaluka={selectedTaluka}
-                    onTalukaChange={(taluka) => {
-                      setSelectedTaluka(taluka);
-                      setSelectedLocality("");
-                    }}
-                    selectedLocality={selectedLocality}
-                    onLocalityChange={setSelectedLocality}
-                    availableLocalities={availableLocalities}
-                    recording={voice.recording}
-                    transcribing={voice.transcribing}
-                    step1Error={step1Error}
-                    shakeTrigger={shakeTrigger}
-                    submitting={submitting||!!outbox.waiting||ai.pending||!!dialogue.reply.trim()}
-                    onApplyPreset={applySamplePreset}
-                    onSubmit={handleSaveAndAnalyze}
-                  />
-                )}
-
                 {step === 2 && record && (
                   <CitizenStep2QuickCheck
                     manualCategory={category && catalogLabel(copy,category)}

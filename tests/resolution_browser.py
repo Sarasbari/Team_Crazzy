@@ -76,6 +76,7 @@ try:
                 loc('.pc-portrait img').wait_for()
                 click('Save profile')
                 print("signed in with isolated citizen and profile")
+            page.get_by_text('More options', exact=True).filter(visible=True).first.click()
             loc('[name=report-category]').select_option('C003')
             loc('#citizen-complaint-text').fill('Water leak beside the old fountain')
         else:
@@ -112,7 +113,8 @@ try:
         assert not loc('.rv-vault').count()
         loc('[name=site-consent]').check()
         if main:
-            click('Save & Check Details →')
+            click('Review & confirm')
+            click('Register report')
             click('Confirm & Finalize →')
         else:
             click('Save report')
@@ -208,11 +210,15 @@ try:
 
         def action(a, kind=None):
             print(a)
+            if a == 'ALLOCATE':
+                # Accepting and assigning are one form; the least busy worker is preselected.
+                loc('textarea[name=note]').fill('Pipe repair checked on site.')
+                loc('[data-action=ALLOCATE]').click()
+                loc('[data-action=ALLOCATE]').wait_for(state='detached')
+                return
             loc('[data-action=' + a + ']').click()
             if a == 'START':
                 return
-            if a == 'ALLOCATE':
-                loc('button').filter(has_text='least loaded').click()
             if a == 'PHOTO':
                 loc('.rv-confirm select').select_option(kind)
                 loc('.rv-confirm input[type=file]').set_input_files(dict(name='work.png', mimeType='image/png', buffer=stream.getvalue()))
@@ -227,7 +233,6 @@ try:
         action('ASSIGN')
         role('Lead D002')
         check_desk('department')
-        action('ACCEPT')
         action('ALLOCATE')
         role('Crew D002')
         check_desk('worker')

@@ -90,7 +90,7 @@ export function DeskPage({desk:d,t,catalog,screen:s,selected,select,reload,dirty
       {s==="map"?<SiteView report={row.report} t={t}/>:["journey","history","jobHistory","submitted"].includes(s)?
         <section className="rv-card"><h3>{row.report} · {caseHeading(t,row)}</h3><Timeline row={row} t={t}/></section>:
         <>{s==="checklist"&&<WorkChecklist key={row.job??row.report} t={t} row={row}/>}
-          <CaseActions desk={d} row={row} catalog={catalog} t={t} reload={reload} dirty={dirty} initial={command}/></>}
+          <CaseActions desk={d} row={row} catalog={catalog} t={t} reload={reload} dirty={dirty} initial={command} open={id=>{if(safe())find(id)}}/></>}
     </div>}
   </div>
  </>

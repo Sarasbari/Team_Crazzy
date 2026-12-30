@@ -1,0 +1,207 @@
+/**
+ * Related reports for the officer desk. Every lookup starts from cases the officer's own
+ * queue returned, and never shows protected, other-district or other-source reports.
+ */
+import type { Desk, Related, Row } from "@/components/resolution/model";
+import { getSupabaseAdmin } from "@/lib/db/supabase";
+import type { HotspotReport } from "@/lib/engines/hotspots";
+import { returnedReports, sameReports, type GroupMember } from "@/lib/engines/related-reports";
+import { logEvent } from "@/lib/observability/logger";
+import { redactContacts } from "@/lib/privacy/redact";
+import { reviewIncidentMember } from "./incident-review";
+import { resolutionRpc } from "./resolution";
+
+const FIELDS =
+  "grievance_id,category_id,normalized_locality,normalized_taluka,data_origin,sensitive,identity_hiding,submission_date,resolution_date";
+/** Keeps an `in` filter inside a safe request length. */
+const BATCH = 150;
+const PAGE = 1000;
+
+interface Grievance {
+  grievance_id: string;
+  category_id: string | null;
+  normalized_locality: string | null;
+  normalized_taluka: string | null;
+  data_origin: string;
+  sensitive: boolean;
+  identity_hiding: boolean;
+  submission_date: string;
+  resolution_date: string | null;
+  summary_en?: string | null;
+  complaint_text?: string | null;
+}
+interface CaseRow {
+  report: string;
+  district: string;
+  stage: string;
+}
+
+function checked<T>(result: { data: unknown; error: { code?: string; message: string } | null }): T[] {
+  if (result.error) throw Object.assign(new Error(result.error.message), { code: result.error.code });
+  return (result.data ?? []) as T[];
+}
+
+async function inBatches<T>(values: string[], read: (batch: string[]) => PromiseLike<Parameters<typeof checked>[0]>) {
+  const batches = Array.from({ length: Math.ceil(values.length / BATCH) }, (_, i) =>
+    values.slice(i * BATCH, (i + 1) * BATCH),
+  );
+  return (await Promise.all(batches.map(read))).flatMap((result) => checked<T>(result));
+}
+
+/** Every earlier report from these places; the database returns at most one page per read. */
+async function reportsIn(localities: string[]): Promise<Grievance[]> {
+  const rows: Grievance[] = [];
+  for (let start = 0; localities.length; start += PAGE) {
+    const page = checked<Grievance>(
+      await getSupabaseAdmin()
+        .from("grievances")
+        .select(FIELDS)
+        .in("normalized_locality", localities)
+        .eq("sensitive", false)
+        .eq("identity_hiding", false)
+        .not("category_id", "is", null)
+        .order("grievance_id")
+        .range(start, start + PAGE - 1),
+    );
+    rows.push(...page);
+    if (page.length < PAGE) break;
+  }
+  return rows;
+}
+
+async function lookup(district: string, rows: readonly Row[]): Promise<Map<string, Related>> {
+  const db = getSupabaseAdmin();
+  const ids = rows.filter((row) => !row.protected).map((row) => row.report);
+  if (!ids.length) return new Map();
+
+  const own = await inBatches<{ incident_id: string }>(ids, (batch) =>
+    db.from("incident_members").select("incident_id").in("grievance_id", batch).neq("link_status", "REJECTED"),
+  );
+  const incidents = [...new Set(own.map((m) => m.incident_id))];
+  const members = (
+    await inBatches<{ incident_id: string; grievance_id: string; link_status: GroupMember["status"]; score_total: number }>(
+      incidents,
+      (batch) => db.from("incident_members").select("incident_id,grievance_id,link_status,score_total").in("incident_id", batch),
+    )
+  ).map((m) => ({ report: m.grievance_id, incident: m.incident_id, status: m.link_status, score: Number(m.score_total) }));
+
+  const named = [...new Set([...ids, ...members.map((m) => m.report), ...rows.flatMap((r) => r.nearby?.map((n) => n.report) ?? [])])];
+  const details = await inBatches<Grievance>(named, (batch) =>
+    db.from("grievances").select(FIELDS + ",summary_en,complaint_text").in("grievance_id", batch),
+  );
+  const byId = new Map(details.map((g) => [g.grievance_id, g]));
+
+  const localities = [...new Set(ids.map((id) => byId.get(id)?.normalized_locality).filter((x): x is string => !!x))];
+  const area = await reportsIn(localities);
+
+  const cases = new Map(
+    (
+      await inBatches<CaseRow>([...new Set([...named, ...area.map((g) => g.grievance_id)])], (batch) =>
+        db.from("resolution_cases").select("report,district,stage").in("report", batch),
+      )
+    ).map((c) => [c.report, c]),
+  );
+  const visible = (other: Grievance | undefined, mine: Grievance): other is Grievance =>
+    !!other &&
+    !other.sensitive &&
+    !other.identity_hiding &&
+    other.data_origin === mine.data_origin &&
+    (cases.get(other.grievance_id)?.district ?? district) === district;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const found = new Map<string, Related>();
+  for (const row of rows) {
+    const mine = byId.get(row.report);
+    if (row.protected || !mine) continue;
+    const same = sameReports(row.report, members, row.nearby ?? []).flatMap((match) => {
+      const other = byId.get(match.report);
+      if (!visible(other, mine)) return [];
+      return [{
+        ...match,
+        stage: cases.get(match.report)?.stage ?? null,
+        locality: other.normalized_locality,
+        filed: other.submission_date,
+        summary: redactContacts(other.summary_en || other.complaint_text || "").slice(0, 120),
+      }];
+    });
+    const neighbours: HotspotReport[] = area
+      .filter((g) => g.normalized_locality === mine.normalized_locality && visible(g, mine))
+      .map((g) => ({
+        report: g.grievance_id,
+        category: g.category_id!,
+        categoryName: g.category_id!,
+        taluka: g.normalized_taluka ?? "",
+        locality: g.normalized_locality ?? "",
+        origin: g.data_origin,
+        filed: g.submission_date.slice(0, 10),
+        repaired: g.resolution_date?.slice(0, 10) ?? null,
+        incident: members.find((m) => m.report === g.grievance_id && m.status === "CONFIRMED")?.incident ?? null,
+      }));
+    const returned = returnedReports(row.report, neighbours, today).map((item) => ({
+      ...item,
+      stage: cases.get(item.report)?.stage ?? null,
+    }));
+    found.set(row.report, { same, returned });
+  }
+  return found;
+}
+
+/** Adds each officer queue row's related-report counts. */
+export async function withRelated<T extends Desk>(desk: T): Promise<T> {
+  if (desk.role !== "officer") return desk;
+  const found = await lookup(desk.district, desk.cases);
+  return {
+    ...desk,
+    cases: desk.cases.map((row) => {
+      const related = found.get(row.report);
+      return related ? { ...row, related: { same: related.same.length, returned: related.returned.length > 0 } } : row;
+    }),
+  };
+}
+
+/** The same, but a failed lookup leaves the queue usable without the counts. */
+export async function attachRelated<T extends Desk>(desk: T): Promise<T> {
+  try {
+    return await withRelated(desk);
+  } catch (error) {
+    logEvent("warn", "resolution.related_unavailable", { code: (error as { code?: string }).code ?? null });
+    return desk;
+  }
+}
+
+const denied = () => Object.assign(new Error("Not available"), { code: "42501" });
+
+async function officerCase(auth: string, report: string) {
+  const desk = (await resolutionRpc(auth, "list", { filter: "all", offset: 0, limit: 10, search: report })) as Desk;
+  const row = desk.cases.find((item) => item.report === report);
+  if (desk.role !== "officer" || !row || row.protected) throw denied();
+  return { desk, row };
+}
+
+export async function relatedDetail(auth: string, report: string): Promise<Related> {
+  const { desk, row } = await officerCase(auth, report);
+  return (await lookup(desk.district, [row])).get(report) ?? { same: [], returned: [] };
+}
+
+/** "Same problem" confirms both reports; "Not the same" removes only the other one from the group. */
+export async function reviewMatch(auth: string, report: string, other: string, status: "CONFIRMED" | "REJECTED") {
+  const { desk, row } = await officerCase(auth, report);
+  const match = (await lookup(desk.district, [row])).get(report)?.same.find((item) => item.report === other);
+  if (!match || match.match === "nearby") throw denied();
+
+  const db = getSupabaseAdmin();
+  const rows = checked<{ incident_id: string; grievance_id: string; link_status: string }>(
+    await db.from("incident_members").select("incident_id,grievance_id,link_status").in("grievance_id", [report, other]),
+  ).filter((m) => m.link_status !== "REJECTED");
+  const shared = rows.filter(
+    (m) => m.grievance_id === other && rows.some((x) => x.grievance_id === report && x.incident_id === m.incident_id),
+  );
+  for (const { incident_id } of shared) {
+    const targets = status === "REJECTED" ? [other] : [other, report];
+    for (const target of targets) {
+      if (rows.some((m) => m.incident_id === incident_id && m.grievance_id === target && m.link_status === status)) continue;
+      await reviewIncidentMember(db, { incidentId: incident_id, report: target, status, note: null, member: desk.member });
+    }
+  }
+  return relatedDetail(auth, report);
+}

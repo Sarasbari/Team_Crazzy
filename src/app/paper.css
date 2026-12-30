@@ -267,21 +267,6 @@ html:not(:lang(en)) .pc-app h1 em,
   color: var(--ink-secondary);
   margin-top: 5px;
 }
-.pc-account-choice {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 8px 16px;
-  margin-bottom: 12px;
-  background: #fffaf0;
-  color: #174c43;
-  border-radius: 12px;
-}
-.pc-account-choice input { margin-right: 8px; accent-color: #185647; }
-.pc-account-choice button { min-height: 44px; text-decoration: underline; }
 .pc-flow {
   display: grid;
   grid-template-columns: 41% 54%;
@@ -1877,3 +1862,128 @@ html:not(:lang(en)) :is(.pj-hero, .pj-compose) h1 {
 .pc-issues article>small:empty{display:none}
 .pj-evidence,.pc-issues{scroll-margin-top:90px}
 @media(max-width:480px){.pc-chat .pc-chips button{font-size:13px;padding-inline:9px;gap:4px}.pc-chat .pc-chips{gap:5px}}
+
+/* Citizen report screen: the demo's layout with a shorter top, so the message box is in view. */
+.pc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pc-flow.pc-flow-report{display:block;padding-top:16px}
+.pc-app:has(.pc-flow-report) .pc-roles{display:none}
+.pc-flow-report .pj-compose>div{min-width:0}
+.pc-desk.pc-flow-report .pj-compose h1{font-size:clamp(30px,3.4vw,44px);margin:0 0 4px}
+.pc-flow-report .pj-description>p{margin:0;font-size:16px}
+.pc-flow-report .pj-town{aspect-ratio:auto;height:80px;margin:8px 0 -14px}
+.pc-flow-report .pj-evidence{margin-top:0}
+.pc-original{font-size:13px;color:#53594f}
+.pc-original summary{cursor:pointer}
+.pc-live{scroll-margin-top:90px}
+.pc-live ul{display:grid;gap:8px;margin:10px 0;padding:0;list-style:none}
+.pc-live li{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,1fr);gap:6px;align-items:center;font-size:14px}
+.pc-live li b{text-align:end;font-weight:600}
+.pc-live li[data-done=false]{color:#6b6f64}
+.pc-live li[data-done=false] b{font-weight:400}
+.pc-live>small{display:block;margin-bottom:8px}
+.pc-live>button{display:flex;gap:7px;align-items:center}
+.pc-urgent{display:flex;gap:10px;background:#fdecea;color:#7a1f12;border:1px solid #e3a49b;border-radius:12px;padding:4px 12px;margin-top:10px;font-size:14px}
+.pc-urgent>svg{flex:none;margin-top:12px}
+.pc-urgent b{display:block}
+@media(min-width:801px){.pc-flow-report .pc-jump{display:none}}
+@media(max-width:800px){.pc-flow-report .pc-chat>.pc-jump{position:sticky;bottom:8px;z-index:5;justify-self:stretch;text-align:center;background:#225942;color:#fff;border-radius:22px;padding:10px 16px}}
+
+/* Officer case card: next step first, then facts, related reports, the complaint and proof. */
+.oc{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.rv-card.oc>*{margin:0}
+.oc h2{margin:0}
+.oc-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}
+.oc-chip{display:inline-block;font-size:12px;font-weight:600;line-height:1.5;padding:2px 10px;border-radius:12px;background:#eceae2;color:#4b4f46}
+.oc-chip[data-tone=soon]{background:#fdeccc;color:#6b4306}
+.oc-chip[data-tone=late]{background:#fbe3de;color:#8a2412}
+.oc-chip[data-tone=ok]{background:#dfeedd;color:#1f4d27}
+.oc-next{display:grid;gap:10px;padding:12px 14px;border-radius:14px;background:#e6eef7;color:#173c66}
+.oc-next[data-tone=turn]{background:#e2efe3;color:#1d4a2b}
+.oc-next[data-tone=late]{background:#fbe7e2;color:#80230f}
+.oc-next[data-tone=done]{background:#eceae2;color:#3f433a}
+.oc-next-head{display:flex;gap:10px;align-items:flex-start}
+.oc-next-head>svg{flex:none;margin-top:2px}
+.rv-card .oc-next-head p{margin:0;display:grid;gap:2px}
+.oc-next-head span{font-size:13px}
+.oc-next .rv-flex:empty{display:none}
+.oc-next form.rv-confirm{background:var(--pc-paper);color:var(--ink-primary);border-radius:12px;padding:12px}
+.oc-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:0}
+.oc-facts dt{font-size:12px;color:var(--ink-secondary)}
+.oc-facts dd{margin:0;font-size:14px;overflow-wrap:anywhere}
+.oc-facts .pc-portrait{display:flex;gap:8px;align-items:center}
+.oc-block{display:grid;gap:8px;border-top:var(--pc-rule);padding-top:14px;grid-template-columns:minmax(0,1fr)}
+.rv-card .oc-block h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0;font-size:15px;font-weight:600}
+.oc-block h3 small{font-weight:400;color:var(--ink-secondary)}
+.oc-block blockquote{margin:0;white-space:pre-line}
+.oc-related{list-style:none;margin:0;padding:0;display:grid}
+.oc-related li{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0;border-top:var(--pc-rule)}
+.oc-related li:first-child{border-top:0}
+.oc-related li>div:first-child{flex:1 1 220px;min-width:0;display:grid;gap:2px}
+.rv-card .oc-related p{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0}
+.oc-related small{color:var(--ink-secondary);overflow-wrap:anywhere}
+.oc button.oc-grv{display:inline-flex;gap:5px;align-items:center;border:0;background:none;padding:0;min-height:32px;font-family:monospace;text-decoration:underline;color:var(--pc-teal)}
+.oc-quiet{margin:0;font-size:13px;color:var(--ink-secondary)}
+.oc-quiet[data-flag=true]{color:#6b4306}
+.oc-thread{display:grid;gap:8px}
+.oc-thread p{margin:0;padding:8px 12px;border-radius:12px;background:#e5f0e6;overflow-wrap:anywhere}
+.oc-thread p[data-who=assistant]{background:#f1efe6;color:var(--ink-secondary)}
+.oc-filters,.oc-tags{display:flex;gap:6px;flex-wrap:wrap}
+.oc-filters{margin-bottom:10px}
+.pc-staff .oc-filters button{min-height:36px;padding:6px 12px;border-radius:20px;font-size:13px}
+
+/* Review before registering, in place of the browser confirm box. */
+.pc-confirm{width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;margin:auto;padding:22px;border:var(--pc-rule);border-radius:18px;background:var(--pc-paper);color:var(--ink-primary)}
+.pc-confirm::backdrop{background:#17211899}
+.pc-confirm h2{margin:0 0 12px;font-size:20px}
+.pc-confirm blockquote{margin:0;padding:10px 14px;border-radius:12px;background:#f1efe6;white-space:pre-line;overflow-wrap:anywhere;max-height:180px;overflow:auto}
+.pc-confirm dl{margin:12px 0}
+.pc-confirm dl>div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:var(--pc-rule)}
+.pc-confirm dt{font-size:13px;color:var(--ink-secondary)}
+.pc-confirm dd{margin:0;text-align:end;font-size:14px}
+.pc-confirm button.pc-confirm-add{border:0;background:none;padding:0;min-height:0;color:#8a4a06;text-decoration:underline}
+.pc-confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.pc-confirm button.pc-confirm-send{background:var(--pc-teal);border-color:var(--pc-teal);color:#fff}
+
+/* Department: pick a worker and send, inside the next-step banner. */
+.rv-card .oc-next form.oc-assign{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin:0;padding:12px;border-radius:12px;background:var(--pc-paper);color:var(--ink-primary)}
+.rv-card .oc-assign>*{margin:0}
+.oc-assign fieldset{border:0;padding:0;display:grid;gap:6px;min-width:0}
+.oc-assign legend{font-size:13px;font-weight:600;padding:0;margin-bottom:6px}
+.rv-card .oc-assign label.oc-worker{display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:10px;margin:0;padding:10px 12px;border:var(--pc-rule);border-radius:12px;cursor:pointer}
+.rv-card .oc-assign label.oc-worker:has(input:checked){border-color:var(--pc-teal);background:#eaf3ec}
+.rv-card .oc-assign label.oc-worker input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--pc-teal)}
+.oc-worker>span:first-of-type{flex:1 1 120px;display:grid;line-height:1.3}
+.oc-worker small{color:var(--ink-secondary)}
+.oc-ready{display:flex;flex-wrap:wrap;gap:6px}
+.rv-card .oc-ready button{min-height:34px;padding:5px 12px;border-radius:18px;font-size:13px;text-align:start}
+.rv-card .oc-next p.oc-reason{margin:0;padding:8px 12px;border-radius:10px;background:var(--pc-paper);color:var(--ink-primary);overflow-wrap:anywhere}
+
+/* Field worker job sheet: steps, checklist and one big next button. */
+.rv-card .wk-alert{margin:0;padding:10px 14px;border-radius:12px;background:#fbe7e2;color:#80230f;overflow-wrap:anywhere}
+.wk-done{display:flex;gap:8px;align-items:center;margin:0;padding:12px 14px;border-radius:12px;background:#e2efe3;color:#1d4a2b}
+.wk-steps{display:flex;gap:6px;list-style:none;margin:0;padding:0}
+.wk-steps li{flex:1 1 0;min-width:0}
+.rv-card .wk-steps button{width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border-radius:12px;font-size:12px;line-height:1.3;text-align:center;background:var(--pc-paper);color:var(--ink-secondary);border:var(--pc-rule)}
+.wk-steps b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#eceae2;color:#4b4f46}
+.wk-steps li[data-state=done] b{background:#dfeedd;color:#1f4d27}
+.wk-steps li[data-state=current] b{background:var(--pc-teal);color:#fff}
+.rv-card .wk-steps li[data-state=current] button{color:var(--ink-primary);font-weight:600;border-color:var(--pc-teal)}
+.rv-card .wk-steps button[aria-expanded=true]{background:#eaf3ec}
+.wk-panel{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding:14px;border:var(--pc-rule);border-radius:14px}
+.rv-card .wk-panel>*{margin:0}
+.rv-card .wk-panel h3{margin:0 0 6px;font-size:14px}
+.rv-card .wk-place{font-size:19px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.wk-panel blockquote{white-space:pre-line}
+.rv-card .wk a.wk-directions,.rv-card a.wk-directions{display:inline-flex;gap:8px;align-items:center;min-height:44px;padding:8px 18px;border-radius:24px;background:var(--pc-teal);color:#fff;text-decoration:none;font-weight:600}
+.wk button{display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.wk-list{border:0;padding:0;margin:0;display:grid;gap:6px;min-width:0}
+.wk-list legend{padding:0;margin-bottom:6px;font-weight:600;font-size:14px}
+.wk-list legend small{font-weight:400;color:var(--ink-secondary)}
+.rv-card .wk-list label{display:flex;flex-direction:row;gap:12px;align-items:flex-start;margin:0;padding:10px 12px;border:var(--pc-rule);border-radius:12px;overflow-wrap:anywhere}
+.rv-card .wk-list label[data-done=true]{background:#eaf3ec}
+.rv-card .wk-list input{flex:none;width:20px;height:20px;min-height:0;margin:1px 0 0;accent-color:var(--pc-teal)}
+.wk-helpers{display:grid;gap:8px}
+.wk-bar{position:sticky;bottom:8px;z-index:2;display:flex;gap:8px;flex-wrap:wrap;padding:8px;border-radius:30px;background:var(--pc-paper);border:var(--pc-rule);box-shadow:0 6px 20px #17211822}
+.rv-card .wk-bar button{min-height:48px;border-radius:24px}
+.rv-card .wk-bar button.rv-primary{flex:1 1 160px}
+.wk-row-place{font-size:13px;color:var(--ink-secondary);overflow-wrap:anywhere}

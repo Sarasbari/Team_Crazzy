@@ -135,6 +135,7 @@ try:
         click("Type report")
         page.locator("#citizen-complaint-text").fill("Leaking pipe near the public library")
         page.locator('button[type=submit]').filter(visible=True).first.click()
+        click("Register report")
         click("Confirm & Finalize →")
         page.get_by_text("Saved to My Cases",exact=True).wait_for()
         click("My Cases")
@@ -359,19 +360,18 @@ try:
             login(True)
             click("\u2190 Home")
             click("Type report")
-            if not protected:
-                page.locator(".pc-account-choice input").uncheck()
             page.locator("#citizen-complaint-text").fill(
                 "Test report of domestic violence" if protected else "Damaged road outside the school")
             page.locator('button[type=submit]').filter(visible=True).first.click()
+            click("Register report")
             click("Confirm & Finalize →")
             if protected:
                 page.get_by_text("Receipt issued separately. Keep your private code.",exact=True).wait_for()
-            click("My Cases" if protected else "Save to My Cases")
+            click("My Cases")
             d.locator("li").first.wait_for()
             assert d.locator("li").count() == 1, "unexpected saved-case count"
             logout()
-        print("Opt-out and protected intake excluded from history")
+        print("Protected intake excluded from history")
         page.reload()
         login(True)
         manage()

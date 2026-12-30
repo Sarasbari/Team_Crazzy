@@ -1,8 +1,6 @@
 "use client";
 
 import { motion } from "motion/react";
-import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -11,7 +9,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { AUTO_VALUE } from "@/components/citizen/types";
 import { DEMO_PRESETS, type DemoPreset } from "@/lib/constants/demo-presets";
 import { CIVIC_SPRING } from "@/lib/constants/motion";
@@ -19,73 +16,76 @@ import { NANDED_TALUKAS } from "@/lib/constants/nanded";
 import type { UiLabels } from "@/lib/i18n/ui-labels";
 
 interface CitizenStep1DescribeProps {
-  t: UiLabels;
+  label: string;
+  placeholder: string;
   complaintText: string;
   onComplaintChange: (text: string) => void;
-  selectedTaluka: string;
-  onTalukaChange: (taluka: string) => void;
-  selectedLocality: string;
-  onLocalityChange: (locality: string) => void;
-  availableLocalities: string[];
-  recording: boolean;
-  transcribing: boolean;
   step1Error: string | null;
   shakeTrigger: number;
-  submitting: boolean;
-  onApplyPreset: (preset: DemoPreset) => void;
   onSubmit: (e: React.FormEvent) => void;
 }
 
 export function CitizenStep1Describe({
-  t,
+  label,
+  placeholder,
   complaintText,
   onComplaintChange,
-  selectedTaluka,
-  onTalukaChange,
-  selectedLocality,
-  onLocalityChange,
-  availableLocalities,
-  recording,
-  transcribing,
   step1Error,
   shakeTrigger,
-  submitting,
-  onApplyPreset,
   onSubmit,
 }: CitizenStep1DescribeProps) {
   return (
     <motion.form
       key="citizen-step-1"
+      id="citizen-step-1"
       onSubmit={onSubmit}
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -6 }}
       transition={CIVIC_SPRING}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-2"
     >
       <motion.div
         key={`shake-${shakeTrigger}`}
         animate={step1Error ? { x: [0, -4, 4, -3, 3, 0] } : { x: 0 }}
         transition={{ duration: 0.24 }}
-        className="flex items-start gap-2.5"
       >
-        <div className="min-w-0 flex-1">
-          <Label htmlFor="citizen-complaint-text" className="sr-only">
-            {t.describeTitle}
-          </Label>
-          <Textarea
-            id="citizen-complaint-text"
-            name="complaint_text"
-            value={complaintText}
-            onChange={(e) => onComplaintChange(e.target.value)}
-            placeholder={t.complaintPlaceholder}
-            rows={4}
-            className="min-h-[120px] resize-none rounded-[8px] border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-sm font-normal text-[var(--ink-primary)] placeholder:text-[var(--ink-secondary)] civic-focus"
-          />
-        </div>
-
+        <label htmlFor="citizen-complaint-text" className="block font-semibold">{label}</label>
+        <textarea
+          id="citizen-complaint-text"
+          name="complaint_text"
+          value={complaintText}
+          onChange={(e) => onComplaintChange(e.target.value)}
+          placeholder={placeholder}
+          maxLength={5000}
+          className="w-full"
+        />
       </motion.div>
       {step1Error&&<p role="alert" className="text-xs font-medium text-[var(--status-danger)]">{step1Error}</p>}
+    </motion.form>
+  );
+}
+
+interface CitizenStep1PlaceProps {
+  t: UiLabels;
+  selectedTaluka: string;
+  onTalukaChange: (taluka: string) => void;
+  selectedLocality: string;
+  onLocalityChange: (locality: string) => void;
+  availableLocalities: string[];
+  onApplyPreset: (preset: DemoPreset) => void;
+}
+
+export function CitizenStep1Place({
+  t,
+  selectedTaluka,
+  onTalukaChange,
+  selectedLocality,
+  onLocalityChange,
+  availableLocalities,
+  onApplyPreset,
+}: CitizenStep1PlaceProps) {
+  return (
+    <>
       {/* Location Row: Taluka -> Locality */}
       <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2">
         <div className="min-w-0">
@@ -165,24 +165,6 @@ export function CitizenStep1Describe({
           ))}
         </div>
       </details>
-
-      {/* Primary Navy CTA */}
-      <motion.div whileTap={{ scale: 0.98 }}>
-        <Button
-          type="submit"
-          disabled={submitting || recording || transcribing}
-          className="min-h-12 w-full rounded-[8px] bg-[var(--ink-primary)] px-4 text-sm font-semibold text-[var(--bg-canvas)] whitespace-nowrap hover:bg-[oklch(0.26_0.04_258)] civic-navy-shadow civic-focus"
-        >
-          {submitting ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              {t.savingBtn}
-            </>
-          ) : (
-            t.saveCheckBtn
-          )}
-        </Button>
-      </motion.div>
-    </motion.form>
+    </>
   );
 }

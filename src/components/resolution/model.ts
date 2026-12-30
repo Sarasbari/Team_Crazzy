@@ -13,7 +13,14 @@ export type Catalog = {
   categories: { id: string; name: string; department: string; days: string; evidence?: "before_after" | "officer_note" | null; protected?: boolean }[];
   departments: { id: string; name: string }[];
 };
+/** Other reports an officer should see beside a case. */
+export type Related = {
+  same:{report:string;match:"strong"|"possible"|"confirmed"|"nearby";meters?:number;stage:string|null;locality:string|null;filed:string;summary:string}[];
+  returned:{report:string;repaired:string;days:number;stage:string|null}[];
+};
 export type Row = {
+  /** Queue counts, officers only. */
+  related?:{same:number;returned:boolean};
   /** The AI's unverified reading, sent only to officers and never for protected cases. */
   ai?:{summary:string|null;confidence:number|null;sentiment:string|null;reason:string|null;duplicates:string[]};
   dialogue?:import("@/lib/engines/dialogue").Exchange[];

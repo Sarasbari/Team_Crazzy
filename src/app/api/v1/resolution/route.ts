@@ -267,6 +267,18 @@ export async function POST(request: NextRequest) {
       if(current.desk.role!==desk.role)return reply({},403);
       return reply(answer);
     }
+    if(body.op==="related"||body.op==="link"){
+      const {relatedDetail,reviewMatch}=await import("@/lib/services/related-reports");
+      return respond(body.op==="related"
+        ?await relatedDetail(digest(secret),body.report)
+        :await reviewMatch(digest(secret),body.report,body.other,body.decision));
+    }
+    if(body.op==="checklist"||body.op==="tick"){
+      const {readChecklist,saveChecklist}=await import("@/lib/services/work-checklist");
+      return respond(body.op==="checklist"
+        ?await readChecklist(digest(secret),body.report)
+        :await saveChecklist(digest(secret),body.report,body.since,body.done));
+    }
     if (op === "provision") {
       const code = randomBytes(32).toString("hex");
       const result = await resolutionRpc(digest(secret), op, {
@@ -384,8 +396,15 @@ export async function POST(request: NextRequest) {
       return reply(enrolled);
     }
     if(body.op==="list"&&body.filter.startsWith("view:")){
-      return reply(await taskQueue(body.filter.slice(5),body.offset,body.limit,
-        (filter,offset,limit)=>resolutionRpc(digest(secret),"list",{filter,offset,limit,search:body.search})));
+      const {attachRelated,withRelated}=await import("@/lib/services/related-reports");
+      const view=body.filter.slice(5);
+      const read=(filter:string,offset:number,limit:number)=>
+        resolutionRpc(digest(secret),"list",{filter,offset,limit,search:body.search});
+      // Only the repeat view needs the counts to choose its rows; the others get them for the page shown.
+      // Its lookup must not fail quietly, or the queue would wrongly read as having no repeats.
+      return reply(view==="repeat"
+        ?await taskQueue(view,body.offset,body.limit,read,withRelated)
+        :await attachRelated(await taskQueue(view,body.offset,body.limit,read)));
     }
     const judge=local&&process.env.PAPER_JUDGE==="1"&&process.env.PAPER_PORTALS==="1";
     if(op==="outcomes"&&judge&&params.source==="SYNTHETIC_DEMO"){
@@ -413,6 +432,10 @@ export async function POST(request: NextRequest) {
       const {data,error}=await getSupabaseAdmin().rpc("receipt_activity",{p_id:body.report,p_hash:digest(secret)});
       const extras=await getSupabaseAdmin().rpc("receipt_extras",{p_id:body.report,p_hash:digest(secret)});
       return respond({...result,updates:error?null:data,...(extras.error?{}:extras.data)});
+    }
+    if(op==="list"&&result?.role==="officer"){
+      const {attachRelated}=await import("@/lib/services/related-reports");
+      return respond(await attachRelated(result));
     }
     return respond(result);
   } catch (e) {

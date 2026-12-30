@@ -141,7 +141,8 @@ export function Residence({ token, t,picture,ready }: { token: string; t: Copy;p
 export function useProfile(token?:string){
  const [saved,set]=useState<{token:string;value:Profile|null}>();
  useEffect(()=>{
-   if(!token)return;
+   // "" is the local no-login session, not "signed out".
+   if(token===undefined)return;
    let active=true;
    function update(e:Event){set({token:token!,value:(e as CustomEvent<Profile>).detail})}
    window.addEventListener("paper-profile",update);
