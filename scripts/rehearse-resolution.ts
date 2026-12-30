@@ -24,13 +24,14 @@ async function main() {
   const testAccounts = process.env.RESOLUTION_TEST === "1" && process.env.NIVARAN_BROWSER_FIXTURE;
   if (testAccounts) {
     for (const [name, account] of Object.entries(
-      JSON.parse(testAccounts) as Record<string, { member: string; credential: string }>,
+      JSON.parse(testAccounts) as Record<string, { member: string; credential: string; username: string; password: string }>,
     )) {
       await db.query("update resolution_members set id=$1,credential=$2 where person=$3", [
         account.member,
         digest(account.credential),
         name,
       ]);
+      await db.query("select staff_set_password($1,$2,$3)", [account.member, account.username, account.password]);
     }
   } else await seedPresentation({ rpc, members, codes });
   const citizen=randomUUID(), bearer=randomUUID();
@@ -62,7 +63,7 @@ async function main() {
       req.method !== "POST" ||
       req.headers.apikey !== secret ||
       (req.url !== "/rest/v1/rpc/resolution_workspace" && req.url!=="/rest/v1/rpc/save_citizen_case" && req.url!=="/rest/v1/rpc/citizen_account" &&
-        !(testAccounts && req.url === "/rest/v1/rpc/create_intake"))
+        !(testAccounts && /^\/rest\/v1\/rpc\/(create_intake|staff_password_login|staff_account)$/.test(req.url??"")))
     ) {
       res.writeHead(403).end("{}");
       return;
@@ -78,6 +79,16 @@ async function main() {
       if(req.url==="/rest/v1/rpc/citizen_account"){
         const {p_actor,p_input}=JSON.parse(raw);
         const q=await db.query<{v:unknown}>("select citizen_account($1,$2) v",[p_actor,JSON.stringify(p_input)]);
+        res.end(JSON.stringify(q.rows[0]!.v));return;
+      }
+      if (testAccounts && req.url === "/rest/v1/rpc/staff_password_login") {
+        const { p_username, p_password, p_role, p_session } = JSON.parse(raw);
+        const q = await db.query<{ v: unknown }>("select staff_password_login($1,$2,$3,$4) v", [p_username, p_password, p_role, p_session]);
+        res.end(JSON.stringify(q.rows[0]!.v));return;
+      }
+      if (testAccounts && req.url === "/rest/v1/rpc/staff_account") {
+        const { p_auth, p_input } = JSON.parse(raw);
+        const q = await db.query<{ v: unknown }>("select staff_account($1,$2) v", [p_auth, JSON.stringify(p_input)]);
         res.end(JSON.stringify(q.rows[0]!.v));return;
       }
       if (testAccounts && req.url === "/rest/v1/rpc/create_intake") {

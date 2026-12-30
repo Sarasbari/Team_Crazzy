@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "demo:resolution": "tsx scripts/rehearse-resolution.ts",
+    "staff:passwords": "tsx scripts/staff-passwords.ts",
     "demo:expire": "tsx scripts/expire-deadline.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

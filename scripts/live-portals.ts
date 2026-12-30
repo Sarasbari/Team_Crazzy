@@ -1,61 +1,13 @@
 import {createServer, connect, type Server} from "node:net";
-import {execFileSync, spawn, type ChildProcess} from "node:child_process";
-import {existsSync} from "node:fs";
+import {spawn, type ChildProcess} from "node:child_process";
 import {once} from "node:events";
-import {join} from "node:path";
-import {liveBase,liveRoles,type LiveMember,type LiveRole} from "../src/lib/live-portals";
+import {liveBase,liveRoles} from "../src/lib/live-portals";
 
 const host = "127.0.0.1";
 const liveNoAuth = process.env.LIVE_NO_AUTH !== "0";
 const servers: Server[] = [];
 let next: ChildProcess | undefined;
 let closing=false;
-function loadLiveResolutionEnv(): { members: LiveMember[]; codes: Record<string, string> } | null {
-  if (!liveNoAuth || process.env.OS !== "Windows_NT") return null;
-  const storePath = join(process.cwd(), ".env.resolution.local");
-  if (!existsSync(storePath)) return null;
-  try {
-    // Decrypt DPAPI keys in memory only; never write decrypted secrets to disk or logs.
-    const script = [
-      "$ErrorActionPreference='Stop'",
-      "$items=Get-Content -Raw -LiteralPath '.env.resolution.local'|ConvertFrom-Json",
-      "$out=@($items|ForEach-Object{",
-      "  $sec=ConvertTo-SecureString -String $_.encrypted",
-      "  $key=[pscredential]::new('staff',$sec).GetNetworkCredential().Password",
-      "  [pscustomobject]@{id=$_.member;person=$_.person;role=$_.role;key=$key}",
-      "})",
-      "$out|ConvertTo-Json -Compress",
-    ].join(";");
-    const raw = execFileSync(
-      "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-Command", script],
-      { encoding: "utf8", windowsHide: true, maxBuffer: 1024 * 1024 }
-    );
-    const decoded = JSON.parse(raw) as Array<{ id: string; person: string; role: LiveRole; key: string }>;
-    const members: LiveMember[] = [];
-    const codes: Record<string, string> = {};
-    for (const item of decoded) {
-      if (!item?.id || !item?.person || !item?.role || typeof item.key !== "string" || item.key.length < 32) {
-        continue;
-      }
-      const deptMatch = /^(?:Lead|Crew) (D\d{3})$/.exec(item.person);
-      members.push({
-        id: item.id,
-        person: item.person,
-        role: item.role,
-        department: deptMatch?.[1] ?? null,
-        active: true,
-        clearance: item.role === "officer" || item.role === "admin",
-        district: "Nanded",
-      });
-      codes[item.id] = item.key;
-    }
-    return members.length ? { members, codes } : null;
-  } catch (error) {
-    console.warn("Could not decrypt .env.resolution.local for LIVE_NO_AUTH:", error instanceof Error ? error.message : String(error));
-    return null;
-  }
-}
 function shutdown(code:number){
   if(closing)return;
   closing=true;
@@ -66,9 +18,7 @@ function shutdown(code:number){
 }
 async function start(){
   // Preserve Host, Origin, cookies and Next's development WebSocket. Never
-  // inject a training account or backend URL here. When LIVE_NO_AUTH is active,
-  // pass local encrypted staff credentials in memory only to the loopback dev server.
-  const resolutionEnv = loadLiveResolutionEnv();
+  // inject a training account, staff key or backend URL here.
   for(const [i,role] of liveRoles.entries()){
     const port=liveBase+i+1;
     // `npm run dev:live` is often restarted while a prior proxy is still
@@ -114,22 +64,12 @@ async function start(){
         PAPER_DEV:"0",
         PAPER_BASE:"",
         LIVE_NO_AUTH:liveNoAuth?"1":"",
-        ...(resolutionEnv?{
-          RESOLUTION_MEMBERS:JSON.stringify(resolutionEnv.members),
-          RESOLUTION_CODES:JSON.stringify(resolutionEnv.codes),
-        }:{}),
       }
     });
     next.once("exit",code=>shutdown(code??1));
     next.once("error",()=>shutdown(1));
   }
-  if(liveNoAuth){
-    console.log(
-      resolutionEnv
-        ? `LIVE_NO_AUTH=1 active (${resolutionEnv.members.length} staff accounts loaded in memory from .env.resolution.local).`
-        : "LIVE_NO_AUTH=1 active (no .env.resolution.local accounts loaded)."
-    );
-  }
+  console.log("Staff desks ask for a username and password."+(liveNoAuth?" Citizen sign-in is skipped here.":""));
   console.log("citizen http://"+host+":"+liveBase);
   if(!process.argv.includes("--no-open")&&process.env.PAPER_NO_OPEN!=="1"){
     for(let n=0;n<90;n++){

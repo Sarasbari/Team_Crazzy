@@ -29,6 +29,7 @@ Multilingual voice/text intake + deterministic Category Master policy (`C001–C
 | `POST /api/v1/mock-webhook/MOCK-WEBHOOK-D001..D020` | Internal outbox | Native zero-tunnel mock webhook receiver |
 
 ## Privacy, Retention & Rollback
+- **Staff sign-in:** the resolution desks (officer, department, worker, admin) ask for a username and password; see [Staff sign-in](docs/resolution_runbook.md#staff-sign-in).
 - **Zero Live Demo Token:** `OFFICER_DEMO_TOKEN` is strictly rejected when `NODE_ENV=production`. Staff access uses verified Supabase Auth JWTs checked live against `resolution_members` (`officer`, `department`, `worker`, `admin` — no parallel role table).
 - **Proposed Retention Schedule (pending legal sign-off):** Hot grievances/media: **1 year post-closure** (`scripts/archive-cold-data.ts --dry-run` → private R2 NDJSON). Open appeals/holds excluded. `erasure_ledger` replayed before restoring archives.
 - **Inline Media Backfill:** Run `npx tsx scripts/migrate-media-to-r2.ts --dry-run` before `--apply`. Legacy inline columns remain readable during rollback.
