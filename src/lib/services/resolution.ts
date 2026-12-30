@@ -154,6 +154,13 @@ export const resolutionRequest = z.discriminatedUnion("op", [
     search: z.string().max(60),
   }),
   z.strictObject({
+    op: z.literal("subscribe"),
+    report,
+    email: z.union([z.literal(""), z.email().max(160)]),
+    phone: z.union([z.literal(""), z.string().regex(/^[6-9][0-9]{9}$/)]),
+    consent: z.literal(true),
+  }),
+  z.strictObject({
     op: z.literal("demo_intake"),
     confirmed: z.literal(true),
     description: z.string().trim().min(5).max(2000),

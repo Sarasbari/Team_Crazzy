@@ -238,6 +238,7 @@ async function main() {
     "policy_log",
     "policy_decisions",
     "action_logs",
+    "citizen_messages",
     "ai_decision_cache",
     "analysis_jobs",
     "archive_manifests",
@@ -357,6 +358,14 @@ async function main() {
     "refresh_department_sla_rollups",
     "district_interventions",
     "receipt_activity",
+    "receipt_extras",
+    "save_contact",
+    "claim_citizen_messages",
+    "finish_citizen_message",
+    "auto_resolve_case",
+    "monitor_deadlines",
+    "escalate_sweep",
+    "followup_sweep",
     "resolution_workspace",
     "resolve_staff_memberships",
     "reveal_identity",
@@ -1222,7 +1231,7 @@ async function main() {
           if (
             ["login", "logout", "switch"].includes(op) ||
             citizen !==
-              ["track", "respond", "comparison", "demo_intake","community","interest","draft"].includes(op)
+              ["track", "respond", "comparison", "demo_intake","community","interest","draft","subscribe"].includes(op)
           )
             return res.writeHead(403).end();
           headers.set("content-type", "application/json");

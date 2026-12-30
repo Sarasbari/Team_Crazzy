@@ -69,8 +69,10 @@ const CALL_1_JSON_SCHEMA = {
     sensitive_signals: { type: "array", items: { type: "string" } },
     sentiment: { type: "string", enum: ["CALM","FRUSTRATED","DISTRESSED","NEUTRAL","UNKNOWN"] },
     confidence: { type: "number", minimum: 0, maximum: 1 },
+    information_request: { type: "boolean" },
   },
   required: [
+    "information_request",
     "summary_en",
     "language",
     "category_id",
@@ -152,6 +154,7 @@ export async function runGeminiCall1(
     "Extract locality_extracted and taluka_extracted if mentioned in text (or null if absent).",
     "Populate missing_fields only if critical actionable detail (e.g., specific ward/landmark or issue detail) is absent.",
     "Populate sensitive_signals for harassment, child safety, exposed/live electric wire, threat/violence, self-harm, or confidential medical access.",
+    "Set information_request=true only when the citizen solely asks how, where or what about a service. Set false if anything went wrong, is delayed or needs someone to act.",
     `Authoritative Category Master (${params.categories.length} rows):`,
     categoryTable,
   ].join("\n");

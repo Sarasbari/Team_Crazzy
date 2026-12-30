@@ -4,9 +4,9 @@ import { z } from "zod";
 import { isVerifiedStaff } from "@/lib/auth/officer";
 import { jsonError } from "@/lib/http/responses";
 import { reapStuckAnalyses, sweepOutboxRetries } from "@/lib/services/maintenance";
-import { logEvent } from "@/lib/observability/logger";
 
-import {getSupabaseAdmin} from "@/lib/db/supabase";
+import { runCaseSweeps } from "@/lib/services/scheduler";
+import { deliverCitizenMessages } from "@/lib/services/citizen-delivery";
 
 const maintenanceRequestSchema = z.object({
   reap_stuck_analyses: z.boolean().default(true),
@@ -65,15 +65,8 @@ async function runMaintenance(request: Request, rawBody: unknown): Promise<NextR
   }
 
   try {
-    const monitored = request.method==="GET" ? await getSupabaseAdmin().rpc("monitor_deadlines") : null;
-    if(monitored?.error) throw new Error("Deadline monitor failed");
-    // Missed deadlines move cases up a level. A failure here must not stop the other jobs.
-    if (request.method === "GET") {
-      const swept = await getSupabaseAdmin().rpc("escalate_sweep");
-      if (swept.error) logEvent("warn", "maintenance.escalation_sweep.failed", { error: swept.error.message });
-      const reminded = await getSupabaseAdmin().rpc("followup_sweep");
-      if (reminded.error) logEvent("warn", "maintenance.followup_sweep.failed", { error: reminded.error.message });
-    }
+    const alerts = request.method === "GET" ? await runCaseSweeps() : null;
+    if (request.method === "GET") await deliverCitizenMessages();
     const reaped = options.reap_stuck_analyses
       ? await reapStuckAnalyses({
           olderThanMinutes: options.stuck_analysis_minutes,
@@ -85,7 +78,7 @@ async function runMaintenance(request: Request, rawBody: unknown): Promise<NextR
 
     return NextResponse.json(
       {
-        alerts: monitored?.data ?? null,
+        alerts,
         ran_at: new Date().toISOString(),
         reap_stuck_analyses: reaped,
         sweep_outbox: outbox,

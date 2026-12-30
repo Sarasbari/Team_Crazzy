@@ -1,0 +1,33 @@
+name: Scheduled maintenance
+
+# Backup for hosts that cannot keep the in-process timer running. Set the
+# repository secrets NIVARAN_BASE_URL and MAINTENANCE_CRON_SECRET to enable it.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: scheduled-maintenance
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BASE_URL: ${{ secrets.NIVARAN_BASE_URL }}
+      CRON_SECRET: ${{ secrets.MAINTENANCE_CRON_SECRET }}
+    steps:
+      - name: Run alerts, escalations, retries and notices
+        run: |
+          if [ -z "$BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Secrets not set; nothing to do."
+            exit 0
+          fi
+          case "$BASE_URL" in https://*) ;; *) echo "NIVARAN_BASE_URL must use https"; exit 1 ;; esac
+          curl --fail --silent --show-error --max-time 120 \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            "${BASE_URL%/}/api/v1/system/maintenance" > /dev/null

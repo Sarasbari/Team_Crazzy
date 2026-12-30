@@ -18,3 +18,4 @@ description: Architecture Decision Records (ADR-01 through ADR-10) and rejected 
 | **ADR-08** | Langfuse `after()` + `langfuseSpanProcessor.forceFlush()` | `langfuse.flushAsync()` | Correct JS/TS serverless span flushing without adding HTTP latency |
 | **ADR-09** | Zero AI auto-closure on live cases | Auto-close when `auto_resolution_allowed=true` | `policy_note` requires human/citizen confirmation; assignment != closure |
 | **ADR-10** | 1 SPA (`Citizen \| Officer` pill toggle), 5 views, Gear Modal | 7-page dashboard + sidebar + full Auth UI | Non-tech usability + smooth 4-min judge demo; officer APIs still server-token guarded |
+| **ADR-11** | Answer routine information requests automatically (`AI_SYSTEM`); the citizen confirms or disputes; AI still never closes | Close on the AI's say-so, or never resolve anything | PS requires an auto-resolve vs review decision. Fixed sample wording, confidence >= 0.85, all policy gates; a dispute reopens and escalates |

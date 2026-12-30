@@ -22,11 +22,13 @@ export async function analyzePaperReport(auth:string, input:Record<string,unknow
   if(error||!ticket?.report) throw error??Error("No receipt");
   const report=String(ticket.report);
   let fallback=!!ticket.fallback;
+  // finalize only fills absent categories under human review and verifies ownership.
+  let enrolled:Awaited<ReturnType<typeof resolutionRpc>>|undefined;
+  const enroll=async()=>{enrolled=await resolutionRpc(auth,"finalize",{...input,report})};
   if(ticket.claimed){
-    const result=await analyzeGrievancePipeline({grievanceId:report,claim,citizenCategory:category});
+    const result=await analyzeGrievancePipeline({grievanceId:report,claim,citizenCategory:category,onCommitted:enroll});
     fallback=!result.category_id;
   }
-  // finalize only fills absent categories under human review and verifies ownership.
-  const enrolled=await resolutionRpc(auth,"finalize",{...input,report});
+  if(!enrolled) await enroll();
   return {...enrolled,report,analysis:fallback?"manual":"analyzed"};
 }
