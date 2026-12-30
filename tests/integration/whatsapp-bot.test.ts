@@ -5,6 +5,7 @@ import { test } from "node:test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PGlite } from "@electric-sql/pglite";
 
+import { openCall } from "@/lib/bot/call";
 import { handleMessage } from "@/lib/bot/handler";
 import type { Reply } from "@/lib/bot/conversation";
 import { digest } from "@/lib/auth/receipt";
@@ -201,4 +202,58 @@ test("a chat on WhatsApp files a report that reaches the officer queue", async (
   assert.equal(chat.length, 1);
   assert.equal(chat[0]!.text, "");
   assert.ok(!chat[0]!.owner.includes("9876543210"));
+});
+
+test("a phone call files a report that WhatsApp can then track", async (t) => {
+  const f = await resolutionFixture();
+  t.after(() => f.db.close());
+  const stub = client(f.db);
+  const hook = process.env.NIVARAN_ENABLE_TEST_DB_HOOK;
+  process.env.NIVARAN_ENABLE_TEST_DB_HOOK = "true";
+  setSupabaseAdminForTest(stub.db);
+  t.after(() => {
+    setSupabaseAdminForTest(null);
+    if (hook === undefined) delete process.env.NIVARAN_ENABLE_TEST_DB_HOOK;
+    else process.env.NIVARAN_ENABLE_TEST_DB_HOOK = hook;
+  });
+
+  const env = { BOT_RECEIPT_KEY: "k".repeat(32), RESOLUTION_ENABLED: "true" };
+  const limits: (string | undefined)[] = [];
+  const deps = {
+    db: stub.db,
+    env,
+    analyze: async () => {},
+    transcribe: async (_audio: Blob, language: string, caller?: string) => {
+      limits.push(caller);
+      return { text: language, protected: false };
+    },
+  };
+  const call = await openCall(deps, "919812345678");
+  assert.equal((await call.hear(new Blob()))?.text, "unknown", "the first answer picks the language");
+  const say = async (text: string) => (await call.turn({ text, protected: false })).say.map((l) => l.text).join(" ");
+
+  await say("English");
+  assert.equal((await call.hear(new Blob()))?.text, "en-IN");
+  assert.match(limits[0]!, /^bot:/, "each caller has their own speech allowance");
+  for (const answer of ["Ravi Shinde", "yes", "Vazirabad", "yes", "house 9, station road", "yes"]) await say(answer);
+  await say("pothole in the road near Vazirabad since three days");
+  assert.match(await say("that's all"), /Say yes to send/);
+  assert.match(await say("yes"), /receipt number is G R V/);
+
+  const row = (await f.db.query<{ grievance_id: string; category_id: string; language: string }>(
+    "select grievance_id,category_id,language from grievances where data_origin='LIVE'")).rows;
+  assert.equal(row.length, 1);
+  assert.deepEqual([row[0]!.category_id, row[0]!.language], ["C001", "en-IN"]);
+  const report = row[0]!.grievance_id;
+  assert.ok((await f.db.query("select 1 from resolution_cases where report=$1", [report])).rows.length, "in the officer queue");
+
+  const replies: Reply[] = [];
+  const whatsapp = (text?: string, button?: string) => handleMessage(
+    { id: randomUUID(), from: "919812345678", type: "text", text, button },
+    env, async (reply) => void replies.push(reply), deps,
+  );
+  await whatsapp("hi");
+  await whatsapp(undefined, "lang:en");
+  await whatsapp("status");
+  assert.ok(replies.some((reply) => reply.text.includes(report)), "listed in the WhatsApp chat");
 });
