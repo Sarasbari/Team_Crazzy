@@ -287,6 +287,9 @@ async function main() {
     "resolution_dispute_files",
     "resolution_erasure_log",
     "resolution_events",
+    "resolution_evidence",
+    "resolution_evidence_ai",
+    "resolution_evidence_decisions",
     "resolution_evidence_policy",
     "resolution_members",
     "resolution_messages",
@@ -316,6 +319,8 @@ async function main() {
     "policy_save_answers",
     "assign_grievance_tx",
     "case_task",
+    "evidence_check",
+    "resolution_photo",
     "citizen_account",
     "civic_intelligence",
     "claim_analysis_job",
@@ -1164,7 +1169,8 @@ async function main() {
           req.method === "POST" &&
           ((role === "admin" && path === "/api/v1/resolution/policy") ||
             (communityStaff && path === "/api/v1/resolution/safety") ||
-            ((communityStaff || role === "department") && path === "/api/v1/resolution/tasks"))
+            ((communityStaff || role === "department") && path === "/api/v1/resolution/tasks") ||
+            ((role === "officer" || role === "department") && path === "/api/v1/resolution/evidence"))
         ) {
           body = "";
           req.setEncoding("utf8");

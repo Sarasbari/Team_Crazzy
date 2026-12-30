@@ -19,6 +19,7 @@ import {
   type Catalog,
 } from "./model";
 import {ProofPreview} from "./completion";
+import {EvidencePanel} from "./evidence-panel";
 import { Vault } from "./vault";
 import { Timeline } from "./citizen";
 import { Evidence,type Attachment } from "../citizen/evidence";
@@ -64,6 +65,7 @@ export function CaseActions({
   const [image, setImage] = useState("");
   const [kind, setKind] = useState("before");
   const [capture, setCapture] = useState("");
+  const [device, setDevice] = useState<{latitude:number;longitude:number;accuracy:number}>();
   const [preview, setPreview] = useState<{
     id: string;
     kind: string;
@@ -118,6 +120,7 @@ export function CaseActions({
     setNote("");
     setKey(crypto.randomUUID());
     setImage("");
+    setDevice(undefined);
   }
   const choices = desk.roster
     ?.filter((w) => (!row.protected || w.clearance) && desk.loads?.[w.id] !== undefined)
@@ -144,7 +147,7 @@ export function CaseActions({
         ...(action === "ALLOCATE" ? { worker } : {}),
         ...(needSite ? { site, relation } : {}),
         ...(action==="SUBMIT"?{clip:clips[0]?.src,exception:repair||!missing.length?undefined:exception}:{}),
-        ...(action === "PHOTO" ? { image, kind, capturedAt: capture || undefined } : {}),
+        ...(action === "PHOTO" ? { image, kind, capturedAt: capture || undefined, device } : {}),
       });
       begin("");
       reload();
@@ -304,6 +307,7 @@ export function CaseActions({
           )}
         </p>
       )}
+      {(desk.role==="officer"||desk.role==="department")&&row.job&&!row.protected&&<EvidencePanel key={"evidence-"+row.report+row.revision} report={row.report} t={t}/>}
       {desk.role==="worker"&&row.photos?.length?<ProofPreview key={row.report+row.revision} row={row} t={t}/>:null}
       {desk.role==="worker"&&row.stage==="VERIFY"&&<p className="p9-stamp" role="status">{t("Sent to officer · Awaiting completion","अधिकारी को भेजा","अधिकाऱ्याकडे पाठवले")}</p>}
       {row.photos?.map((p, i) => (
@@ -546,9 +550,9 @@ export function CaseActions({
               </label>
               <label>
                 {t(
-                  "Officers may share approved photos with the citizen. Avoid faces and addresses · max 1.7 MB",
-                  "स्वीकृत तस्वीर नागरिक देख सकते हैं। चेहरा या पता न दिखाएँ · 1.7 MB",
-                  "मंजूर फोटो नागरिक पाहू शकतात. चेहरे व पत्ते टाळा · 1.7 MB",
+                  "Officers may share approved photos with the citizen. Avoid faces and addresses · max 8 MB",
+                  "स्वीकृत तस्वीर नागरिक देख सकते हैं। चेहरा या पता न दिखाएँ · 8 MB",
+                  "मंजूर फोटो नागरिक पाहू शकतात. चेहरे व पत्ते टाळा · 8 MB",
                 )}
                 <input
                   type="file"
@@ -557,8 +561,8 @@ export function CaseActions({
                   onChange={(e) => {
                     setImage("");
                     const file = e.target.files?.[0];
-                    if (!file || file.size > 1700000) {
-                      setError("Image exceeds 1.7 MB");
+                    if (!file || file.size > 8_000_000) {
+                      setError("Image exceeds 8 MB");
                       return;
                     }
                     const reader = new FileReader();
@@ -566,6 +570,12 @@ export function CaseActions({
                       setError("");
                       setImage(String(reader.result));
                       setCapture(new Date().toISOString());
+                      // Used only when the photo itself carries no location.
+                      navigator.geolocation?.getCurrentPosition(
+                        ({coords})=>setDevice({latitude:coords.latitude,longitude:coords.longitude,accuracy:coords.accuracy}),
+                        ()=>setDevice(undefined),
+                        {enableHighAccuracy:true,timeout:10000,maximumAge:60000},
+                      );
                     };
                     reader.readAsDataURL(file);
                   }}
@@ -602,11 +612,12 @@ export function CaseActions({
               <Vault
                 t={t}
                 scope={["work", desk.member, row.report, row.job, action].join(":")}
-                data={{ image, kind, capture, note }}
+                data={{ image, kind, capture, note, device }}
                 restore={(d) => {
                   setImage(d.image);
                   setKind(d.kind);
                   setCapture(d.capture);
+                  setDevice(d.device);
                   setNote(d.note);
                   setKey(crypto.randomUUID());
                 }}
