@@ -29,7 +29,7 @@ Citations: `src/lib/db/types.ts:23`, `src/lib/constants/enums.ts:45`, `supabase/
 - **owns:** routing rules for `C001`–`C030`
 - **owned-by:** [department](department.md) (via `responsible_department_id`)
 - **joins:** [grievance](grievance.md), [policy-gate](../engines/policy-gate.md)
-- **looks-like-but-is-not:** `auto_resolution_allowed` in CSV does NOT enable AI auto-closure on live cases (`ADR-09`).
+- **looks-like-but-is-not:** `auto_resolution_allowed` in CSV does NOT enable AI auto-closure on live cases (`ADR-09`); it only permits an answer awaiting citizen confirmation (`ADR-11`).
 
 ## If you change this
 

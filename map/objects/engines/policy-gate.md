@@ -21,6 +21,7 @@ Pure decision engine (`evaluateDeterministicPolicy`) enforcing `C001`–`C030` r
 ## Shape
 
 - Returns `DeterministicPolicyDecision`: `category_id`, `department_id`, `sla_days`, `priority`, `sensitive`, `identity_hiding`, `workflow_stage`, `auto_close_blocked: true`, `reasons`.
+- `resolution_eligible` feeds [auto-resolution.ts](../../../src/lib/engines/auto-resolution.ts) (`ADR-11`): a fixed answer the citizen confirms or disputes. The AI still never closes a case.
 - Forces `REVIEW_PENDING` if `sensitive`, `llmConfidence < 0.7`, `hasHighConfidenceDuplicate`, or `C028`/`C029`.
 
 Citations: `src/lib/engines/policy.ts:10`, `src/lib/engines/policy.ts:15`, `src/lib/engines/policy.ts:33`.

@@ -5,6 +5,8 @@ import {
   normalizeLocality,
   normalizeTaluka,
 } from "@/lib/constants/nanded";
+import { isInformationRequest, planAutoResolution } from "@/lib/engines/auto-resolution";
+import { deliverCitizenMessages } from "@/lib/services/citizen-delivery";
 import { reportedImpact } from "@/lib/engines/impact";
 import { evaluateDeterministicPolicy } from "@/lib/engines/policy";
 import {
@@ -38,6 +40,8 @@ export async function analyzeGrievancePipeline(params: {
   citizenCategory?: string | null;
   simulation?: string | null;
   requestOrigin?: string | null;
+  /** Runs after the decision is saved and before any automatic answer. */
+  onCommitted?: () => Promise<void>;
 }): Promise<AnalyzeGrievanceResponse> {
   const analysisStartedAt = Date.now();
   const supabase = getSupabaseAdmin();
@@ -126,6 +130,7 @@ export async function analyzeGrievancePipeline(params: {
       // Stage 2: Gemini Call 1 (Extract & Triage)
       let call1Output;
       let extractionAttempts = 0;
+      let modelUsed: string = AI_MODELS.PRIMARY;
       try {
         const call1Res = await withTracedSpan(
           {
@@ -157,6 +162,11 @@ export async function analyzeGrievancePipeline(params: {
             span.setAttribute(
               "langfuse.observation.output",
               JSON.stringify({
+                agent: "Intake Agent",
+                // Protected reports never put their wording into a trace.
+                summary: preScreen.pre_screen_sensitive || grievance.sensitive || res.output.sensitive_signals.length ||
+                  categoryMap.get(res.output.category_id)?.identity_hiding ? "[protected]" : res.output.summary_en,
+                confidence: res.output.confidence,
                 category_id: res.output.category_id,
                 language: res.output.language,
                 urgency_candidate: res.output.urgency_candidate,
@@ -168,6 +178,7 @@ export async function analyzeGrievancePipeline(params: {
         );
         call1Output = call1Res.result.output;
         extractionAttempts = call1Res.result.attempts;
+        modelUsed = call1Res.result.modelUsed;
       } catch (err) {
         const reasonMsg =
           err instanceof GeminiAnalysisError ? err.code : "PROVIDER_UNAVAILABLE";
@@ -195,10 +206,14 @@ export async function analyzeGrievancePipeline(params: {
 
         await supabase.from("action_logs").insert({
           grievance_id: grievance.grievance_id,
-          actor: "AI_ORCHESTRATOR",
+          actor: "AI_SYSTEM",
           action: "AI_ANALYSIS_FAILED",
           arguments: { pre_screen_sensitive: failedSensitive },
-          result: { workflow_stage: "FAILED_ANALYSIS", error: reasonMsg },
+          result: {
+            actor: "AI_SYSTEM", model: modelUsed, confidence: null, timestamp: new Date().toISOString(),
+            reasoning: `Analysis failed (${reasonMsg}); queued for manual triage.`,
+            workflow_stage: "FAILED_ANALYSIS", error: reasonMsg,
+          },
         });
 
         rootSpan.setAttribute(
@@ -374,10 +389,12 @@ export async function analyzeGrievancePipeline(params: {
       } catch (err) {
         await supabase.from("action_logs").insert({
           grievance_id: grievance.grievance_id,
-          actor: "AI_ORCHESTRATOR",
+          actor: "AI_SYSTEM",
           action: "VECTOR_ENGINE_DEGRADED",
           arguments: {},
           result: {
+            actor: "AI_SYSTEM", model: AI_MODELS.EMBEDDING, confidence: null, timestamp: new Date().toISOString(),
+            reasoning: "Similarity checks unavailable; officer confirmation required.",
             warning: err instanceof Error ? err.message : "Vector search degraded",
           },
         });
@@ -401,10 +418,19 @@ export async function analyzeGrievancePipeline(params: {
         impact, recurrence:duplicateResult.recurrence_90d_count,
         localReview: localRule?.requireReview,
         vectorUnavailable: !vectorsAvailable,
-        hasHighConfidenceDuplicate: duplicateResult.has_high_confidence_duplicate,
+        // Two people asking the same question are not one duplicated complaint.
+        hasHighConfidenceDuplicate: duplicateResult.has_high_confidence_duplicate &&
+          !isInformationRequest(grievance.complaint_text, call1Output.information_request),
       });
 
+        span.setAttribute("langfuse.observation.input", JSON.stringify({
+          from: "Intake Agent", to: "Policy Agent", category: call1Output.category_id,
+          confidence: call1Output.confidence, urgency: call1Output.urgency_candidate,
+          retrieved_cases: decision.identity_hiding ? [] : similarCases.map(c=>({id:c.grievance_id,similarity:c.similarity})),
+          duplicate_candidates: duplicateResult.candidates.length,
+        }));
         span.setAttribute("langfuse.observation.output", JSON.stringify({
+          agent: "Policy Agent", reasons: decision.reasons,
           category: decision.category_id, stage: decision.workflow_stage,
           confidence: call1Output.confidence, protected: decision.identity_hiding,
           evidence: decision.identity_hiding ? [] : similarCases.map(c=>c.grievance_id),
@@ -492,6 +518,15 @@ export async function analyzeGrievancePipeline(params: {
       const proposal=reference?{id:reference.grievance_id,similarity:reference.similarity,
         intervention:reference.resolution,department:finalPolicy.department_id,requires_verification:true}:null;
       const call2Res = await call2Promise;
+      const plan = planAutoResolution({
+        decision: finalPolicy,
+        confidence: call1Output.confidence,
+        text: grievance.complaint_text,
+        language: call1Output.language,
+        departmentName: deptRow?.department_name ?? null,
+        informationRequest: call1Output.information_request,
+      });
+      const reasoning = [...finalPolicy.reasons, plan.reasoning].join(" ");
       const { data: tx, error: txError } = await supabase.rpc("finish_analysis", {
         p_id: grievance.grievance_id,
         p_claim: params.claim,
@@ -538,6 +573,8 @@ export async function analyzeGrievancePipeline(params: {
             precedents:call2Params.precedents,
             retrieval:finalPolicy.identity_hiding?[]:similarCases.map(c=>({id:c.grievance_id,similarity:c.similarity})),
             urgency:call1Output.urgency_candidate,
+            model: modelUsed,
+            reasoning,
             confidence: call1Output.confidence,
             sentiment: call1Output.sentiment ?? "UNKNOWN",
             extraction_attempts: extractionAttempts,
@@ -561,10 +598,50 @@ export async function analyzeGrievancePipeline(params: {
           simulateFailure: params.simulation === "notification",
         });
       }
+      await params.onCommitted?.();
+
+      const { result: resolved } = await withTracedSpan(
+        { name: "decision.auto_resolve_or_human_queue", observationType: "tool" },
+        async (span) => {
+          let applied = false;
+          let outboxId: string | null = null;
+          if (plan.eligible) {
+            const { data, error } = await supabase.rpc("auto_resolve_case", {
+              p_id: grievance.grievance_id,
+              p_answer: plan.answer,
+              p_audit: { model: modelUsed, confidence: call1Output.confidence, reasoning },
+            });
+            // A failed answer leaves the case assigned, which is the safe outcome.
+            if (!error) {
+              applied = data?.resolved === true;
+              outboxId = data?.outbox_id ?? null;
+            }
+          }
+          span.setAttribute("langfuse.observation.output", JSON.stringify({
+            decision: applied ? "AUTO_RESOLVED_AWAITING_CITIZEN"
+              : finalPolicy.workflow_stage === "AUTO_ASSIGNED" ? "ASSIGNED_TO_DEPARTMENT" : "HUMAN_QUEUE",
+            why: plan.eligible && !applied ? "The database guard held the case for a person." : plan.reasoning,
+          }));
+          if (outboxId) await dispatchOutboxItem({ outboxId, origin: params.requestOrigin });
+          return applied;
+        },
+      );
+
+      await withTracedSpan(
+        { name: "action.citizen_notification", observationType: "tool" },
+        async (span) => {
+          await deliverCitizenMessages();
+          const { data } = await supabase
+            .from("citizen_messages")
+            .select("channel,kind,status")
+            .eq("report", grievance.grievance_id);
+          span.setAttribute("langfuse.observation.output", JSON.stringify({ sent: data ?? [] }));
+        },
+      );
 
       const finalResponse: AnalyzeGrievanceResponse = {
         grievance_id: grievance.grievance_id,
-        status: "Submitted",
+        status: resolved ? "Resolved" : "Submitted",
         workflow_stage: finalPolicy.workflow_stage,
         category_id: finalPolicy.category_id,
         category: finalPolicy.category,
@@ -577,7 +654,7 @@ export async function analyzeGrievancePipeline(params: {
         identity_hiding: finalPolicy.identity_hiding,
         language: call1Output.language,
         summary_en: call1Output.summary_en,
-        citizen_ack: call2Res.result.output.citizen_ack,
+        citizen_ack: resolved && plan.eligible ? plan.answer : call2Res.result.output.citizen_ack,
         officer_rationale: call2Res.result.output.officer_rationale,
         missing_fields: call1Output.missing_fields,
         normalized_taluka: normalizedTaluka,

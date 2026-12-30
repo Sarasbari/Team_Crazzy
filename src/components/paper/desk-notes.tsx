@@ -75,9 +75,45 @@ export function ReceiptUpdates({updates,t}:{updates:{event:string;at:string}[];t
   GRIEVANCE_REOPENED:t("Reopened for review.","दोबारा खोला गया।","पुन्हा उघडली."),
   GRIEVANCE_CONFIRMED:t("You confirmed the result.","आपने पुष्टि की।","तुम्ही पुष्टी केली."),
   GRIEVANCE_ESCALATED:t("Escalated for review.","वरिष्ठ समीक्षा हेतु भेजा।","वरिष्ठांकडे पाठवली."),
+  GRIEVANCE_QUEUED_FOR_REVIEW:t("Sent to an officer for review.","अधिकारी समीक्षा हेतु भेजा।","अधिकाऱ्यांकडे तपासणीसाठी पाठवली."),
  };
  return <details className="pn-fold"><summary>{t("Demo updates","नमूना संदेश","नमुना संदेश")} · {updates.length}</summary>
  {updates.map((u,i)=><p key={i}>{date(u.at,t)} · {messages[u.event]??(u.event.startsWith("SLA_")||u.event==="RECURRENCE_REVIEW"?t("Supervisor alerted.","अधिकारी को सूचना भेजी।","अधिकाऱ्यांना कळवले."):t("Department assignment updated.","विभाग अपडेट किया।","विभागाची नोंद बदलली."))}</p>)}</details>
+}
+
+export function SentMessages({messages,t}:{messages:{channel:string;body:string;status:string;at:string}[];t:Copy}){
+ const states:Record<string,string>={
+  SENT:t("sent","भेजा गया","पाठवले"),
+  FAILED:t("failed","विफल","अयशस्वी"),
+  PENDING:t("queued","कतार में","रांगेत"),
+  SENDING:t("queued","कतार में","रांगेत"),
+  SIMULATED_SENT:t("simulated","नमूना","नमुना"),
+ };
+ return <details className="pn-fold"><summary>{t("Email and WhatsApp","ईमेल और व्हाट्सऐप","ईमेल आणि व्हॉट्सॲप")} · {messages.length}</summary>
+ {messages.map((m,i)=><p key={i}>{date(m.at,t)} · {m.channel==="EMAIL"?"Email":"WhatsApp"} · {states[m.status]??m.status} · {m.body}</p>)}</details>
+}
+
+export function ContactForm({subscribed,save,t}:{subscribed:boolean;save:(email:string,phone:string)=>Promise<void>;t:Copy}){
+ const [email,setEmail]=useState("");
+ const [phone,setPhone]=useState("");
+ const [consent,setConsent]=useState(false);
+ const [state,setState]=useState<"idle"|"busy"|"saved"|"failed">("idle");
+ const send=async(mail:string,tel:string)=>{
+  setState("busy");
+  try{await save(mail,tel);setState("saved")}catch{setState("failed")}
+ };
+ return <details className="pn-fold"><summary>{t("Get updates by email or WhatsApp","ईमेल या व्हाट्सऐप पर सूचना पाएँ","ईमेल किंवा व्हॉट्सॲपवर सूचना मिळवा")}</summary>
+  <form onSubmit={e=>{e.preventDefault();void send(email.trim(),phone)}}>
+   <label>{t("Email","ईमेल","ईमेल")}<input type="email" maxLength={160} autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
+   <label>{t("WhatsApp number (10 digits)","व्हाट्सऐप नंबर (10 अंक)","व्हॉट्सॲप क्रमांक (10 अंक)")}<input inputMode="numeric" pattern="[6-9][0-9]{9}" maxLength={10} autoComplete="tel-national" value={phone} onChange={e=>setPhone(e.target.value.replace(/\D/g,""))}/></label>
+   <label><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> {t("Send me case updates here. Messages carry only the report number.","मुझे यहाँ सूचना भेजें। संदेश में केवल शिकायत क्रमांक होता है।","मला येथे सूचना पाठवा. संदेशात फक्त तक्रार क्रमांक असतो.")}</label>
+   <div className="rv-flex">
+    <button type="submit" disabled={!consent||(!email.trim()&&!phone)||state==="busy"}>{t("Save","सहेजें","जतन करा")}</button>
+    {subscribed&&<button type="button" disabled={state==="busy"} onClick={()=>void send("","")}>{t("Stop updates","सूचना बंद करें","सूचना बंद करा")}</button>}
+   </div>
+  </form>
+  <p role="status">{state==="failed"?t("Could not save. Try again.","सहेज नहीं सके।","जतन झाले नाही."):state==="saved"||subscribed?t("Your preference is saved.","आपकी पसंद सहेजी गई।","तुमची निवड जतन केली."):""}</p>
+ </details>
 }
 
 type Estimate={manual?:boolean;category:string;place:string;urgency:string;confidence:number;missing:string[]};

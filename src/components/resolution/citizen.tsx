@@ -9,7 +9,7 @@ import {ReceiptQuestions} from "../paper/receipt-questions";
 
 import {Issues,splitIssues,useAutoCategory} from "../paper/issues";
 import {ReportChat,useDialogue} from "../paper/report-chat";
-import {suggestCategory,DraftNote,TrainingFlight,ReceiptUpdates} from "../paper/desk-notes";
+import {suggestCategory,DraftNote,TrainingFlight,ReceiptUpdates,SentMessages,ContactForm} from "../paper/desk-notes";
 import { Journey } from "../paper/journey";
 import { catalogLabel } from "@/lib/i18n/catalog";
 import {Village} from "../citizen/village";
@@ -146,6 +146,12 @@ export function PrivateReceipt({
       {row && <ReplyReminder report={report} secret={secret} revision={row.revision} t={t} />}
       {row && <EscalationHistory report={report} secret={secret} revision={row.revision} t={t} />}
       {row?.updates?.length ? <ReceiptUpdates updates={row.updates} t={t}/> : null}
+      {row?.messages?.length ? <SentMessages messages={row.messages} t={t}/> : null}
+      {row?.contactAllowed && <ContactForm subscribed={!!row.subscribed} t={t} save={async(email,phone)=>{
+        await api({op:"subscribe",report,email,phone,consent:true},secret);
+        const next=await api<Row>({op:"track",report},secret);
+        setRow(next);
+      }}/>}
       <PolicyQuestions report={report} secret={secret} t={t} />
       <div className="pj-columns">
         <aside className="rv-card pj-ticket">
@@ -216,6 +222,9 @@ export function PrivateReceipt({
               <ReceiptQuestions key={row.report} row={row} t={t}/>
               {row.comparison && (
                 <Comparison key={row.revision} report={report} secret={secret} t={t} />
+              )}
+              {row.automated && (
+                <p><strong>{t("Automated answer · not verified by an officer","स्वचालित उत्तर · अधिकारी द्वारा सत्यापित नहीं","स्वयंचलित उत्तर · अधिकाऱ्यांनी पडताळलेले नाही")}</strong></p>
               )}
               {row.publicNote && <blockquote>{row.publicNote}</blockquote>}
               {row.stage === "RESPONSE" && row.disputed && (

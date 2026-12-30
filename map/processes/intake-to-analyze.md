@@ -28,6 +28,7 @@ Citizen complaint + optional taluka/locality enter `POST /api/v1/grievances`, co
 4. Gemini Call 1 extract/triage (`src/lib/orchestrator/analyze.ts:145`); on failure, persist `FAILED_ANALYSIS` and return gracefully.
 5. Category lookup + initial `evaluateDeterministicPolicy` (`src/lib/orchestrator/analyze.ts:247`), then 768d embed + concurrent Top-5 RAG, duplicate linking, and SLA risk (`src/lib/orchestrator/analyze.ts:293`).
 6. Final `evaluateDeterministicPolicy` (`src/lib/orchestrator/analyze.ts:356`), Gemini Call 2 / deterministic fallback (`src/lib/orchestrator/analyze.ts:405`, `src/lib/ai/gemini.ts:314`), atomic `finish_analysis` RPC (`src/lib/orchestrator/analyze.ts:441`), and outbox dispatch (`src/lib/orchestrator/analyze.ts:492`).
+7. Routine information requests are answered through `auto_resolve_case` as `AI_SYSTEM` and wait for the citizen (`ADR-11`); intake and case updates write simulated email/WhatsApp rows.
 
 ## If you change this
 

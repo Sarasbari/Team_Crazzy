@@ -110,7 +110,7 @@ export async function POST(request: NextRequest) {
       if(mintedToken)applyStaffCookie(response,cookie,mintedToken,role,local,isLocalhost);
       return response;
     };
-    const citizenOps=["demo_intake","comparison","track","enroll","respond"];
+    const citizenOps=["demo_intake","comparison","track","enroll","respond","subscribe"];
     if(noAuth&&role&&!session&&!["login","logout","draft","mine","interest","community",...citizenOps].includes(op)){
       const minted=await mintLiveNoAuthSession(role,scope);
       if(minted){
@@ -219,6 +219,16 @@ export async function POST(request: NextRequest) {
     const citizen = citizenOps.includes(op);
     const secret = citizen ? request.headers.get("x-receipt-token") : session;
     if (!secret || !/^[a-f0-9]{64}$/.test(secret)) return reply({}, 401);
+    if(body.op==="subscribe"){
+      const limited=enforceRateLimit(request,"subscribe",{limit:6,windowMs:60000});
+      if(limited)return limited;
+      const {data,error}=await getSupabaseAdmin().rpc("save_contact",{p_id:body.report,p_hash:digest(secret),
+        p_email:body.email,p_phone:body.phone?"91"+body.phone:""});
+      if(error)throw error;
+      const {deliverCitizenMessages}=await import("@/lib/services/citizen-delivery");
+      await deliverCitizenMessages();
+      return respond(data);
+    }
     if(op==="staff_chat"||op==="staff_voice"){
       const limited=enforceRateLimit(request,op,{limit:18,windowMs:60000});
       if(limited)return limited;
@@ -398,7 +408,8 @@ export async function POST(request: NextRequest) {
     if(body.op==="enroll")await flagInjection(getSupabaseAdmin(),body.report,"follow_up",citizenTurns(body.dialogue));
     if(op==="track" && result && typeof body.report==="string"){
       const {data,error}=await getSupabaseAdmin().rpc("receipt_activity",{p_id:body.report,p_hash:digest(secret)});
-      return respond({...result,updates:error?null:data});
+      const extras=await getSupabaseAdmin().rpc("receipt_extras",{p_id:body.report,p_hash:digest(secret)});
+      return respond({...result,updates:error?null:data,...(extras.error?{}:extras.data)});
     }
     return respond(result);
   } catch (e) {

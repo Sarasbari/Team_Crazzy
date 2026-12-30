@@ -17,6 +17,11 @@ export type Row = {
   dialogue?:import("@/lib/engines/dialogue").Exchange[];
   assessments?:{state:string;reason:string}[];
   updates?: {event:string;at:string}[] | null;
+  /** True when the answer came from the automatic resolver. */
+  automated?: boolean;
+  messages?: {channel:"EMAIL"|"WHATSAPP";kind:string;body:string;status:string;at:string}[];
+  contactAllowed?: boolean;
+  subscribed?: boolean;
   waitingDay?:boolean; comparison?:boolean;
   nearby?:{report:string;stage:string;meters:number}[]|null;
   hasSite?:boolean;
