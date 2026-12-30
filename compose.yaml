@@ -6,11 +6,20 @@ services:
         NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
         NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
         NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-}
+        NEXT_PUBLIC_M2_PREVIEW: ${NEXT_PUBLIC_M2_PREVIEW:-false}
+        NEXT_PUBLIC_M3_COLLECTIVE: ${NEXT_PUBLIC_M3_COLLECTIVE:-false}
+        NEXT_PUBLIC_M4_VILLAGE: ${NEXT_PUBLIC_M4_VILLAGE:-false}
+        NEXT_PUBLIC_M5_INTELLIGENCE: ${NEXT_PUBLIC_M5_INTELLIGENCE:-false}
     env_file:
       - .env.local
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://host.docker.internal:4318
     ports:
       - "3000:3000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     init: true
     restart: unless-stopped
