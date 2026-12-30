@@ -27,6 +27,8 @@ export function useOutbox<D, P extends { offDevice?: boolean }, R>(options: Opti
   const [resumable, setResumable] = useState<D | null>(null);
   const [waiting, setWaiting] = useState<P | null>(null);
   const [sending, setSending] = useState(false);
+  // Online, but the service did not accept the last attempt.
+  const [stalled, setStalled] = useState(false);
   const [loaded, setLoaded] = useState<string | null>(null);
   const held = useRef<P | null>(null);
   const wrote = useRef(false);
@@ -46,12 +48,14 @@ export function useOutbox<D, P extends { offDevice?: boolean }, R>(options: Opti
       const result = await send(payload);
       held.current = null;
       setWaiting(null);
+      setStalled(false);
       if (owner) {
         await removeItem("pending", owner).catch(() => {});
         await removeItem("draft", owner).catch(() => {});
       }
       sent(result, payload);
     } catch (error) {
+      setStalled(isRetryable(error) && navigator.onLine);
       if (!isRetryable(error)) {
         held.current = null;
         setWaiting(null);
@@ -126,6 +130,7 @@ export function useOutbox<D, P extends { offDevice?: boolean }, R>(options: Opti
     resumable,
     waiting,
     sending,
+    stalled,
     /** Saved before the first attempt, so closing the page cannot lose it. */
     async submit(payload: P) {
       held.current = payload;
@@ -165,6 +170,7 @@ export function OutboxNotice<P>({
     resumable: unknown;
     waiting: P | null;
     sending: boolean;
+    stalled?: boolean;
     retry: () => void;
     cancel: () => Promise<P | null>;
     discard: () => Promise<void>;
@@ -181,7 +187,19 @@ export function OutboxNotice<P>({
             : t("Waiting to send", "भेजना बाकी है", "पाठवणे बाकी आहे")}
         </strong>
         <p>
-          {(outbox.waiting as { offDevice?: boolean }).offDevice
+          {outbox.stalled
+            ? (outbox.waiting as { offDevice?: boolean }).offDevice
+              ? t(
+                  "Our service did not respond. We will keep trying. This report is private and not saved on this device, so keep this page open.",
+                  "हमारी सेवा से जवाब नहीं मिला। हम कोशिश करते रहेंगे। यह शिकायत निजी है और फ़ोन में सहेजी नहीं गई, इसलिए यह पेज खुला रखें।",
+                  "आमच्या सेवेकडून प्रतिसाद मिळाला नाही. आम्ही प्रयत्न करत राहू. ही तक्रार खाजगी आहे आणि फोनमध्ये जतन केलेली नाही, म्हणून हे पान उघडे ठेवा.",
+                )
+              : t(
+                  "Our service did not respond. Your report is saved on this device. We will keep trying, and it will create only one report.",
+                  "हमारी सेवा से जवाब नहीं मिला। आपकी शिकायत इस फ़ोन में सहेजी गई है। हम कोशिश करते रहेंगे और एक ही शिकायत बनेगी।",
+                  "आमच्या सेवेकडून प्रतिसाद मिळाला नाही. तुमची तक्रार या फोनमध्ये जतन आहे. आम्ही प्रयत्न करत राहू आणि एकच तक्रार तयार होईल.",
+                )
+            : (outbox.waiting as { offDevice?: boolean }).offDevice
             ? t(
                 "This report is private, so it is not saved on this device. Keep this page open; it sends when the connection returns.",
                 "यह शिकायत निजी है, इसलिए फ़ोन में सहेजी नहीं गई। यह पेज खुला रखें; नेटवर्क आते ही भेजी जाएगी।",

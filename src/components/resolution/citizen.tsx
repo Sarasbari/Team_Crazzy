@@ -12,6 +12,7 @@ import {ReportChat,useDialogue} from "../paper/report-chat";
 import {suggestCategory,DraftNote,TrainingFlight,ReceiptUpdates,SentMessages,ContactForm} from "../paper/desk-notes";
 import { Journey } from "../paper/journey";
 import { catalogLabel } from "@/lib/i18n/catalog";
+import { timelineSteps, type TimelineEvent } from "@/lib/engines/timeline";
 import {Village} from "../citizen/village";
 import {Discovery} from "../citizen/discovery";
 import {Evidence,type Attachment} from "../citizen/evidence";
@@ -33,16 +34,21 @@ import { SiteInput, type Proof } from "./site";
 
 export function Timeline({ row, t, milestones = false }: { row: Row; t: Copy; milestones?: boolean }) {
   // Photos and acknowledgements can add events without changing the citizen's stage.
-  const events = milestones
-    ? row.timeline?.filter((event, index, all) => event.stage !== all[index - 1]?.stage).reverse()
-    : row.timeline;
+  const steps = timelineSteps(row.timeline ?? []);
+  const events = milestones ? [...steps].reverse() : steps;
+  const label = (event: TimelineEvent) =>
+    event.action === "REWORK" || event.action === "SEND_BACK"
+      ? t("Returned for rework", "दोबारा काम के लिए लौटाया", "पुन्हा कामासाठी परत पाठवले")
+      : event.action === "ESCALATE"
+        ? t("Escalated", "वरिष्ठ को भेजा गया", "वरिष्ठांकडे पाठवले")
+        : word(t, event.stage);
   return (
     <details open className="rv-time">
       <summary>{t("Case timeline", "शिकायत का क्रम", "तक्रारीचा प्रवास")}</summary>
       <ol>
-        {events?.map((event, i) => (
+        {events.map((event, i) => (
           <li key={i}>
-            <span>{word(t, event.stage)}</span>
+            <span>{label(event)}</span>
             <time>{date(event.at,t)}</time>
           </li>
         ))}

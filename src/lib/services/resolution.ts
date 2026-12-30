@@ -191,6 +191,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
   z.strictObject({
     op: z.literal("command"),
     clip:clip.optional(),exception:z.string().trim().min(5).max(200).optional(),
+    category:z.string().regex(/^C\d{3}$/).optional(),
     ...common,
     action: z.enum([
       "CHECK",

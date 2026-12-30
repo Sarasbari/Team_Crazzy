@@ -68,6 +68,31 @@ test("dispute, then missed deadlines, escalate the same case", async (t) => {
   assert.deepEqual(row!.steps.map((s) => [s.level, s.trigger, s.owner, s.reason]), [[1, "DISPUTE", "Inspector", "Water is still leaking"]]);
   assert.equal(row!.steps[0]!.previousDue, row!.originalDue);
   assert.equal((await check(supervisor, "list")).cases[0]!.mine, true);
+  const inbox = async (auth: string) =>
+    ((await rpc(auth, "list", {})).escalatedToMe as { report: string }[]).map((c) => c.report);
+  assert.deepEqual(await inbox(supervisor), [rid]);
+  assert.deepEqual(await inbox(officer), []);
+
+  // Officer rows carry the AI's reading once there is one.
+  await db.query("begin");
+  await db.query("select set_config('nivaran.resolution',$1,true)", [rid]);
+  await db.query("update grievances set summary_en='Water main broken',decision_evidence=$2 where grievance_id=$1", [
+    rid,
+    JSON.stringify({ model: "test-model", confidence: 0.9, sentiment: "FRUSTRATED", reasons: ["Needs review."], duplicate_candidates: ["GRV-00001"] }),
+  ]);
+  await db.query("commit");
+  const rows = (await rpc(officer, "list", {})).cases as { report: string; ai?: unknown }[];
+  assert.deepEqual(rows.find((c) => c.report === rid)!.ai, {
+    summary: "Water main broken", confidence: 0.9, sentiment: "FRUSTRATED", reason: "Needs review.", duplicates: ["GRV-00001"],
+  });
+
+  // A malformed AI record must not take the whole queue down.
+  await db.query("begin");
+  await db.query("select set_config('nivaran.resolution',$1,true)", [rid]);
+  await db.query("update grievances set decision_evidence=decision_evidence||'{\"duplicate_candidates\":2}'::jsonb where grievance_id=$1", [rid]);
+  await db.query("commit");
+  const odd = (await rpc(officer, "list", {})).cases as { report: string; ai?: { duplicates: string[] } }[];
+  assert.deepEqual(odd.find((c) => c.report === rid)!.ai!.duplicates, []);
 
   // The supervisor misses it; listing again does not escalate a second time.
   [row] = (await check(officer, "jump", { report: rid })).cases;
@@ -75,6 +100,7 @@ test("dispute, then missed deadlines, escalate the same case", async (t) => {
   [row] = (await check(officer, "list")).cases;
   assert.deepEqual(row!.steps.map((s) => [s.level, s.trigger, s.owner]), [[1, "DISPUTE", "Inspector"], [2, "DEADLINE", "Senior"]]);
   assert.equal(row!.steps[1]!.previousDue, row!.steps[0]!.due);
+  assert.deepEqual(await inbox(supervisor), []);
 
   // The senior officer misses it: a person has to step in, and it stops there.
   await check(officer, "jump", { report: rid });
@@ -88,6 +114,12 @@ test("dispute, then missed deadlines, escalate the same case", async (t) => {
   const notices = await db.query<{ n: number }>("select count(*)::int n from notification_outbox where grievance_id=$1 and event_type='GRIEVANCE_ESCALATED'", [rid]);
   assert.equal(notices.rows[0]!.n, 3);
 
+  // Each step with an owner tells that owner; the last step has none.
+  const told = await db.query<{ owner: string }>(
+    "select payload->>'owner' owner from notification_outbox where grievance_id=$1 and event_type='ESCALATION_OWNER_NOTICE' order by (payload->>'escalation_level')::int",
+    [rid],
+  );
+  assert.deepEqual(told.rows.map((r) => r.owner), ["Inspector", "Senior"]);
   // The citizen sees the steps without staff names; others see nothing.
   const mine = await check<{ steps: Step[] }>(owner, "mine", { report: rid });
   assert.deepEqual(mine.steps.map((s) => [s.level, s.owner]), [[1, null], [2, null], [3, null]]);

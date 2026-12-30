@@ -17,10 +17,11 @@ export function suggestCategory(text:string) {
     ["C019",/welfare scheme|पेंशन|पेन्शन/i],["C020",/school (?:roof|building|infrastructure)/i],
     ["C021",/bus stop|बस स्थानक/i],["C022",/agricultural extension|कृषी सेवा/i],
     ["C023",/canal|irrigation|कालवा|सिंचाई/i],["C024",/veterinary|पशुवैद्य/i],
+    // A leaking pipe that floods a road is a pipe fault, not storm damage.
+    ["C003",/pipe.*(leak|burst)|(leak(?:ing)?|burst)\s+(?:water\s+)?pipe|पाईप.*(?:फुट|गळ)|पाइप.*(?:टूट|लीक|रिस)/i],
     ["C025",/ration shop|रेशन दुकान|राशन दुकान/i],["C027",/flood|storm damage|जलभराव/i],
     ["C028",/wrong department/i],["C029",/repeated unresolved/i],
     ["C005",/dirty water|contaminated water|दूषित पाणी|गंदा पानी/i],
-    ["C003",/pipe.*(leak|burst)|(leak(?:ing)?|burst)\s+(?:water\s+)?pipe|पाईप.*(?:फुट|गळ)|पाइप.*(?:टूट|लीक|रिस)/i],
     ["C002",/footpath|sidewalk|फुटपाथ/i],
     ["C006",/missed (?:garbage|waste) collection/i],
     ["C001",/pothole|road damage|खड्ड|गड्ढ/i],

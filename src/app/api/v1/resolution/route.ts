@@ -6,6 +6,7 @@ import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { digest } from "@/lib/auth/receipt";
+import { logEvent } from "@/lib/observability/logger";
 import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
 import { flagInjection } from "@/lib/ai/injection-log";
@@ -93,6 +94,7 @@ export async function POST(request: NextRequest) {
     rejectOversizedBody(request, 21000000) ??
     enforceRateLimit(request, "resolution", { limit: 240, windowMs: 60000 });
   if (blocked) return blocked;
+  let operation="unknown";
   try {
     const raw = await request.text();
     if (raw.length > 21000000) return reply({}, 413);
@@ -100,6 +102,7 @@ export async function POST(request: NextRequest) {
     if (!parsed.success) return reply({}, 422);
     const body = parsed.data;
     const { op, ...input } = body;
+    operation=op;
     let params: Record<string, unknown> = { ...input };
     const local = training();
     const {session:existingSession,role,cookie,scope,isLocalhost,noAuth}=portalSession(request);
@@ -137,7 +140,7 @@ export async function POST(request: NextRequest) {
       const screen=runPreLlmSafetyScreen(body.description);
       if(screen.pre_screen_sensitive||screen.prompt_injection_detected)return reply({manual:true});
       const {data,error}=await getSupabaseAdmin().from("category_master").select("*");
-      if(error||!data?.length)return reply({},503);
+      if(error||!data?.length){logEvent("error","resolution.failed",{op,code:error?.code??null,error:"category list unavailable"});return reply({},503)}
       if(body.conversation){
         const {converse}=await import("@/lib/services/gemini-intake");
         return reply(await converse(body.description,body.conversation.language,data,request.signal,body.conversation.previous));
@@ -414,8 +417,7 @@ export async function POST(request: NextRequest) {
     return respond(result);
   } catch (e) {
     const code = (e as { code?: string }).code;
-    return reply(
-      {},
+    const status =
       e instanceof SyntaxError
         ? 400
         : code === "P0002"
@@ -426,7 +428,9 @@ export async function POST(request: NextRequest) {
               ? 409
               : code?.startsWith("23") || code?.startsWith("22")
                 ? 422
-                : 503,
-    );
+                : 503;
+    // Names and codes only: a message or payload could carry citizen text.
+    if(status===503)logEvent("error","resolution.failed",{op:operation,code:code??null,error:e instanceof Error?e.name:"unknown"});
+    return reply({},status);
   }
 }

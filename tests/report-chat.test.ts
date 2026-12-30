@@ -24,6 +24,7 @@ import {suggestCategory} from "@/components/paper/desk-notes";
 test("category hints handle reordered pipe descriptions and prefer hazards",()=>{
  for(const s of ["Leaking pipe","Pipe leak","Burst water pipe","पाईप गळत आहे"])assert.equal(suggestCategory(s),"C003");
  assert.equal(suggestCategory("An exposed wire beside a leaking pipe"),"C010");
+ assert.equal(suggestCategory("Water pipeline leaking and flooding the road"),"C003");
  assert.equal(suggestCategory("कचरा पाणीत पडला"),"C007");
 });
 

@@ -130,18 +130,15 @@ export function EvidencePanel({ report, t }: { report: string; t: Copy }) {
       <h3>{t("Repair evidence check", "मरम्मत प्रमाण जाँच", "दुरुस्ती पुरावा तपासणी")}</h3>
       {groups.map(([level, title, color]) => {
         const items = lines.filter((line) => line.level === level);
+        if (!items.length) return null;
         return (
           <div key={level} data-level={level}>
             <strong style={{ color }}>{title}</strong>
-            {items.length ? (
-              <ul>
-                {items.map((item) => (
-                  <li key={item.text}>{item.text}</li>
-                ))}
-              </ul>
-            ) : (
-              <p>—</p>
-            )}
+            <ul>
+              {items.map((item) => (
+                <li key={item.text}>{item.text}</li>
+              ))}
+            </ul>
           </div>
         );
       })}
@@ -169,13 +166,20 @@ export function EvidencePanel({ report, t }: { report: string; t: Copy }) {
         data.role === "officer" &&
         ["VERIFY", "APPEAL"].includes(data.stage) && (
           <form className="rv-form" onSubmit={accept}>
-            <p role="alert">
-              {t(
-                "Completion is on hold. Ask for more evidence, or record why you accept it.",
-                "पूर्णता रुकी है। और प्रमाण माँगें, या स्वीकार करने का कारण लिखें।",
-                "पूर्णता थांबली आहे. अधिक पुरावा मागा, किंवा स्वीकारण्याचे कारण लिहा.",
-              )}
-            </p>
+            <div role="alert">
+              <p>
+                {t(
+                  "Completion is on hold. Ask for more evidence, or record why you accept it. Reason for the hold:",
+                  "पूर्णता रुकी है। और प्रमाण माँगें, या स्वीकार करने का कारण लिखें। रोकने का कारण:",
+                  "पूर्णता थांबली आहे. अधिक पुरावा मागा, किंवा स्वीकारण्याचे कारण लिहा. थांबवण्याचे कारण:",
+                )}
+              </p>
+              <ul>
+                {lines.filter((line) => line.level !== "matched").map((line) => (
+                  <li key={line.text}>{line.text}</li>
+                ))}
+              </ul>
+            </div>
             <label>
               {t("Reason for accepting", "स्वीकार करने का कारण", "स्वीकारण्याचे कारण")}
               <textarea value={reason} minLength={5} maxLength={500} required onChange={(e) => setReason(e.target.value)} />
