@@ -83,6 +83,14 @@ export async function seededCity(historyLimit=0) {
     [senior, digest(codes[senior])],
   );
   members.push({ id: senior, person: "Sunita", role: "officer", department: null });
+  // Demo only: the first level of escalation.
+  const supervisor = "33333333-3333-4333-8333-333333333333";
+  codes[supervisor] = key();
+  await db.query(
+    "insert into resolution_members(id,person,role,district,credential,clearance,level) values($1,'Vikram','officer','Nanded',$2,true,'supervisor')",
+    [supervisor, digest(codes[supervisor])],
+  );
+  members.push({ id: supervisor, person: "Vikram", role: "officer", department: null });
   const actor = "11111111-1111-4111-8111-111111111111";
   await db.query(
     "insert into citizen_profiles(owner_id,display_name,taluka,locality) values($1,'Aarav','Nanded','CIDCO')",

@@ -326,6 +326,7 @@ async function main() {
     "case_task",
     "evidence_check",
     "followup_check",
+    "escalation_check",
     "hotspot_check",
     "resolution_photo",
     "citizen_account",
@@ -1172,7 +1173,8 @@ async function main() {
             }
             headers.set("content-type", "application/json");
           }
-        } else if (citizen && req.method === "POST" && path === "/api/v1/resolution/followup") {
+        } else if (citizen && req.method === "POST" &&
+          (path === "/api/v1/resolution/followup" || path === "/api/v1/resolution/escalation")) {
           body = "";
           req.setEncoding("utf8");
           for await (const part of req) {
@@ -1188,7 +1190,8 @@ async function main() {
             ((communityStaff || role === "department") && path === "/api/v1/resolution/tasks") ||
             ((role === "officer" || role === "department") && path === "/api/v1/resolution/evidence") ||
             (role === "officer" && path === "/api/v1/resolution/followup") ||
-            (role === "officer" && path === "/api/v1/resolution/hotspots"))
+            (role === "officer" && path === "/api/v1/resolution/hotspots") ||
+            (role === "officer" && path === "/api/v1/resolution/escalation"))
         ) {
           body = "";
           req.setEncoding("utf8");

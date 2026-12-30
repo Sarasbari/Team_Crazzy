@@ -4,6 +4,7 @@ import { SafetyNotice } from "./safety-notice";
 import { LinkedTasks } from "./linked-tasks";
 import { SilentCitizens } from "./followups";
 import { RecurringHotspots } from "./hotspots";
+import { Escalations } from "./escalation";
 import {dueDate,staffName} from "./staff-copy";
 import {publicLabel} from "../citizen/public-label";
 import { useState, useEffect, useRef } from "react";
@@ -788,6 +789,7 @@ export function ResolutionPortal({
                 ) : (
                   <div className="rv-layout">
                     <div className="sd-list">
+                      {desk.role==="officer"&&<Escalations key={"escalations-"+desk.member} t={t}/>}
                       {desk.role==="officer"&&<SilentCitizens key={"silent-"+desk.member} t={t}/>}
                       {desk.role==="officer"&&<RecurringHotspots key={"hotspots-"+desk.member} t={t}/>}
                       {(desk.role==="officer"||desk.role==="department")&&<LinkedTasks key={desk.member} report={null} t={t} catalog={catalog}/>}
