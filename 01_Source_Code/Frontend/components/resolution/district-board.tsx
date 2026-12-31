@@ -8,7 +8,7 @@ import { dayInIndia, PHASES, phaseOf } from "@/lib/engines/overview";
 import { publicLabel } from "../citizen/public-label";
 import { DepartmentBars, Journey, MonthlyFlowChart, phaseName, TalukaMap } from "./district-charts";
 import { api, word, type Catalog, type Copy } from "./model";
-import { PolicyPanel } from "./policy-panel";
+import { RuleBook } from "./rule-book/rule-book";
 import { alertNames } from "./staff-copy";
 
 interface BoardItem extends Omit<DistrictCase, "department"> {
@@ -289,7 +289,7 @@ export function DistrictBoard({ t, catalog, version, open, demo, total, reload, 
         </article>
       )}
 
-      <PolicyPanel t={t} reload={reload} />
+      <RuleBook t={t} reload={reload} onOpen={open} />
 
       <details className="sd-trends">
         <summary>{t("More figures", "और आँकड़े", "आणखी आकडे")}</summary>

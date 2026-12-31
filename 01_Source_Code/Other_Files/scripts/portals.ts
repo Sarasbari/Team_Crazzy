@@ -336,6 +336,8 @@ async function main() {
     "citizen_case_action",
     "staff_case_additions",
     "policy_activate",
+    "policy_case_state",
+    "policy_rewind",
     "policy_local_rule",
     "policy_log_rejection",
     "policy_mark_demo_case",

@@ -18,7 +18,7 @@ const data = path.join(process.cwd(), "Database", "data");
 test("new reports follow local rules, review flags and questions", { skip: !existsSync(path.join(data, "V4")) }, async (t) => {
   const { db, members, codes, rpc } = await resolutionFixture();
   t.after(async () => db.close());
-  for (const file of ["202612290001_policy_activation.sql", "202612290002_policy_intake.sql"])
+  for (const file of ["202612290001_policy_activation.sql", "202612290002_policy_intake.sql", "202612310012_policy_all_open.sql"])
     await db.exec(readFileSync(`Database/supabase/migrations/${file}`, "utf8"));
 
   const gateway: PolicyGateway = {
@@ -100,7 +100,7 @@ test("new reports follow local rules, review flags and questions", { skip: !exis
     p_missing: ["access_blocked", "days_seen"],
   });
   assert.deepEqual((await read(local.report)).missing_fields, ["access_blocked", "days_seen"]);
-  // Every citizen report joins the re-check list by itself. History rows never do.
+  // Every open report is decided again, history rows included.
   const listed = async () =>
     (await gateway.rpc<{ report: string }[]>("policy_open_cases", {})).map((c) => c.report);
   assert.ok((await listed()).includes(local.report));
@@ -112,7 +112,7 @@ test("new reports follow local rules, review flags and questions", { skip: !exis
        'REVIEW_PENDING',$1,5,now())`,
     [digest(randomUUID())],
   );
-  assert.ok(!(await listed()).includes("GRV-00001"));
+  assert.ok((await listed()).includes("GRV-00001"));
   const [active] = await rows<{ snapshot: ActivePolicy }>("select snapshot from policy_versions where version=4");
   assert.deepEqual(
     outstandingQuestions(active!.snapshot, "C001", { landmark: "Bus stand", days_seen: 999 }).map((q) => q.id),

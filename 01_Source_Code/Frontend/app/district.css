@@ -603,7 +603,7 @@
 .p9-mask img{display:block;max-width:100%;height:auto!important;max-height:none!important;margin:0!important}
 .p9-mask i{position:absolute;width:20%;height:20%;background:#172d29}
 
-/* The Collector's overview: graphs and rule book. */
+/* The Collector's overview: graphs. */
 .dv h2{margin:.1em 0 0}
 .dv .dv-note{margin:0 0 6px;color:#6b5843;font-size:14px}
 .dv-brief .dv-decisions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:14px 0 8px}
@@ -639,17 +639,5 @@
 .p9-board .dv-departments button{display:grid;grid-template-columns:minmax(0,13rem) minmax(0,1fr) 6rem;gap:12px;align-items:center;text-align:left;border:0;background:none;padding:4px 6px}
 .p9-board .dv-departments button:hover{background:#efe7d4;color:#16483f}
 .dv-departments .dv-stack{height:16px}
-.dv-rules{border-left:5px solid #623e58!important}
-.p9-board .dv-rules header h3{display:flex;align-items:center;gap:8px;margin:0}
-.dv-chip{background:#dcebe5;color:#0f4a40;border-radius:9px;padding:6px 12px;font-size:14px}
-.dv-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
-.dv-rules details{margin:10px 0}
-.dv-rules summary{cursor:pointer;color:#165b50;font-weight:600}
-.dv-rules label{display:grid;gap:4px;margin:8px 0;max-width:22rem}
-.dv-rules li{margin:4px 0;overflow-wrap:anywhere}
-.dv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px}
-.dv-tiles p{margin:0;background:#f1ead9;border-radius:10px;padding:10px 12px;font-size:13px}
-.dv-tiles p:last-child{background:#fbeadd}
-.dv-tiles b{display:block;font:700 1.6rem Georgia,serif}
 .dv-foot{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
 @media(max-width:600px){.p9-board .dv-map button{font-size:10px;padding:5px 0}.p9-board .dv-departments button{grid-template-columns:minmax(0,1fr) 5rem}.dv-departments .dv-track{grid-column:1/-1;grid-row:2}.dv-pair{height:100px}}
