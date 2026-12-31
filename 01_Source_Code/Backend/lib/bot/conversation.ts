@@ -111,6 +111,10 @@ export interface Services {
   alerts: (ref: FiledRef, on: boolean) => Promise<void>;
   /** A report filed elsewhere, proven by its private code; null when they do not match. */
   link: (report: string, code: string) => Promise<FiledRef | null>;
+  /** This citizen's open reports on the same kind of problem in the same place. */
+  openOwn?: (place: { taluka: string | null; locality: string | null; category: string }) => Promise<{ report: string; filed: string }[]>;
+  /** Adds the draft to one of those instead of filing it again. Photos are media ids. */
+  addToOwn?: (report: string, detail: { note: string; photos?: string[] }) => Promise<void>;
   /** Null when the note could not be turned into text. */
   transcribe: (media: string, language: Lang) => Promise<{ text: string; protected: boolean } | null>;
 }
@@ -238,10 +242,52 @@ async function summary(session: Session, name: string, services: Services): Prom
   const report = describeReport(t, `${t("Type of problem", "समस्या का प्रकार", "समस्येचा प्रकार")}: ${catalogLabel(t, next.category!, name)}`, next.text, next.category!, next.private);
   const photos = photoLines(t, next.photos ?? [], next.text, next.category!);
   const second = mismatched(next) ? removeButton(t) : { id: "edit", title: t("Edit", "बदलें", "बदला") };
+  const text = [t("Check your report:", "अपनी शिकायत जाँचें:", "तुमची तक्रार तपासा:"), report, photos].filter(Boolean).join("\n");
+  const own = await alreadyOpen(next, services);
+  if (!own.length) {
+    return say({ ...next, stage: "confirm", options: [] }, { text, buttons: [confirmButton(t), second, cancelButton(t)] });
+  }
+  const first = own[0]!.report;
+  const warning = `⚠️ ${t("You already have an open report like this here:", "यहाँ ऐसी आपकी शिकायत पहले से खुली है:", "येथे अशी तुमची तक्रार आधीच खुली आहे:")} ${own.map((item) => item.report).join(", ")}`;
+  // Three buttons at most, so cancelling or editing is by typing while this is shown.
   return say({ ...next, stage: "confirm", options: [] }, {
-    text: [t("Check your report:", "अपनी शिकायत जाँचें:", "तुमची तक्रार तपासा:"), report, photos].filter(Boolean).join("\n"),
-    buttons: [confirmButton(t), second, cancelButton(t)],
+    text: `${text}\n\n${warning}`,
+    buttons: [
+      { id: "addto:" + first, title: short(`${t("Add to", "इसमें जोड़ें", "यात जोडा")} ${first}`) },
+      { id: "send", title: t("Different problem", "अलग समस्या", "वेगळी समस्या") },
+      mismatched(next) ? removeButton(t) : cancelButton(t),
+    ],
   });
+}
+
+/** Never for private words, and a failed lookup never holds up a report. */
+async function alreadyOpen(session: Session, services: Services): Promise<{ report: string; filed: string }[]> {
+  if (!services.openOwn || session.private || reportFields(session.text, "", session.category).restricted) return [];
+  const place = suggestPlace(session.text);
+  try {
+    return await services.openOwn({ taluka: place?.taluka ?? null, locality: place?.locality ?? null, category: session.category! });
+  } catch {
+    return [];
+  }
+}
+
+/** The draft becomes a note, and any photos, on the report that is already open. */
+async function addToOpen(session: Session, report: string, services: Services): Promise<Result> {
+  const t = translator(session.lang);
+  const photos = session.photos?.map((photo) => photo.media) ?? [];
+  try {
+    await services.addToOwn!(report, { note: session.text, ...(photos.length ? { photos } : {}) });
+  } catch {
+    return say(session, {
+      text: t("Could not add it. You can send it as a new report.", "जोड़ा नहीं जा सका। नई शिकायत के रूप में भेज सकते हैं।", "जोडता आले नाही. नवीन तक्रार म्हणून पाठवू शकता."),
+      buttons: [confirmButton(t), cancelButton(t)],
+    });
+  }
+  return say(clearDraft(session), t(
+    `Added to ${report}. No new report was made. Type status to see it.`,
+    `${report} में जोड़ दिया। नई शिकायत नहीं बनाई गई। देखने के लिए status भेजें।`,
+    `${report} मध्ये जोडले. नवीन तक्रार तयार केली नाही. पाहण्यासाठी status पाठवा.`,
+  ));
 }
 
 /** Shows the reports still to be sent, one numbered block each. */
@@ -485,13 +531,20 @@ export async function step(session: Session, input: Input, services: Services): 
     const lang = button ? (button.slice(5) as Lang) : LANGUAGES[value.toLowerCase()];
     return afterLanguage({ ...session, lang }, services);
   }
-  if (session.stage === "language" || /^(language|भाषा)$/iu.test(value)) {
+  // Each typed hello asks for the language again, unless a report is half written. A
+  // greeting spoken on a call or in a voice note keeps the language already in use.
+  const hello = !button && !input.photo && !input.voice && !session.text && !session.issues &&
+    !SIGN_UP.includes(session.stage) && GREETING.test(value);
+  // A button under an earlier message still works while the menu is showing.
+  const waiting = session.stage === "language" && !(button && session.lang);
+  if (hello || waiting || /^(language|भाषा)$/iu.test(value)) {
     // A photo sent before a language is picked is not lost.
     const early = input.photo && (session.photos?.length ?? 0) < MAX_PHOTOS
       ? { photos: [...(session.photos ?? []), { media: input.photo, message: input.message ?? "" }] }
       : {};
     return say({ ...session, ...early, stage: "language" }, languageMenu);
   }
+  if (session.stage === "language") session = { ...session, stage: "describe" };
   const t = translator(session.lang);
 
   if (input.audio) return listen(session, input.audio, services);
@@ -552,6 +605,7 @@ export async function step(session: Session, input: Input, services: Services): 
       return say(next.session, t("Type your description again.", "विवरण दोबारा लिखें।", "वर्णन पुन्हा लिहा."));
     }
     if (button === "send") return session.issues ? sendAll(session, services) : send(session, services);
+    if (button.startsWith("addto:") && !session.issues && services.addToOwn) return addToOpen(session, button.slice(6), services);
     if (session.issues) return summaryAll(session, services);
     const categories = await services.categories();
     return summary(session, categories.find((c) => c.id === session.category)?.name ?? session.category!, services);

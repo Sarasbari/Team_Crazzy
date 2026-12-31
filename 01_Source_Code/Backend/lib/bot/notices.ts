@@ -24,6 +24,9 @@ const HEADLINES: Record<string, Record<Lang, string>> = {
   ANSWERED: { en: "✅ There is an answer.", hi: "✅ उत्तर आ गया है।", mr: "✅ उत्तर आले आहे." },
   NEEDS_INFO: { en: "❓ The officer needs more details.", hi: "❓ अधिकारी को और जानकारी चाहिए।", mr: "❓ अधिकाऱ्याला अधिक तपशील हवा आहे." },
   GRIEVANCE_ESCALATED: { en: "⏫ It has moved to a higher level.", hi: "⏫ इसे ऊपर के स्तर पर भेजा गया है।", mr: "⏫ ती वरच्या स्तरावर पाठवली आहे." },
+  CLOSED_DUPLICATE: {
+    en: "📋 It was closed as a duplicate of an earlier report.", hi: "📋 इसे पहले की शिकायत की दोहरी मानकर बंद किया गया है।", mr: "📋 ती आधीच्या तक्रारीची दुबार म्हणून बंद केली आहे.",
+  },
   GRIEVANCE_REOPENED: { en: "🔁 It has been reopened.", hi: "🔁 इसे फिर खोला गया है।", mr: "🔁 ती पुन्हा उघडली आहे." },
 };
 

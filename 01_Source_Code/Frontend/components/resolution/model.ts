@@ -158,6 +158,9 @@ export function word(t: Copy, key: string) {
     APPEAL_ACTION: t("Report unresolved", "फिर खोलने का अनुरोध", "पुन्हा उघडण्याची विनंती"),
     CLARIFY: t("Send details", "विवरण भेजें", "तपशील पाठवा"),
     PHOTO: t("Attach photo", "तस्वीर जोड़ें", "फोटो जोडा"),
+    DUPLICATE: t("Duplicate", "दोहरी", "दुबार"),
+    CLOSE_DUPLICATE: t("Closed as duplicate", "दोहरी मानकर बंद", "दुबार म्हणून बंद"),
+    REOPEN_DUPLICATE: t("Duplicate reopened", "दोहरी शिकायत फिर खोली", "दुबार तक्रार पुन्हा उघडली"),
   };
   return labels[key] ?? key;
 }

@@ -346,6 +346,8 @@ async function main() {
     "assign_grievance_tx",
     "case_task",
     "case_step",
+    "case_duplicate",
+    "own_report",
     "evidence_check",
     "followup_check",
     "staff_account",
@@ -1228,6 +1230,7 @@ async function main() {
             ((role === "officer" || role === "department") && path === "/api/v1/resolution/evidence") ||
             (role === "officer" && path === "/api/v1/resolution/followup") ||
             (role === "officer" && path === "/api/v1/resolution/hotspots") ||
+            (role === "officer" && path === "/api/v1/resolution/duplicates") ||
             (role === "officer" && path === "/api/v1/resolution/escalation"))
         ) {
           body = "";

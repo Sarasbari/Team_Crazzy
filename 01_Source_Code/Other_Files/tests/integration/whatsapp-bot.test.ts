@@ -24,6 +24,7 @@ const RPC: Record<string, string[]> = {
   escalation_check: ["p_auth", "p_op", "p_input"],
   citizen_case_action: ["p_auth", "p_op", "p_input"],
   staff_case_additions: ["p_auth", "p_report"],
+  own_report: ["p_owner", "p_op", "p_input"],
 };
 
 /** Just enough of the Supabase client, run against the in-memory database. */
@@ -173,6 +174,16 @@ test("a chat on WhatsApp files a report that reaches the officer queue", async (
   assert.equal(files[0]!.share, false);
   const saved = await sharp(Buffer.from(files[0]!.src.split(",")[1]!, "base64")).metadata();
   assert.deepEqual([saved.format, saved.width], ["jpeg", 1200]);
+
+  // The same problem again: the chat points at the open report instead of filing twice.
+  const reports = async () => (await f.db.query<{ n: number }>("select count(*)::int n from grievances")).rows[0]!.n;
+  const before = await reports();
+  await send("pothole in the road near Vazirabad is still there");
+  assert.match(await send("done"), /already have an open report/);
+  const target = replies.at(-1)!.buttons!.find((b) => b.id.startsWith("addto:"))!.id.slice("addto:".length);
+  assert.match(await send(undefined, "addto:" + target), /No new report was made/);
+  assert.equal(await reports(), before);
+  assert.equal((await f.db.query("select 1 from case_additions where report=$1 and note like '%still there%'", [target])).rows.length, 1);
 
   // Status, an officer's question and the answer, then a confirmed fix.
   assert.ok((await f.db.query("select 1 from citizen_cases where grievance_id=$1", [report])).rows.length, "listed under My cases");

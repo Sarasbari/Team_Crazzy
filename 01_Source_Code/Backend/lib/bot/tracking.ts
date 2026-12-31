@@ -125,7 +125,9 @@ async function chooseReply(session: Session, kind: string, ref: FiledRef | undef
   if (!ref || !action) return showStatus(session, services);
   const question = action === "CLARIFY"
     ? t("Type or speak your answer.", "अपना जवाब लिखें या बोलें।", "तुमचे उत्तर लिहा किंवा बोला.")
-    : t("What is still wrong? Type or speak.", "अभी क्या ठीक नहीं है? लिखें या बोलें।", "अजून काय बरोबर नाही? लिहा किंवा बोला.");
+    : row?.outcome === "DUPLICATE"
+      ? t("How is it a different problem? Type or speak.", "यह समस्या अलग कैसे है? लिखें या बोलें।", "ही समस्या वेगळी कशी आहे? लिहा किंवा बोला.")
+      : t("What is still wrong? Type or speak.", "अभी क्या ठीक नहीं है? लिखें या बोलें।", "अजून काय बरोबर नाही? लिहा किंवा बोला.");
   return say(stepAside(session, "note", ref.report, question, action), question);
 }
 

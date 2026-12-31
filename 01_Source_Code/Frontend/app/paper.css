@@ -1943,6 +1943,13 @@ html:not(:lang(en)) :is(.pj-hero, .pj-compose) h1 {
 .pc-confirm button.pc-confirm-add{border:0;background:none;padding:0;min-height:0;color:#8a4a06;text-decoration:underline}
 .pc-confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 .pc-confirm button.pc-confirm-send{background:var(--pc-teal);border-color:var(--pc-teal);color:#fff}
+.pc-confirm button.pc-confirm-send:disabled{opacity:.6;cursor:default}
+.pc-confirm-repeat{display:grid;gap:8px;margin:0 0 14px;padding:12px;border-radius:10px;border:1px solid #8a4a06;background:#fff6e5;color:#4a2a04}
+.pc-confirm-repeat ul{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.pc-confirm-repeat li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.rv-card .oc-duplicate fieldset{display:grid;gap:8px;margin:0 0 12px;padding:0;border:0}
+.rv-card .oc-duplicate label.oc-pick{display:flex;align-items:center;gap:10px}
+.rv-card .oc-duplicate .oc-pick input{flex:none;width:18px;height:18px;min-height:0;margin:0}
 
 /* Department: pick a worker and send, inside the next-step banner. */
 .rv-card .oc-next form.oc-assign{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin:0;padding:12px;border-radius:12px;background:var(--pc-paper);color:var(--ink-primary)}

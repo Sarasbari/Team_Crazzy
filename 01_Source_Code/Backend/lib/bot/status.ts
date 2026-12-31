@@ -63,6 +63,7 @@ export function choices(row: Tracked): { confirm?: true; unresolved?: "DISPUTE" 
   if (row.stage === "NEEDS_INFO") return { answer: true };
   if (row.stage === "RESPONSE") return row.disputed ? {} : { confirm: true, unresolved: "DISPUTE" };
   if (row.stage === "CLOSED" && row.outcome === "OFFICER_COMPLETED") return { confirm: true, unresolved: "APPEAL" };
+  if (row.stage === "CLOSED" && row.outcome === "DUPLICATE") return { unresolved: "APPEAL" };
   return {};
 }
 
@@ -98,6 +99,10 @@ export const photoReplies = (t: Translate, report: string, photos: RepairPhoto[]
     text: `${report} · ${kind === "before" ? t("Before the work", "काम से पहले", "कामापूर्वी") : t("After the work", "काम के बाद", "कामानंतर")}`,
   }));
 
+/** A duplicate is closed without any work, so it must not read as completed. */
+const stageName = (t: Translate, row: Tracked) =>
+  word(t, row.stage === "CLOSED" && row.outcome === "DUPLICATE" ? "DUPLICATE" : row.stage);
+
 const departmentLine = (t: Translate, row: Tracked | null) => (row?.department ? " · " + publicLabel(t, row.department) : "");
 
 export function statusReplies(
@@ -106,7 +111,7 @@ export function statusReplies(
   categoryName: (id: string) => string,
 ): StatusReply[] {
   const list = rows.map(({ ref, row }) => {
-    const stage = row ? word(t, row.stage) + departmentLine(t, row) : t("Received", "मिल गई", "मिळाली");
+    const stage = row ? stageName(t, row) + departmentLine(t, row) : t("Received", "मिल गई", "मिळाली");
     // As under the portal's "My cases", a private report does not show what it is about.
     const about = row && !row.protected && ref.category
       ? ` · ${catalogLabel(t, ref.category, categoryName(ref.category))}` : "";
@@ -171,7 +176,7 @@ export function progressText(
     step(t("Work done", "काम पूरा", "काम पूर्ण"), done),
     step(last, ended),
     "",
-    `${t("Now", "अभी", "सध्या")}: ${word(t, row.stage)}`,
+    `${t("Now", "अभी", "सध्या")}: ${stageName(t, row)}`,
     ...dueLines(t, row, history.escalations, now),
     ...(row.publicNote ? [`${t("Officer's note", "अधिकारी की टिप्पणी", "अधिकाऱ्याची टीप")}: “${row.publicNote}”`] : []),
     ...(history.rating ? [`${t("Your rating", "आपकी रेटिंग", "तुमचे रेटिंग")}: ${"⭐".repeat(history.rating)}`] : []),
@@ -189,7 +194,11 @@ export function detailReplies(
 ): StatusReply[] {
   const text = progressText(t, ref, row, history, categoryName);
   const question = waitingReply(t, ref.report, row);
-  const rate = row.stage === "CLOSED" && !history.rating ? [rateButton(t, ref.report)] : [];
+  const duplicate = row.stage === "CLOSED" && row.outcome === "DUPLICATE";
+  // Nothing was repaired on a duplicate, so there is no work to rate; it can be contested instead.
+  const rate = duplicate
+    ? [{ id: "unfixed:" + ref.report, title: t("Different problem", "अलग समस्या", "वेगळी समस्या") }]
+    : row.stage === "CLOSED" && !history.rating ? [rateButton(t, ref.report)] : [];
   const add = row.stage !== "CLOSED" && !row.protected ? [addButton(t, ref.report)] : [];
   const pictures = photoReplies(t, ref.report, photos);
   if (!question) {

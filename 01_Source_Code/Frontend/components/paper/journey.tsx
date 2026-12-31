@@ -119,6 +119,8 @@ export function Journey({
 }) {
   const stage = row?.stage;
   const index = phases.findIndex((group) => group.includes(stage ?? ""));
+  // Nothing was done on a duplicate, so it shows no finished steps.
+  const duplicate = stage === "CLOSED" && row?.outcome === "DUPLICATE";
   const labels = [
     t("Reported", "दर्ज", "नोंद"),
     t("Department", "विभाग", "विभाग"),
@@ -150,14 +152,20 @@ export function Journey({
           </div>
           <h1 aria-live="polite">
             {stage
-              ? word(t, stage)
+              ? word(t, duplicate ? "DUPLICATE" : stage)
               : submitted
                 ? t("Report received", "शिकायत दर्ज हुई", "तक्रार नोंदवली")
                 : t("Your receipt", "आपकी रसीद", "तुमची पावती")}
             <i>.</i>
           </h1>
           <p>
-            {stage
+            {duplicate
+              ? t(
+                  "This was closed because an earlier report covers it. The officer’s note is below.",
+                  "पहले की शिकायत में यह शामिल होने से इसे बंद किया गया। अधिकारी की टिप्पणी नीचे है।",
+                  "आधीच्या तक्रारीत हे येत असल्याने बंद केले. अधिकाऱ्यांची टीप खाली आहे.",
+                )
+              : stage
               ? nextStep(t, stage)
               : t(
                   "Keep your receipt and private code to follow the work and review the result.",
@@ -197,7 +205,7 @@ export function Journey({
           {index === 3 && artwork === "chapter-3" && <div className="pj-inspect" />}
         </div>
       </section>
-      {row && index >= 0 && (
+      {row && index >= 0 && !duplicate && (
         <ol className="pj-path" aria-label={t("Report progress", "प्रगति", "प्रगती")}>
           {[Send, Building2, HardHat, ClipboardCheck, MailCheck].map((Icon, i) => (
             <li

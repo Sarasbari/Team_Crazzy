@@ -11,6 +11,7 @@ import { redactTurns } from "@/lib/engines/dialogue";
 import { logEvent } from "@/lib/observability/logger";
 import { createGrievanceRequestSchema } from "@/lib/schemas";
 import { createIntake } from "@/lib/services/intake";
+import { addToOwnReport, openOwnReports } from "@/lib/services/own-reports";
 import { visualReview } from "@/lib/services/visual-review";
 import { newSession, type Filing, type Services, type Session } from "./conversation";
 import type { CaseHistory, CitizenAction, FiledRef, RepairPhoto, Tracked } from "./status";
@@ -284,6 +285,12 @@ export function citizenServices(deps: BotDeps, actor: string, phone: string): Se
     rate: (ref, stars) => caseAction(deps, actor, ref, "rate", { stars }),
     alerts: (ref, on) => caseAction(deps, actor, ref, "alerts", { on, ...(on ? { phone } : {}) }),
     link: (report, code) => linkReport(deps, actor, report, code),
+    openOwn: (place) => openOwnReports(db, actor, place),
+    addToOwn: async (report, { note, photos }) => {
+      // Stored without the data: prefix, like any other addition.
+      const images = await Promise.all((photos ?? []).map(async (media) => (await loadPhoto(media, env, deps.fetcher)).split(",")[1]!));
+      await addToOwnReport(db, actor, report, { note, photos: images });
+    },
     checkPhoto: async (media, category, text, language) => {
       try {
         const name = (await categoryRows(db)).find((c) => c.category_id === category)?.subcategory ?? category;

@@ -42,7 +42,7 @@ export function Timeline({ row, t, milestones = false }: { row: Row; t: Copy; mi
       ? t("Returned for rework", "दोबारा काम के लिए लौटाया", "पुन्हा कामासाठी परत पाठवले")
       : event.action === "ESCALATE"
         ? t("Escalated", "वरिष्ठ को भेजा गया", "वरिष्ठांकडे पाठवले")
-        : word(t, event.stage);
+        : word(t, event.stage === "CLOSED" && row.outcome === "DUPLICATE" ? "DUPLICATE" : event.stage);
   return (
     <details open className="rv-time">
       <summary>{t("Case timeline", "शिकायत का क्रम", "तक्रारीचा प्रवास")}</summary>
@@ -256,7 +256,7 @@ export function PrivateReceipt({
               )}
               {row.outcome && row.stage === "CLOSED" && (
                 <p>
-                  {row.outcome==="OFFICER_COMPLETED"?<strong className="p9-stamp">{t("✓ Completed by officer","✓ अधिकारी ने पूरा किया","✓ अधिकाऱ्याने पूर्ण केले")}</strong>:row.outcome === "CITIZEN_CONFIRMED"
+                  {row.outcome==="DUPLICATE"?<strong>{t("Closed as a duplicate. If it is a different problem, say so below.","दोहरी मानकर बंद। समस्या अलग हो तो नीचे बताएँ।","दुबार म्हणून बंद. समस्या वेगळी असल्यास खाली सांगा.")}</strong>:row.outcome==="OFFICER_COMPLETED"?<strong className="p9-stamp">{t("✓ Completed by officer","✓ अधिकारी ने पूरा किया","✓ अधिकाऱ्याने पूर्ण केले")}</strong>:row.outcome === "CITIZEN_CONFIRMED"
                     ? t(
                         "Closed with your confirmation",
                         "आपकी पुष्टि से बंद",
@@ -296,7 +296,8 @@ export function PrivateReceipt({
                     }
                     onClick={() => setReady(a)}
                   >
-                    {a==="APPEAL"&&row.outcome==="OFFICER_COMPLETED"?t("Still unresolved","अभी हल नहीं हुआ","अजून सुटले नाही"):actionLabel(t, a)}
+                    {a==="APPEAL"&&row.outcome==="DUPLICATE"?t("It is a different problem","यह अलग समस्या है","ही वेगळी समस्या आहे")
+                      :a==="APPEAL"&&row.outcome==="OFFICER_COMPLETED"?t("Still unresolved","अभी हल नहीं हुआ","अजून सुटले नाही"):actionLabel(t, a)}
                   </button>
                 ))}
                 {row.stage === "CLOSED" && again && (

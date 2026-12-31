@@ -69,6 +69,13 @@ const SiteInput = dynamic(
   { ssr: false }
 );
 
+/** The chosen village, else the one the words name, for finding an earlier report. */
+function repeatPlace(text: string, taluka: string, locality: string): { taluka: string | null; locality: string | null } {
+  const spoken = suggestPlace(text);
+  const fits = spoken && (!taluka || spoken.taluka === taluka);
+  return { taluka: taluka || spoken?.taluka || null, locality: locality || (fits ? spoken.locality : null) };
+}
+
 export interface CitizenFlowProps {
   categories?: Catalog["categories"];
   resolution?: boolean;
@@ -915,6 +922,13 @@ export function CitizenFlow({
           setTimeout(() => document.getElementById("citizen-taluka")?.focus());
         }}
         send={() => void registerReport()}
+        repeat={!record && !offDevice && account.session ? {
+          // Most people never open the dropdowns, so the words fill in what is missing.
+          ...repeatPlace(complaintText, selectedTaluka, selectedLocality),
+          token: account.session.token,
+          category: category || suggestCategory(complaintText) || null,
+          added: () => { setReviewing(false); resetToNewGrievance(); },
+        } : undefined}
       />}
       <div className="pc-form-stack">
         {notice}
