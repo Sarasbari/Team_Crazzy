@@ -106,17 +106,29 @@ export async function seededCity(historyLimit=0) {
     insert into village_items(id,author,taluka,locality,kind,office,content,starts,ends,state)
     select gen_random_uuid(),gen_random_uuid(),'Nanded','CIDCO','notice','Nanded training office',
       jsonb_build_object('lang','en','title','Water supply reports in the district',
-        'body',count(*)::text || ' reports in the training history belong to the Water Supply Department. Use C003 for a pipeline leak.'),
+        'body',count(*)::text || ' sample reports concern water supply. To report a leak, describe where the pipe is leaking.',
+        'translations',jsonb_build_object(
+          'hi','पानी की आपूर्ति से जुड़ी ' || count(*)::text || ' नमूना शिकायतें हैं। रिसाव बताने के लिए लिखें कि पाइप कहाँ से लीक हो रहा है।',
+          'mr','पाणीपुरवठ्याशी संबंधित ' || count(*)::text || ' नमुना तक्रारी आहेत. गळती कळवण्यासाठी पाईप कुठे गळत आहे ते सांगा.')),
       now()-interval '1 hour',now()+interval '7 days','published'
       from grievances where department_id='D002' and not sensitive and not identity_hiding;
     insert into village_items(id,author,taluka,locality,kind,office,content,starts,ends,state)
     select gen_random_uuid(),gen_random_uuid(),'Nanded','CIDCO','notice','Nanded training office',
-      jsonb_build_object('lang','en','title',title,'body',body),
+      jsonb_build_object('lang','en','title',title,'body',body,'translations',jsonb_build_object('hi',hi,'mr',mr)),
       now()-age,now()+interval '7 days','published' from (values
-        ('How to follow a repair in your neighbourhood','Open My Cases and choose your receipt. Review the progress timeline and any approved repair photos. If the issue remains, use the dispute option on the receipt.',interval '10 minutes'),
-        ('Keep your private receipt code safe','Use your private code to track a protected report. Keep it separate from public comments and photographs.',interval '2 hours'),
-        ('Add a useful location to your report','Include a landmark and written address. Check the map pin before sending.',interval '3 hours')
-      ) as notices(title,body,age);`);
+        ('How to follow a repair in your neighbourhood','Open My Cases and choose your receipt. Review the progress timeline and any approved repair photos. If the issue remains, use the dispute option on the receipt.',
+          'मेरी शिकायतें खोलें और अपनी रसीद चुनें। प्रगति और मंज़ूर की गई मरम्मत की तस्वीरें देखें। समस्या बनी रहे तो रसीद पर आपत्ति का विकल्प चुनें।',
+          'माझ्या तक्रारी उघडा आणि तुमची पावती निवडा. प्रगती आणि मंजूर केलेले दुरुस्तीचे फोटो पहा. समस्या कायम असल्यास पावतीवरील हरकतीचा पर्याय वापरा.',
+          interval '10 minutes'),
+        ('Keep your private receipt code safe','Use your private code to track a protected report. Keep it separate from public comments and photographs.',
+          'सुरक्षित शिकायत देखने के लिए अपना निजी कोड इस्तेमाल करें। इसे सार्वजनिक टिप्पणियों और तस्वीरों से अलग रखें।',
+          'संरक्षित तक्रार पाहण्यासाठी तुमचा खाजगी कोड वापरा. तो सार्वजनिक प्रतिक्रिया आणि फोटोंपासून वेगळा ठेवा.',
+          interval '2 hours'),
+        ('Add a useful location to your report','Include a landmark and written address. Check the map pin before sending.',
+          'पास की कोई पहचान वाली जगह और लिखा हुआ पता जोड़ें। भेजने से पहले नक्शे का पिन जाँचें।',
+          'जवळची ओळखीची खूण आणि लिहिलेला पत्ता द्या. पाठवण्यापूर्वी नकाशावरील पिन तपासा.',
+          interval '3 hours')
+      ) as notices(title,body,hi,mr,age);`);
   // Snapshots contain aggregate counts only. Never send individual records to the feed.
   const edition = (
     await db.query<{

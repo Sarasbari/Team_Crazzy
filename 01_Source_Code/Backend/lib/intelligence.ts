@@ -39,6 +39,17 @@ export function formatTime(at:string,lang:Language){
   return new Date(at).toLocaleString(lang+"-IN",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Kolkata"})+" IST";
 }
 const clean=(text:string)=>text.normalize("NFKC").toLowerCase();
+const MARATHI=/ळ|च्या|(?<![\p{L}\p{M}])(?:आहे|आहेत|काय|कधी|किती|कुठे|कसे|माझा|माझी|माझे|तक्रार|तक्रारी|पाणी|वीज|रस्ता|नाही|येईल)(?![\p{L}\p{M}])/u;
+const HINDI=/(?<![\p{L}\p{M}])(?:है|हैं|कब|क्या|कितना|कितनी|कितने|कहाँ|कैसे|मेरा|मेरी|मेरे|में|पानी|बिजली|सड\u093C?क|नहीं|शिकायत|आएगा|आएगी)(?![\p{L}\p{M}])/u;
+/** A question written in Hindi or Marathi is answered in it, whatever the menu says. */
+export function questionLanguage(question:string,chosen:Language):Language{
+  const text=question.normalize("NFKC");
+  if((text.match(/[\u0900-\u097F]/g)?.length??0)<=(text.match(/[A-Za-z]/g)?.length??0))return chosen;
+  if(MARATHI.test(text))return "mr";
+  if(HINDI.test(text))return "hi";
+  // The district's own language when nothing else decides.
+  return chosen==="en"?"mr":chosen;
+}
 export function receiptQuery(text:string){
   const ids=Array.from(clean(text).matchAll(/grv[ -]?(\d{5,12})(?!\d)/g));
   if(ids.length===1&&clean(text).split("grv").length===2)return "GRV-"+ids[0]![1];

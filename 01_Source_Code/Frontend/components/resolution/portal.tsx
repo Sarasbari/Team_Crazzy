@@ -2,6 +2,7 @@
 import {placeLabel} from "./officer-case";
 import { SafetyNotice } from "./safety-notice";
 import { LinkedTasks } from "./linked-tasks";
+import { ComingUp } from "./case-steps";
 import { SilentCitizens } from "./followups";
 import { RecurringHotspots } from "./hotspots";
 import { Escalations } from "./escalation";
@@ -789,6 +790,7 @@ export function ResolutionPortal({
                       {desk.role==="officer"&&<SilentCitizens key={"silent-"+desk.member} t={t}/>}
                       {desk.role==="officer"&&<RecurringHotspots key={"hotspots-"+desk.member} t={t}/>}
                       {(desk.role==="officer"||desk.role==="department")&&<LinkedTasks key={desk.member} report={null} t={t} catalog={catalog}/>}
+                      {desk.role==="department"&&<ComingUp key={"coming-"+desk.member} t={t}/>}
                       <Briefing
                         desk={desk}
                         selected={row?.report}

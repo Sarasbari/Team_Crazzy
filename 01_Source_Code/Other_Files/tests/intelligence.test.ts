@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import type {SupabaseClient} from "@supabase/supabase-js";
 import {POST} from "../../Frontend/app/api/v1/intelligence/route";
 import {setSupabaseAdminForTest} from "../../Backend/lib/db/supabase";
-import {answer,receiptQuery,type Snapshot,type Notice} from "../../Backend/lib/intelligence";
+import {answer,questionLanguage,receiptQuery,type Snapshot,type Notice} from "../../Backend/lib/intelligence";
 
 const notice:Notice={id:randomUUID(),kind:"notice",office:"Water office",updated:new Date().toISOString(),
   ends:new Date(Date.now()+100000).toISOString(),content:{lang:"en",title:"Water supply",body:"Inspection pending",
@@ -58,4 +58,17 @@ test("M5 rejects actor spoofing and private guest requests before lookup, and ne
     setSupabaseAdminForTest(null);
     flags.forEach((k,i)=>{if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i];});
   }
+});
+
+test("M5 answers in the language the question is written in",()=>{
+  assert.equal(questionLanguage("पाणी पुरवठ्याच्या किती तक्रारी आहेत?","en"),"mr");
+  assert.equal(questionLanguage("पानी कब आएगा?","en"),"hi");
+  assert.equal(questionLanguage("water कब आएगा?","mr"),"hi");
+  assert.equal(questionLanguage("पाणी कधी येईल?","hi"),"mr");
+  assert.equal(questionLanguage("माझी तक्रार GRV-00012","en"),"mr");
+  // Nothing tells Hindi and Marathi apart here, so keep the choice, else the district's language.
+  assert.equal(questionLanguage("रस्ते","hi"),"hi");
+  assert.equal(questionLanguage("रस्ते","en"),"mr");
+  assert.equal(questionLanguage("When will water supply resume?","mr"),"mr");
+  assert.equal(questionLanguage("What does the पाणी notice mean for my street?","en"),"en");
 });

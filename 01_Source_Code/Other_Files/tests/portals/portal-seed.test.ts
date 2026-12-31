@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { seededCity } from "../../scripts/seed-city";
 import { digest } from "../../../Backend/lib/auth/receipt";
+import { answer, type Snapshot } from "../../../Backend/lib/intelligence";
 
 test("Paper City imports all rows, scopes resident history and enforces each training role", async () => {
   const { db, sessions, receipts, rpc, actor, edition } = await seededCity();
@@ -64,6 +65,21 @@ test("Paper City imports all rows, scopes resident history and enforces each tra
       "Keep your private receipt code safe",
       "Water supply reports in the district",
     ]);
+    const sources = await db.query<{ data: Snapshot }>(
+      "select civic_intelligence($1,$2) data",
+      [actor, { op: "sources", taluka: "Nanded", locality: "CIDCO" }],
+    );
+    const snapshot = sources.rows[0]!.data;
+    for (const [lang, wording] of [["en", /sample reports/], ["hi", /शिकायतें/], ["mr", /तक्रारी/]] as const) {
+      const reply = answer(snapshot, "पाणी पुरवठ्याच्या किती तक्रारी आहेत?", lang);
+      assert.match(reply.text, wording);
+      assert.match(reply.text, /84/);
+      assert.doesNotMatch(JSON.stringify(reply), /training history|C003/);
+    }
+    for (const notice of snapshot.notices) {
+      assert.ok(notice.content.translations?.hi, notice.content.title);
+      assert.ok(notice.content.translations?.mr, notice.content.title);
+    }
   } finally {
     await db.close();
   }
