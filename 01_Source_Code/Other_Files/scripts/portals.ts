@@ -343,6 +343,7 @@ async function main() {
     "policy_save_answers",
     "assign_grievance_tx",
     "case_task",
+    "case_step",
     "evidence_check",
     "followup_check",
     "staff_account",

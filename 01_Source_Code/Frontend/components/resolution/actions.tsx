@@ -2,6 +2,7 @@
 import { redactContacts } from "@/lib/privacy/redact";
 import { SafetyNotice } from "./safety-notice";
 import { LinkedTasks } from "./linked-tasks";
+import { CaseSteps, HandOver, useCaseSteps } from "./case-steps";
 import {dueDate} from "./staff-copy";
 import {IntakeBrief} from "./intake-brief";
 import {CaseFacts,DueChip,NextStep,RelatedReports,placeLabel} from "./officer-case";
@@ -187,7 +188,10 @@ export function CaseActions({
       setBusy(false);
     }
   }
-  const list = actions(desk, row, nowMs);
+  // While another department is still to work, the officer hands the case on instead of completing it.
+  const relay=useCaseSteps(desk.role==="officer"&&!row.protected?row.report:null,row.revision);
+  const handOver=row.stage==="VERIFY"?relay.waiting:undefined;
+  const list = actions(desk, row, nowMs).filter(a=>!(relay.waiting&&a==="VERIFY"));
   const hoursLeft=Math.ceil((Date.parse(row.due)-nowMs)/3600000);
   const place=placeLabel(row.location);
   const unit=row.department&&(desk.role==="officer"||desk.role==="admin")?publicLabel(t,row.department):"";
@@ -198,7 +202,7 @@ export function CaseActions({
             <button
               data-action={a}
               key={a}
-              className={!i ? "rv-primary" : ""}
+              className={!i&&!handOver ? "rv-primary" : ""}
               disabled={busy}
               onClick={() => (a === "START" ? void submit(true) : begin(a))}
             >
@@ -619,10 +623,14 @@ export function CaseActions({
       </div>
       <h2>{caseHeading(t,row)}</h2>
       <SafetyNotice key={"safety-"+row.report} report={row.report} t={t}/>
-      <NextStep t={t} row={row} turn={turn} unit={unit||suggestedUnit||""} late={late}>
+      <NextStep t={t} row={row} turn={turn} unit={unit||suggestedUnit||""} late={late}
+        title={handOver&&t("Check the work, then send it on","काम जाँचें, फिर आगे भेजें","काम तपासा, मग पुढे पाठवा")}>
+        {handOver&&!action&&<HandOver key={"hand-"+handOver.id} step={handOver} revision={row.revision} t={t} dirty={dirty} done={reload}/>}
         {actionArea}
         {error && <p role="alert">{error}</p>}
       </NextStep>
+      {!row.protected&&<CaseSteps key={"steps-"+row.report} report={row.report} stage={row.stage} steps={relay.steps}
+        reload={relay.reload} catalog={catalog} t={t} language={t("en","hi","mr")}/>}
       {why&&<p className="oc-quiet">{why}{row.ai?.reason&&" "+t("Rule","नियम","नियम")+": "+row.ai.reason}</p>}
       {row.stage==="ROUTING"&&row.category==="C001"&&<p className="rv-guidance">{t("Confirm road ownership before dispatch. If unclear, refer to district coordination.","सड़क का स्वामित्व जाँचें। अस्पष्ट होने पर जिला समन्वय से संपर्क करें।","रस्त्याची मालकी तपासा. शंका असल्यास जिल्हा समन्वयाकडे पाठवा.")}</p>}
       {row.protected&&<p role="note">{t("Protected referral. Use the approved specialist channel. Do not attach identifying evidence.","सुरक्षित मामला। निजी जानकारी न जोड़ें।","संरक्षित प्रकरण. वैयक्तिक माहिती देऊ नका.")}</p>}

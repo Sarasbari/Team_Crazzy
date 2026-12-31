@@ -28,6 +28,7 @@ import { reviewDictation } from "@/lib/ai/dictation";
 import { Vault, type DraftData } from "./vault";
 import { ReplyReminder } from "./followups";
 import { EscalationHistory } from "./escalation";
+import { CaseProgress } from "./case-steps";
 import { OutboxNotice, useOutbox } from "../citizen/outbox";
 import { isPrivateReport } from "@/lib/offline/outbox";
 import { SiteInput, type Proof } from "./site";
@@ -150,6 +151,7 @@ export function PrivateReceipt({
       />
       {error && <p role="alert">{error}</p>}
       {row && <ReplyReminder report={report} secret={secret} revision={row.revision} t={t} />}
+      {row && <CaseProgress report={report} secret={secret} revision={row.revision} t={t} />}
       {row && <EscalationHistory report={report} secret={secret} revision={row.revision} t={t} />}
       {row?.updates?.length ? <ReceiptUpdates updates={row.updates} t={t}/> : null}
       {row?.messages?.length ? <SentMessages messages={row.messages} t={t}/> : null}
