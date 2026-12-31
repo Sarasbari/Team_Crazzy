@@ -629,7 +629,7 @@ export function CaseActions({
         {actionArea}
         {error && <p role="alert">{error}</p>}
       </NextStep>
-      {!row.protected&&<CaseSteps key={"steps-"+row.report} report={row.report} stage={row.stage} steps={relay.steps}
+      {relay.ready&&<CaseSteps key={"steps-"+row.report} report={row.report} stage={row.stage} steps={relay.steps}
         reload={relay.reload} catalog={catalog} t={t} language={t("en","hi","mr")}/>}
       {why&&<p className="oc-quiet">{why}{row.ai?.reason&&" "+t("Rule","नियम","नियम")+": "+row.ai.reason}</p>}
       {row.stage==="ROUTING"&&row.category==="C001"&&<p className="rv-guidance">{t("Confirm road ownership before dispatch. If unclear, refer to district coordination.","सड़क का स्वामित्व जाँचें। अस्पष्ट होने पर जिला समन्वय से संपर्क करें।","रस्त्याची मालकी तपासा. शंका असल्यास जिल्हा समन्वयाकडे पाठवा.")}</p>}

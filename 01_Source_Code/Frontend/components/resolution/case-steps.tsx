@@ -53,9 +53,11 @@ export function useCaseSteps(report: string | null, revision: number) {
       .catch(() => {});
     return () => ctrl.abort();
   }, [report, revision, turn]);
-  const steps = report && loaded?.report === report ? loaded.steps : [];
+  // Not ready until the database answers, so nothing shows where the hand-over change is not applied.
+  const ready = !!report && loaded?.report === report;
+  const steps = ready ? loaded.steps : [];
   const reload = useCallback(() => setTurn((n) => n + 1), []);
-  return { steps, waiting: steps.find((step) => step.state === "WAITING"), reload };
+  return { ready, steps, waiting: steps.find((step) => step.state === "WAITING"), reload };
 }
 
 /** The officer accepts the finished work and passes the case to the next department. */
@@ -83,9 +85,9 @@ export function HandOver({ step, revision, t, dirty, done }: {
     } catch (e) {
       setError((e as Error).message === "422"
         ? t(
-            "Not sent. Check the repair evidence. Whoever accepted or did the work cannot check it.",
-            "नहीं भेजा गया। मरम्मत का प्रमाण जाँचें। काम करने या स्वीकारने वाला जाँच नहीं कर सकता।",
-            "पाठवले नाही. दुरुस्तीचा पुरावा तपासा. काम करणारा किंवा स्वीकारणारा तपासू शकत नाही.",
+            "Not sent. If the photos are flagged, record why you accept them under the evidence photos, then send. Whoever accepted or did the work cannot check it.",
+            "नहीं भेजा गया। यदि फ़ोटो पर आपत्ति चिह्न है, तो प्रमाण फ़ोटो के नीचे स्वीकार करने का कारण दर्ज करें, फिर भेजें। काम करने या स्वीकारने वाला जाँच नहीं कर सकता।",
+            "पाठवले नाही. फोटोंवर शंका नोंदवली असल्यास पुरावा फोटोंखाली स्वीकारण्याचे कारण नोंदवा, मग पाठवा. काम करणारा किंवा स्वीकारणारा तपासू शकत नाही.",
           )
         : problem(t, e));
     } finally {
