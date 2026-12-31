@@ -1,0 +1,70 @@
+NivaranOS requirements
+======================
+
+Runtime
+-------
+Node.js 22.x
+npm 10 or later
+PostgreSQL 15+ with pgvector and pg_trgm (only for a hosted database; the local demo embeds PGlite)
+
+Application packages
+--------------------
+@clerk/backend==3.41.0
+@clerk/nextjs==7.15.3
+@google/genai==3.9.0
+@langfuse/otel==6.2.0
+@opentelemetry/api==1.9.1
+@opentelemetry/api-logs==0.223.2
+@opentelemetry/exporter-logs-otlp-http==0.223.2
+@opentelemetry/exporter-metrics-otlp-http==0.223.2
+@opentelemetry/exporter-trace-otlp-http==0.223.2
+@opentelemetry/resources==2.12.1
+@opentelemetry/sdk-logs==0.223.2
+@opentelemetry/sdk-metrics==2.12.1
+@opentelemetry/sdk-node==0.223.2
+@opentelemetry/sdk-trace-base==2.12.1
+@supabase/supabase-js==2.120.1
+class-variance-authority==0.7.1
+clsx==2.1.1
+cn==0.5.2
+csv-parse==7.0.3
+exifr==7.1.3
+lucide-react==1.92.0
+mediabunny==1.66.8
+motion==15.0.3
+next==16.5.1
+nodemailer==11.4.1
+radix-ui==1.8.4
+react==19.3.1
+react-dom==19.3.1
+sharp==0.35.6
+tailwind-merge==3.7.3
+ws==8.23.2
+zod==4.6.7
+
+Development packages
+--------------------
+@electric-sql/pglite==0.6.3
+@electric-sql/pglite-pgvector==0.1.3
+@tailwindcss/postcss==4.3.5
+@types/node==26.6.12
+@types/nodemailer==8.0.2
+@types/react==19.3.4
+@types/react-dom==19.3.0
+@typescript/native==7.0.2
+eslint==9.39.5
+eslint-config-next==16.5.1
+shadcn==4.24.1
+tailwindcss==4.3.5
+tsx==4.23.16
+tw-animate-css==1.5.0
+typescript==6.0.2
+
+Optional tools
+--------------
+Supabase CLI (apply migrations)
+Docker (container run)
+k6 (load test)
+Python 3.10+ (browser check scripts)
+
+Install exact versions with: npm ci (run in 01_Source_Code; package-lock.json is authoritative).
