@@ -27,6 +27,13 @@ async function handle(message: Inbound, deps: BotDeps, send: Send): Promise<void
   for (const reply of result.replies) await send(reply);
 }
 
+/** Runs work after whatever is already under way for the same phone. */
+export function onPhoneQueue(phone: string, work: () => Promise<void>): Promise<void> {
+  const queued = (queues.get(phone) ?? Promise.resolve()).catch(() => undefined).then(work);
+  queues.set(phone, queued);
+  return queued;
+}
+
 export function handleMessage(message: Inbound, env: Env, send: Send, overrides: Partial<BotDeps> = {}): Promise<void> {
   const work = async () => {
     try {
@@ -47,7 +54,5 @@ export function handleMessage(message: Inbound, env: Env, send: Send, overrides:
         .catch(() => undefined);
     }
   };
-  const queued = (queues.get(message.from) ?? Promise.resolve()).then(work);
-  queues.set(message.from, queued);
-  return queued;
+  return onPhoneQueue(message.from, work);
 }

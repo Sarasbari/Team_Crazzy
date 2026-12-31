@@ -20,7 +20,12 @@ import { downloadMedia, type Env, type Fetcher } from "./whatsapp";
 export type Analyze = (grievanceId: string, category: string) => Promise<void>;
 
 /** Turns a voice note into text, or null when it cannot. */
-export type Transcribe = (audio: Blob, languageCode: string) => Promise<{ text: string; protected: boolean } | null>;
+export type Transcribe = (
+  audio: Blob,
+  languageCode: string,
+  /** Whose speech allowance this uses. */
+  caller?: string,
+) => Promise<{ text: string; protected: boolean } | null>;
 
 export interface BotDeps {
   db: SupabaseClient;
@@ -239,7 +244,7 @@ export function citizenServices(deps: BotDeps, actor: string, phone: string): Se
     },
     transcribe: async (media, language) => {
       try {
-        return await deps.transcribe(await downloadMedia(media, env, deps.fetcher), `${language}-IN`);
+        return await deps.transcribe(await downloadMedia(media, env, deps.fetcher), `${language}-IN`, `bot:${actor}`);
       } catch (error) {
         logEvent("warn", "whatsapp.voice.failed", { error: error instanceof Error ? error.message : "unknown" });
         return null;
@@ -252,13 +257,15 @@ export function citizenServices(deps: BotDeps, actor: string, phone: string): Se
  * The portal's voice route, called directly: same length limit, speech service,
  * local place names and privacy screen.
  */
-export const portalTranscription: Transcribe = async (audio, languageCode) => {
+export const portalTranscription: Transcribe = async (audio, languageCode, caller) => {
   const form = new FormData();
-  form.append("file", audio, "voice.ogg");
+  form.append("file", audio, /webm|wav/.test(audio.type) ? `voice.${/webm|wav/.exec(audio.type)![0]}` : "voice.ogg");
   form.append("language_code", languageCode);
   form.append("refine", "1");
   const { POST } = await import("@/app/api/v1/intake/voice/route");
-  const response = await POST(new Request("http://localhost/api/v1/intake/voice", { method: "POST", body: form }));
+  // The route limits each caller; without this every bot user counts as one.
+  const headers: Record<string, string> = caller ? { "x-real-ip": caller } : {};
+  const response = await POST(new Request("http://localhost/api/v1/intake/voice", { method: "POST", headers, body: form }));
   if (!response.ok) {
     logEvent("warn", "whatsapp.voice.rejected", { status: response.status });
     return null;
