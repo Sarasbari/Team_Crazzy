@@ -67,6 +67,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       {
         name: "nivaran.officer.review",
         observationType: "tool",
+        sessionId: grievanceId,
         attributes: {
           "langfuse.trace.name": "nivaran_officer_review",
           "nivaran.grievance_id": grievanceId,

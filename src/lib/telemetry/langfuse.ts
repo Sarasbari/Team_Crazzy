@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { after } from "next/server";
 import { context, trace, SpanStatusCode, type Span, type Tracer } from "@opentelemetry/api";
 import { NodeSDK } from "@opentelemetry/sdk-node";
@@ -175,9 +176,28 @@ export function getLangfuseTracer(): Tracer {
   return trace.getTracer("langfuse-sdk");
 }
 
+const langfuseScopeStorage = new AsyncLocalStorage<LangfuseScope>();
+
+interface LangfuseScope {
+  sessionId?: string;
+  userId?: string;
+  grievanceId?: string;
+}
+
+export function isLangfusePublicTracesEnabled(): boolean {
+  return process.env.LANGFUSE_PUBLIC_TRACES?.trim() === "true";
+}
+
+export function getConfiguredLangfuseSessionId(): string | undefined {
+  return process.env.LANGFUSE_SESSION_ID?.trim() || undefined;
+}
+
 export interface TracedSpanOptions {
   name: string;
   observationType?: "span" | "generation" | "tool" | "chain";
+  sessionId?: string | null;
+  userId?: string | null;
+  isPublic?: boolean;
   attributes?: Record<string, string | number | boolean>;
   input?: unknown;
 }
@@ -189,6 +209,22 @@ export async function withTracedSpan<T>(
   const tracer = getLangfuseTracer();
   return tracer.startActiveSpan(opts.name, async (span) => {
     try {
+      const inherited = langfuseScopeStorage.getStore();
+      const attrGrievanceId = opts.attributes?.["nivaran.grievance_id"];
+      const grievanceId =
+        (typeof attrGrievanceId === "string" ? attrGrievanceId.trim() : "") ||
+        inherited?.grievanceId ||
+        undefined;
+      const explicitSessionId = opts.sessionId?.trim() || undefined;
+      const sessionId =
+        getConfiguredLangfuseSessionId() ||
+        explicitSessionId ||
+        grievanceId ||
+        inherited?.sessionId ||
+        undefined;
+      const userId = opts.userId?.trim() || inherited?.userId || undefined;
+      const isPublic = opts.isPublic ?? isLangfusePublicTracesEnabled();
+
       if (opts.observationType) {
         span.setAttribute("langfuse.observation.type", opts.observationType);
       }
@@ -196,6 +232,19 @@ export async function withTracedSpan<T>(
         for (const [k, v] of Object.entries(opts.attributes)) {
           span.setAttribute(k, v);
         }
+      }
+      if (sessionId) {
+        span.setAttribute("session.id", sessionId);
+      }
+      if (userId) {
+        span.setAttribute("user.id", userId);
+      }
+      if (!inherited && grievanceId) {
+        span.setAttribute("langfuse.trace.metadata.grievance_id", grievanceId);
+        span.setAttribute("langfuse.trace.tags", [grievanceId]);
+      }
+      if (!inherited && isPublic) {
+        span.setAttribute("langfuse.trace.public", true);
       }
       if (opts.input !== undefined) {
         span.setAttribute(
@@ -210,7 +259,8 @@ export async function withTracedSpan<T>(
         );
       }
       const traceId = span.spanContext().traceId;
-      const result = await fn(span);
+      const scope: LangfuseScope = { sessionId, userId, grievanceId };
+      const result = await langfuseScopeStorage.run(scope, () => fn(span));
       span.setStatus({ code: SpanStatusCode.OK });
       return { result, traceId };
     } catch (err) {

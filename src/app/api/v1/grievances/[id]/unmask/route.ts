@@ -41,6 +41,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     {
       name: "nivaran.officer.identity_unmask",
       observationType: "tool",
+      sessionId: grievanceId,
+      userId: staff.member.member_id,
       attributes: {
         "nivaran.grievance_id": grievanceId,
         "nivaran.unmask_reason_length": parsed.data.reason.length,

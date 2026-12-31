@@ -92,6 +92,7 @@ export async function analyzeGrievancePipeline(params: {
     {
       name: "nivaran.grievance.analyze",
       observationType: "chain",
+      sessionId: grievance.grievance_id,
       attributes: {
         "langfuse.trace.name": "nivaran_grievance_analyze",
         "nivaran.grievance_id": grievance.grievance_id,

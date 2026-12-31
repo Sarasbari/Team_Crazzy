@@ -95,6 +95,7 @@ export async function PATCH(
     {
       name: "nivaran.officer.incident_member_review",
       observationType: "tool",
+      sessionId: grievance_id,
       attributes: {
         "langfuse.trace.name": "nivaran_incident_review",
         "nivaran.incident_id": incidentId,
