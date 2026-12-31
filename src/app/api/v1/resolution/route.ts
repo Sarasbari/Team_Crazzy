@@ -238,6 +238,11 @@ export async function POST(request: NextRequest) {
       if(current.desk.role!==desk.role)return reply({},403);
       return reply(answer);
     }
+    if(body.op==="additions"){
+      const {data,error}=await getSupabaseAdmin().rpc("staff_case_additions",{p_auth:digest(secret),p_report:body.report});
+      if(error)throw error;
+      return reply(data);
+    }
     if(body.op==="related"||body.op==="link"){
       const {relatedDetail,reviewMatch}=await import("@/lib/services/related-reports");
       return reply(body.op==="related"
@@ -407,6 +412,10 @@ export async function POST(request: NextRequest) {
       ? await resolutionPhoto(digest(secret), params)
       : await resolutionRpc(digest(secret), op === "policy" ? "admin" : op, params);
     if(role&&op==="list"&&result?.role!==role)return reply({},403);
+    // Tell the citizen at once rather than at the next scheduled run. It never throws.
+    if(body.op==="command"){
+      void import("@/lib/services/citizen-delivery").then(({deliverCitizenMessages})=>deliverCitizenMessages());
+    }
     // Only after the database accepted the citizen's receipt for this action.
     if(body.op==="respond")await flagInjection(getSupabaseAdmin(),body.report,"follow_up",[body.note]);
     if(body.op==="enroll")await flagInjection(getSupabaseAdmin(),body.report,"follow_up",citizenTurns(body.dialogue));

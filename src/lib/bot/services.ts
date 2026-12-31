@@ -13,7 +13,7 @@ import { createGrievanceRequestSchema } from "@/lib/schemas";
 import { createIntake } from "@/lib/services/intake";
 import { visualReview } from "@/lib/services/visual-review";
 import { newSession, type Filing, type Services, type Session } from "./conversation";
-import type { CitizenAction, FiledRef, Tracked } from "./status";
+import type { CaseHistory, CitizenAction, FiledRef, RepairPhoto, Tracked } from "./status";
 import { downloadMedia, type Env, type Fetcher } from "./whatsapp";
 
 /** Runs the portal's analysis on a saved report. */
@@ -95,7 +95,7 @@ async function categoryRows(db: SupabaseClient) {
  */
 export async function fileReport(
   deps: BotDeps, actor: string, phone: string, filing: Filing,
-): Promise<{ report: string; droppedPhotos?: boolean }> {
+): Promise<{ report: string; droppedPhotos?: boolean; alerts?: boolean }> {
   const { db, env } = deps;
   // Fetched first, so a failed download leaves nothing half-filed.
   const photos = await Promise.all((filing.photos ?? []).map((media) => loadPhoto(media, env, deps.fetcher)));
@@ -154,14 +154,17 @@ export async function fileReport(
   }
   // The database keeps no files for protected reports.
   const droppedPhotos = photos.length > 0 && (!enrolls || row.sensitive || row.identity_hiding);
-  return { report, ...(droppedPhotos ? { droppedPhotos } : {}) };
+  return { report, ...(droppedPhotos ? { droppedPhotos } : {}), ...(contact.error ? {} : { alerts: true }) };
 }
 
-/** The receipt code of a report filed from this chat, hashed as the database wants it. */
-const receiptAuth = (env: Env, actor: string, ref: FiledRef) => digest(keyed(env, `receipt:${actor}:${ref.key}`));
+/** What the database needs to see to accept that this chat may act on a report. */
+const receiptAuth = (env: Env, actor: string, ref: FiledRef) =>
+  ref.auth ?? digest(keyed(env, `receipt:${actor}:${ref.key}`));
+
+type Reader = Pick<BotDeps, "db" | "env">;
 
 /** The portal's tracking view of one report, or null before it reaches a desk. */
-export async function trackReport(deps: BotDeps, actor: string, ref: FiledRef): Promise<(Tracked & { revision: number; delivered?: string | null }) | null> {
+export async function trackReport(deps: Reader, actor: string, ref: FiledRef): Promise<(Tracked & { revision: number; delivered?: string | null }) | null> {
   const { data, error } = await deps.db.rpc("resolution_workspace", {
     p_auth: receiptAuth(deps.env, actor, ref), p_op: "track", p_input: { report: ref.report },
   });
@@ -194,6 +197,54 @@ export async function respondToOfficer(deps: BotDeps, actor: string, ref: FiledR
   if (note) await flagInjection(deps.db, ref.report, "follow_up", [note]);
 }
 
+/** Escalations and the rating already given; empty when they cannot be read. */
+export async function reportHistory(deps: Reader, actor: string, ref: FiledRef): Promise<CaseHistory> {
+  const p_auth = receiptAuth(deps.env, actor, ref);
+  const input = { p_auth, p_input: { report: ref.report } };
+  const [escalation, view] = await Promise.all([
+    deps.db.rpc("escalation_check", { ...input, p_op: "mine" }),
+    deps.db.rpc("citizen_case_action", { ...input, p_op: "view" }),
+  ]);
+  return {
+    escalations: (escalation.data as { steps?: CaseHistory["escalations"] } | null)?.steps ?? [],
+    rating: (view.data as { rating?: number | null } | null)?.rating ?? null,
+  };
+}
+
+/** The before and after photos the officer released, as on the portal. */
+export async function repairPhotos(deps: Reader, actor: string, ref: FiledRef): Promise<RepairPhoto[]> {
+  const { data, error } = await deps.db.rpc("resolution_workspace", {
+    p_auth: receiptAuth(deps.env, actor, ref), p_op: "comparison", p_input: { report: ref.report },
+  });
+  if (error) {
+    logEvent("warn", "whatsapp.photos.unavailable", { code: error.code });
+    return [];
+  }
+  return (data as { photos?: RepairPhoto[] } | null)?.photos ?? [];
+}
+
+/** Adding details, rating and updates, each proven by the receipt code. */
+async function caseAction(
+  deps: Reader, actor: string, ref: FiledRef, op: "add" | "rate" | "alerts", input: Record<string, unknown>,
+): Promise<void> {
+  const { error } = await deps.db.rpc("citizen_case_action", {
+    p_auth: receiptAuth(deps.env, actor, ref), p_op: op, p_input: { report: ref.report, ...input },
+  });
+  if (error) {
+    logEvent("warn", "whatsapp.case.action_failed", { op, code: error.code });
+    throw error;
+  }
+}
+
+/** A website report this chat may follow. Only the hash of its code is kept. */
+export async function linkReport(deps: Reader, actor: string, report: string, code: string): Promise<FiledRef | null> {
+  const ref: FiledRef = { report, auth: digest(code) };
+  if (!(await trackReport(deps, actor, ref))) return null;
+  const { data } = await deps.db.rpc("citizen_case_action", { p_auth: ref.auth, p_op: "view", p_input: { report } });
+  const category = (data as { category?: string | null } | null)?.category;
+  return category ? { ...ref, category } : ref;
+}
+
 export function citizenServices(deps: BotDeps, actor: string, phone: string): Services {
   const { db, env } = deps;
   const account = async (input: Record<string, unknown>) => {
@@ -222,6 +273,17 @@ export function citizenServices(deps: BotDeps, actor: string, phone: string): Se
     },
     track: (ref) => trackReport(deps, actor, ref),
     respond: (ref, action, note) => respondToOfficer(deps, actor, ref, action, note),
+    history: (ref) => reportHistory(deps, actor, ref),
+    photos: (ref) => repairPhotos(deps, actor, ref),
+    add: async (ref, { note, photo }) => {
+      // Stored without the data: prefix, like the portal's repair photos.
+      const image = photo ? (await loadPhoto(photo, env, deps.fetcher)).split(",")[1] : undefined;
+      await caseAction(deps, actor, ref, "add", { ...(note ? { note } : {}), ...(image ? { photo: image } : {}) });
+      if (note) await flagInjection(db, ref.report, "follow_up", [note]);
+    },
+    rate: (ref, stars) => caseAction(deps, actor, ref, "rate", { stars }),
+    alerts: (ref, on) => caseAction(deps, actor, ref, "alerts", { on, ...(on ? { phone } : {}) }),
+    link: (report, code) => linkReport(deps, actor, report, code),
     checkPhoto: async (media, category, text, language) => {
       try {
         const name = (await categoryRows(db)).find((c) => c.category_id === category)?.subcategory ?? category;

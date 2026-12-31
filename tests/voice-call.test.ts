@@ -16,6 +16,12 @@ function fake(options: { complete?: boolean; draft?: Services["draft"]; fail?: n
   const asked: string[] = [];
   let failures = options.fail ?? 0;
   const services: Services = {
+    history: async () => ({ rating: null, escalations: [] }),
+    photos: async () => [],
+    add: async () => {},
+    rate: async () => {},
+    alerts: async () => {},
+    link: async () => null,
     hasProfile: async () => options.complete ?? true,
     saveProfile: async (profile) => void profiles.push(profile),
     categories: async () => CATEGORIES,

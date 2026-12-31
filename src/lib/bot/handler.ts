@@ -23,7 +23,7 @@ async function handle(message: Inbound, deps: BotDeps, send: Send): Promise<void
   const session = await loadSession(db, env, message.from);
   const input = { type: message.type, text: message.text, button: message.button, audio: message.audio, photo: message.photo, message: message.id };
   const result = await step(session, input, citizenServices(deps, actor, message.from));
-  await saveSession(db, env, message.from, result.session);
+  await saveSession(db, env, message.from, { ...result.session, seenAt: new Date().toISOString() });
   for (const reply of result.replies) await send(reply);
 }
 

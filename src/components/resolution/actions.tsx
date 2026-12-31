@@ -7,6 +7,7 @@ import {IntakeBrief} from "./intake-brief";
 import {CaseFacts,DueChip,NextStep,RelatedReports,placeLabel} from "./officer-case";
 import {departmentTurn,officerTurn,overdueDays} from "@/lib/engines/related-reports";
 import {AssignWorker,departmentHeadline} from "./department-case";
+import {CitizenAdditions} from "./citizen-additions";
 import {Checklist,NoteHelpers,WorkerCard,WorkerPhoto} from "./worker-case";
 import {instructionLines} from "@/lib/engines/work-job";
 import {publicLabel} from "../citizen/public-label";
@@ -639,6 +640,7 @@ export function CaseActions({
           :"AI · "+x.reason}</p>)}
         {siteShown&&<SiteView report={row.report} t={t}/>}
       </section>}
+      <CitizenAdditions key={"added-"+row.report+row.revision} t={t} row={row}/>
       {proofFiles}
       {checkList}
       {staffNotes}
@@ -686,6 +688,7 @@ export function CaseActions({
         <h3>{t("Citizen\u2019s photo or video","नागरिक का फोटो या वीडियो","नागरिकाचा फोटो किंवा व्हिडिओ")}</h3>
         <SiteView report={row.report} t={t}/>
       </section>}
+      <CitizenAdditions key={"added-"+row.report+row.revision} t={t} row={row}/>
       {row.job&&<Checklist key={"ticks-"+row.report+row.revision} t={t} row={row} editable={false}/>}
       {proofFiles}
       {checkList}

@@ -100,6 +100,7 @@ export const resolutionRequest = z.discriminatedUnion("op", [
   z.strictObject({op:z.literal("dashboard"),history:z.boolean().optional()}),
   z.strictObject({ op: z.literal("site_view"), report }),
   z.strictObject({ op: z.literal("related"), report }),
+  z.strictObject({ op: z.literal("additions"), report }),
   z.strictObject({ op: z.literal("checklist"), report }),
   z.strictObject({ op: z.literal("tick"), report, since: z.string().max(40), done: z.array(z.number().int().min(0).max(39)).max(40) }),
   z.strictObject({ op: z.literal("link"), report, other: report, decision: z.enum(["CONFIRMED", "REJECTED"]) }),
