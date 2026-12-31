@@ -40,6 +40,7 @@ PASSTHROUGH_KEYS = (
     "SARVAM_API_KEY",
     "LANGFUSE_PUBLIC_KEY",
     "LANGFUSE_SECRET_KEY",
+    "CLERK_SECRET_KEY",
     "UPSTASH_REDIS_REST_URL",
     "UPSTASH_REDIS_REST_TOKEN",
     "NIVARAN_MEDIA_STORAGE_ENABLED",
@@ -259,6 +260,12 @@ def main() -> None:
             die("S3_ENDPOINT must start with https:// or http://")
 
     validate_pair(data, "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN")
+    if bool(setting(env, "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY")) != bool(
+        data.get("CLERK_SECRET_KEY")
+    ):
+        die(
+            "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY must be set together or both left empty"
+        )
     if data.get("UPSTASH_REDIS_REST_URL") and not is_http_url(
         data["UPSTASH_REDIS_REST_URL"]
     ):

@@ -42,12 +42,12 @@ def setting(env: dict[str, str], key: str, default: str = "") -> str:
 def hosted_demo_enabled(env: dict[str, str]) -> bool:
     """Mirror the app's explicit two-flag hosted-demo gate.
 
-    The checked-in Kubernetes ConfigMap defaults to hosted-demo for the
-    hackathon, so missing keys use the same defaults; explicit false/empty
-    values in the environment file disable the mode.
+    The checked-in Kubernetes ConfigMap defaults to standard staff password
+    auth; explicit RESOLUTION_TRAINING=hosted-demo and NIVARAN_HOSTED_DEMO=true
+    enable the 8-digit presenter-code demo.
     """
-    training = setting(env, "RESOLUTION_TRAINING", "hosted-demo")
-    hosted = setting(env, "NIVARAN_HOSTED_DEMO", "true")
+    training = setting(env, "RESOLUTION_TRAINING", "")
+    hosted = setting(env, "NIVARAN_HOSTED_DEMO", "false")
     return training == "hosted-demo" and hosted == "true"
 
 

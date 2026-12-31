@@ -8,10 +8,14 @@ data:
   NEXT_PUBLIC_BASE_URL: "https://app.example.com"
   NEXT_PUBLIC_SUPABASE_URL: "https://<project-ref>.supabase.co"
   NEXT_PUBLIC_SUPABASE_ANON_KEY: "<supabase-anon-key>"
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ""
   OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector.observability.svc.cluster.local:4318"
   OTEL_SERVICE_NAME: "nivaranos"
   LANGFUSE_BASEURL: "https://cloud.langfuse.com"
   LANGFUSE_PROJECT_ID: ""
+  LANGFUSE_SESSION_ID: ""
+  LANGFUSE_PUBLIC_TRACES: "false"
+  STAFF_SWITCHER: "false"
   # Keep false until a real queue worker consumes analysis_jobs.
   NIVARAN_ASYNC_ANALYZE: "false"
   NIVARAN_DEMO_SIMULATIONS: "false"
@@ -21,13 +25,12 @@ data:
   NEXT_PUBLIC_M3_COLLECTIVE: "true"
   NEXT_PUBLIC_M4_VILLAGE: "true"
   NEXT_PUBLIC_M5_INTELLIGENCE: "true"
-  # Enable resolution workspace. Production staff auth additionally requires
-  # Supabase Auth users linked in resolution_members.auth_user_id.
+  # Enable resolution workspace. Staff username/password accounts live in
+  # resolution_members (set via npm run staff:passwords).
   RESOLUTION_ENABLED: "true"
-  # Hackathon hosted-demo mode: requires BOTH values below plus the demo
-  # RESOLUTION_MEMBERS, RESOLUTION_CODES, RESOLUTION_DEMO_ACCESS and
-  # RESOLUTION_LOCAL_RESIDENT values in the Secret. Disable both for production
-  # staff auth.
-  RESOLUTION_TRAINING: "hosted-demo"
-  NIVARAN_HOSTED_DEMO: "true"
+  # Optional hosted presenter-code demo mode (disables username/password signin).
+  # Set BOTH RESOLUTION_TRAINING=hosted-demo and NIVARAN_HOSTED_DEMO=true only
+  # if you intentionally want the 8-digit presenter-code demo instead.
+  RESOLUTION_TRAINING: ""
+  NIVARAN_HOSTED_DEMO: "false"
   MAINTENANCE_URL: "http://nivaran-app.nivaran.svc.cluster.local/api/v1/system/maintenance"

@@ -47,6 +47,7 @@ resolve_required() {
 
 supabase_url="$(resolve_required NEXT_PUBLIC_SUPABASE_URL)"
 supabase_anon="$(resolve_required NEXT_PUBLIC_SUPABASE_ANON_KEY)"
+clerk_pk="$(setting NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY "" "${ENV_FILE}")"
 # Match render-manifests.py: use explicit NEXT_PUBLIC_BASE_URL, or derive the
 # HTTPS origin from ALB_HOST when supplied, otherwise local dev default.
 base_url="$(setting NEXT_PUBLIC_BASE_URL "" "${ENV_FILE}")"
@@ -100,6 +101,7 @@ esac
 if [ "${DRY_RUN}" = "1" ]; then
   log "DRY_RUN=1: would build ${ECR_URI}:${TAG} from ${ENV_FILE}"
   log "  build args: NEXT_PUBLIC_SUPABASE_URL (set), NEXT_PUBLIC_SUPABASE_ANON_KEY (set),"
+  log "    NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$( [ -n "${clerk_pk}" ] && printf 'set' || printf 'empty' ),"
   log "    NEXT_PUBLIC_BASE_URL=${base_url}, M2=${m2}, M3=${m3}, M4=${m4}, M5=${m5}"
   log "  would ensure ECR repository ${ECR_REPO}, push, then record the immutable digest in ${LAST_IMAGE_FILE}"
   log "Dry run complete; nothing was built or pushed."
@@ -122,6 +124,7 @@ log "Building ${ECR_URI}:${TAG} (public build args only)..."
 docker build \
   --build-arg "NEXT_PUBLIC_SUPABASE_URL=${supabase_url}" \
   --build-arg "NEXT_PUBLIC_SUPABASE_ANON_KEY=${supabase_anon}" \
+  --build-arg "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${clerk_pk}" \
   --build-arg "NEXT_PUBLIC_BASE_URL=${base_url}" \
   --build-arg "NEXT_PUBLIC_M2_PREVIEW=${m2}" \
   --build-arg "NEXT_PUBLIC_M3_COLLECTIVE=${m3}" \

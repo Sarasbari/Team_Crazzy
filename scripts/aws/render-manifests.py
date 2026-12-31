@@ -37,6 +37,8 @@ FLAG_KEYS = (
     "RESOLUTION_ENABLED",
     "RESOLUTION_TRAINING",
     "NIVARAN_HOSTED_DEMO",
+    "LANGFUSE_PUBLIC_TRACES",
+    "STAFF_SWITCHER",
 )
 
 
@@ -191,9 +193,9 @@ def main() -> None:
         if key == "RESOLUTION_ENABLED":
             default = "true"
         elif key == "RESOLUTION_TRAINING":
-            default = "hosted-demo"
-        elif key == "NIVARAN_HOSTED_DEMO":
-            default = "true"
+            default = ""
+        elif key in ("NIVARAN_HOSTED_DEMO", "LANGFUSE_PUBLIC_TRACES", "STAFF_SWITCHER"):
+            default = "false"
         value = setting(env, key, default)
         if key == "RESOLUTION_TRAINING":
             if value == "local":
@@ -208,6 +210,8 @@ def main() -> None:
     if not is_http_url(langfuse_base):
         die("LANGFUSE_BASEURL must start with https:// or http://")
     langfuse_project = setting(env, "LANGFUSE_PROJECT_ID", "")
+    langfuse_session = setting(env, "LANGFUSE_SESSION_ID", "")
+    clerk_pk = setting(env, "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "")
     otel_service = setting(env, "OTEL_SERVICE_NAME", "nivaranos")
 
     base_config = (base_dir / "configmap.yaml").read_text(encoding="utf-8")
@@ -215,8 +219,10 @@ def main() -> None:
         "NEXT_PUBLIC_BASE_URL": base_url,
         "NEXT_PUBLIC_SUPABASE_URL": supabase_url,
         "NEXT_PUBLIC_SUPABASE_ANON_KEY": supabase_anon,
+        "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY": clerk_pk,
         "LANGFUSE_BASEURL": langfuse_base,
         "LANGFUSE_PROJECT_ID": langfuse_project,
+        "LANGFUSE_SESSION_ID": langfuse_session,
         "OTEL_SERVICE_NAME": otel_service,
         "MAINTENANCE_URL": (
             f"http://nivaran-app.{args.namespace}.svc.cluster.local"
