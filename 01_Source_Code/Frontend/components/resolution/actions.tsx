@@ -27,7 +27,8 @@ import {
   type Catalog,
 } from "./model";
 import {ProofPreview} from "./completion";
-import {EvidencePanel} from "./evidence-panel";
+import {EvidencePanel,useRepairEvidence} from "./evidence-panel";
+import {photosHoldCompletion,repairAdvice,type Language} from "@/lib/engines/evidence-advice";
 import { Vault } from "./vault";
 import { Timeline } from "./citizen";
 import { Evidence,type Attachment } from "../citizen/evidence";
@@ -71,6 +72,8 @@ export function CaseActions({
   const [hours, setHours] = useState(48);
   const [outcome, setOutcome] = useState("UNKNOWN");
   const [note, setNote] = useState("");
+  // Until the officer types, the rework note follows what is wrong with the photos.
+  const [typed, setTyped] = useState(false);
   const [category, setCategory] = useState(row.category);
   const def = catalog.categories.find((c) => c.id === category)?.department;
   const [dept, setDept] = useState(def);
@@ -141,6 +144,7 @@ export function CaseActions({
     saveClips([]);setException("");setAction(a);
     dirty(!!a);
     setNote("");
+    setTyped(false);
     setCategory(row.category);
     setDept(catalog.categories.find((c) => c.id === row.category)?.department);
     setKey(crypto.randomUUID());
@@ -152,6 +156,25 @@ export function CaseActions({
     ?.filter((w) => (!row.protected || w.clearance) && desk.loads?.[w.id] !== undefined)
     .sort((a, b) => desk.loads![a.id]! - desk.loads![b.id]!);
   const suggested = choices?.[0];
+  const language = t("en", "hi", "mr") as Language;
+  const evidenceShown = (desk.role === "officer" || desk.role === "department") && !!row.job && !row.protected;
+  const evidence = useRepairEvidence(evidenceShown ? row.report : null, row.revision, language);
+  const retake = evidence.data ? repairAdvice(evidence.data, caseHeading(t, row), language).retake.join("\n").slice(0, 800) : "";
+  const written = desk.role === "officer" && action === "REWORK" && !typed ? retake : note;
+  // The officer must not complete a case before the photo comparison has had its say.
+  const comparing = action === "VERIFY" && evidence.pending;
+  async function photoHold() {
+    const fresh = await evidence.refresh();
+    if (!fresh || !photosHoldCompletion(fresh)) return "";
+    const { problems } = repairAdvice(fresh, caseHeading(t, row), language);
+    return [
+      t("Not completed.", "पूरा नहीं हुआ।", "पूर्ण झाले नाही."),
+      ...problems,
+      t("Send it back for rework, or see “Repair evidence check”. No changes saved.",
+        "दोबारा काम के लिए लौटाएँ, या “मरम्मत प्रमाण जाँच” देखें। कोई बदलाव सहेजा नहीं गया।",
+        "पुन्हा कामासाठी परत पाठवा, किंवा “दुरुस्ती पुरावा तपासणी” पाहा. कोणताही बदल जतन झाला नाही."),
+    ].join(" ");
+  }
   async function submit(quick = false) {
     if (busy) return;
     setBusy(true);
@@ -166,7 +189,7 @@ export function CaseActions({
         ...(action === "VERIFY" && Object.keys(release).length
           ? { release: Object.values(release) }
           : {}),
-        note:action==="VERIFY"&&!reviewEvidence&&!note.trim()?t("Work completed","कार्य पूर्ण","काम पूर्ण"):note,
+        note:action==="VERIFY"&&!reviewEvidence&&!written.trim()?t("Work completed","कार्य पूर्ण","काम पूर्ण"):written,
         ...(action==="VERIFY"&&release.before&&release.after?{publish:true,masks}:{}),
         ...(action === "CHECK" ? { hours, outcome } : {}),
         ...(action === "ASSIGN" ? { department: dept } : {}),
@@ -179,12 +202,9 @@ export function CaseActions({
       begin("");
       reload();
     } catch (e) {
-      const held = !quick && ["VERIFY", "UPHOLD"].includes(action) && e instanceof Error && e.message === "422";
-      setError(held
-        ? t("Not completed. See “Repair evidence check”: send unusable photos back for rework, or record why you accept a doubt. No changes saved.",
-            "पूरा नहीं हुआ। “मरम्मत प्रमाण जाँच” देखें: बेकार फ़ोटो हों तो दोबारा काम के लिए लौटाएँ, या संदेह स्वीकार करने का कारण लिखें। कोई बदलाव सहेजा नहीं गया।",
-            "पूर्ण झाले नाही. “दुरुस्ती पुरावा तपासणी” पाहा: फोटो निरुपयोगी असल्यास पुन्हा कामासाठी परत पाठवा, किंवा शंका स्वीकारण्याचे कारण नोंदवा. कोणताही बदल जतन झाला नाही.")
-        : explain(e, t));
+      // A refusal has several causes; the photos are named only when they are the cause.
+      const held = !quick && action === "VERIFY" && e instanceof Error && e.message === "422" ? await photoHold() : "";
+      setError(held || explain(e, t));
     } finally {
       setBusy(false);
     }
@@ -395,8 +415,8 @@ export function CaseActions({
                 name="note"
                 required={mustNote}
                 maxLength={800}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
+                value={written}
+                onChange={(e) => {setNote(e.target.value);setTyped(true)}}
               />
             </label>
           )}
@@ -424,10 +444,11 @@ export function CaseActions({
               />
             </>
           )}
+          {comparing&&<p role="status">{t("Checking the repair photos…","मरम्मत की फ़ोटो जाँची जा रही हैं…","दुरुस्तीचे फोटो तपासले जात आहेत…")}</p>}
           <div className="rv-flex">
             <button
               className="rv-primary"
-              disabled={busy || (action==="VERIFY"&&Object.keys(release).length===1) || (action==="SUBMIT"&&repair&&missing.length>0) || (action === "PHOTO" && !image) || (mustNote && !note.trim())}
+              disabled={busy || comparing || (action==="VERIFY"&&Object.keys(release).length===1) || (action==="SUBMIT"&&repair&&missing.length>0) || (action === "PHOTO" && !image) || (mustNote && !written.trim())}
             >
               {t("Confirm", "पुष्टि करें", "पुष्टी करा")}
             </button>
@@ -527,7 +548,7 @@ export function CaseActions({
       </dl>}
   </>;
   const proofFiles = <>
-      {(desk.role==="officer"||desk.role==="department")&&row.job&&!row.protected&&<EvidencePanel key={"evidence-"+row.report+row.revision} report={row.report} t={t}/>}
+      {evidenceShown&&<EvidencePanel key={"evidence-"+row.report+row.revision} report={row.report} job={caseHeading(t,row)} evidence={evidence} t={t}/>}
       {desk.role==="worker"&&row.photos?.length?<ProofPreview key={row.report+row.revision} row={row} t={t}/>:null}
       {row.photos?.map((p, i) => (
         <button

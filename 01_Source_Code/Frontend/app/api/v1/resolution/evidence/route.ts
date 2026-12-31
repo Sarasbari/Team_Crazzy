@@ -26,12 +26,24 @@ async function check(auth: string, op: string, input: Record<string, unknown>) {
   return data;
 }
 
+/** The kind of problem reported, so the AI can say when a photo shows something else. */
+async function jobName(rid: string): Promise<string | null> {
+  const db = getSupabaseAdmin();
+  const report = await db.from("grievances").select("category_id").eq("grievance_id", rid).maybeSingle();
+  if (!report.data?.category_id) return null;
+  const category = await db.from("category_master").select("subcategory")
+    .eq("category_id", report.data.category_id).maybeSingle();
+  return category.data?.subcategory ?? null;
+}
+
 async function assess(auth: string, rid: string, language: "en" | "hi" | "mr") {
+  // "images" checks that this officer may see the report, so it runs before anything else is read.
   const images = (await check(auth, "images", { report: rid })) as EvidenceImages;
+  const job = await jobName(rid).catch(() => null);
   const copies = await citizenCopy(images);
   // The AI's summary is shown to staff, so it is never given the citizen's name.
   const visual = await hideCitizen(getSupabaseAdmin(), [{ report: rid, text: images.complaint }])
-    .then(([complaint]) => visualComparison({ ...images, complaint: complaint! }, language))
+    .then(([complaint]) => visualComparison({ ...images, job, complaint: complaint! }, language))
     .catch(() => null);
   // Nothing is stored when there is nothing to say, so a later visit tries again.
   if (visual || copies.length)
