@@ -837,6 +837,29 @@
   width: 22px;
   min-height: 22px;
 }
+.rv-units {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 6px 14px;
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+}
+.rv-shell .rv-units label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.rv-shell .rv-units input[type="checkbox"] {
+  flex: none;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  margin: 0;
+  padding: 0;
+}
 @media (max-width: 650px) {
   .rv-focus {
     display: flex;
