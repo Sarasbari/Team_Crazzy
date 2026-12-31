@@ -1,11 +1,11 @@
 # Dependencies
-/node_modules
+node_modules/
 /.pnp
 .pnp.*
 
 # Next.js
-/.next/
-/out/
+.next/
+out/
 /build
 next-env.d.ts
 
@@ -24,9 +24,9 @@ Thumbs.db
 
 # Local Supabase / Test outputs
 /supabase/.temp
-/coverage
-/playwright-report
-/test-results
+coverage/
+playwright-report/
+test-results/
 *-test-outcome-*.md
 
 # GitNexus local knowledge graph index
@@ -80,7 +80,9 @@ __pycache__/
 # Local voice agent plan draft
 /docs/voice_agent_plan.md
 
-# Local organizer policy update packs (V2/V3/V4 and invalid fixtures)
-/data/README.txt
-/data/V[0-9]*/
-/data/invalid_V[0-9]*/
+# Leftovers of the old root layout in existing clones
+/data/
+/supabase/
+/src/
+/public/
+/docs/

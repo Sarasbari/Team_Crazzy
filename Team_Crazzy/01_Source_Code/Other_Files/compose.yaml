@@ -1,0 +1,21 @@
+# From 01_Source_Code: docker compose -f Other_Files/compose.yaml --env-file .env.local up --build
+# `env_file` below only reaches the running container. The build args are filled
+# from --env-file (or a plain .env file); without it they are empty.
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Other_Files/Dockerfile
+      args:
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+        NEXT_PUBLIC_BASE_URL: ${NEXT_PUBLIC_BASE_URL:-}
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
+    env_file:
+      - ../.env.local
+    ports:
+      - "3000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    init: true
+    restart: unless-stopped

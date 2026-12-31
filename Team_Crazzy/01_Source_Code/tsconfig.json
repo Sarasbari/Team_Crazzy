@@ -1,0 +1,53 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/lib/*": [
+        "./Backend/lib/*"
+      ],
+      "@/components/*": [
+        "./Frontend/components/*"
+      ],
+      "@/app/*": [
+        "./Frontend/app/*"
+      ],
+      "@/hooks/*": [
+        "./Frontend/hooks/*"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "Frontend/next-env.d.ts",
+    "Frontend/.next/types/**/*.ts",
+    "Frontend/.next/dev/types/**/*.ts",
+    "Frontend/.next/paper/types/**/*.ts",
+    "Frontend/.next/paper/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

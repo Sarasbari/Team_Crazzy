@@ -6,21 +6,21 @@ Policy-governed multilingual civic grievance redressal system (Next.js 16 App Ro
 
 | Folder | Role | What it holds |
 |---|---|---|
-| [CONTEXT.md](CONTEXT.md) | L1 workspace contract | Factory vs runtime boundary and verification commands |
-| [map/](map/AGENTS.md) | System Map (ICM Form 5) | Object cards, process cards, and `effects/` change-impact index |
-| [docs/](docs/CONTEXT.md) | Factory reference specs | PRD, TRD, DB DDL spec, API contract, ADRs, testing matrix |
-| `src/` | Live runtime product | Next.js App Router UI (`components/`), API handlers (`app/api/v1/`), core (`lib/`) |
-| `data/` & `supabase/` | Factory ground truth | Verified seed CSVs (`C001`–`C030`, `D001`–`D020`, `800` rows) and SQL migrations |
-| `scripts/` & `tests/` | Tools & verification | CLI seeding scripts (`scripts/`) and in-memory contract tests (`tests/`) |
+| [CONTEXT.md](Team_Crazzy/01_Source_Code/Other_Files/CONTEXT.md) | L1 workspace contract | Factory vs runtime boundary and verification commands |
+| [Other_Files/map/](Team_Crazzy/01_Source_Code/Other_Files/map/AGENTS.md) | System Map (ICM Form 5) | Object cards, process cards, and `effects/` change-impact index |
+| [reference docs](Team_Crazzy/02_Documentation/reference/CONTEXT.md) | Factory reference specs | PRD, TRD, DB DDL spec, API contract, ADRs, testing matrix |
+| `Team_Crazzy/01_Source_Code/` `Frontend/` & `Backend/` | Live runtime product | Next.js App Router UI (`Frontend/components/`), API handlers (`Frontend/app/api/v1/`), core (`Backend/lib/`). Commands run from `01_Source_Code/` |
+| `Database/data/` & `Database/supabase/` | Factory ground truth | Verified seed CSVs (`C001`–`C030`, `D001`–`D020`, `800` rows) and SQL migrations |
+| `Other_Files/scripts/` & `Other_Files/tests/` | Tools & verification | CLI seeding scripts (`Other_Files/scripts/`) and in-memory contract tests (`Other_Files/tests/`) |
 
 ## Route by task
 
 | If you are… | Open first | Then check |
 |---|---|---|
-| Starting cold or navigating codebase | [CONTEXT.md](CONTEXT.md) | [map/AGENTS.md](map/AGENTS.md) |
-| Changing a type, API route, or engine | [map/effects/CONTEXT.md](map/effects/CONTEXT.md) | Cited object/process cards + `src/` files |
-| Checking architecture, schema, or policy rules | [docs/CONTEXT.md](docs/CONTEXT.md) | [docs/_index.md](docs/_index.md) |
-| Verifying before finishing work | `npm run typecheck`, `npm run lint`, `npm test` | `python -I map/_tools/links.py .` |
+| Starting cold or navigating codebase | [CONTEXT.md](Team_Crazzy/01_Source_Code/Other_Files/CONTEXT.md) | [Other_Files/map/AGENTS.md](Team_Crazzy/01_Source_Code/Other_Files/map/AGENTS.md) |
+| Changing a type, API route, or engine | [Other_Files/map/effects/CONTEXT.md](Team_Crazzy/01_Source_Code/Other_Files/map/effects/CONTEXT.md) | Cited object/process cards + `Frontend/` and `Backend/` files |
+| Checking architecture, schema, or policy rules | [reference/CONTEXT.md](Team_Crazzy/02_Documentation/reference/CONTEXT.md) | [reference/_index.md](Team_Crazzy/02_Documentation/reference/_index.md) |
+| Verifying before finishing work | `npm run typecheck`, `npm run lint`, `npm test` | `python -I Other_Files/map/_tools/links.py .` |
 
 <!-- BEGIN:nextjs-agent-rules -->
 
