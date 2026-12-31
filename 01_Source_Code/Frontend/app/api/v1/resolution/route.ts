@@ -74,8 +74,9 @@ export async function POST(request: NextRequest) {
     const local = training();
     const {session,role,cookie,scope,sharedDomain}=portalSession(request);
     // A desk port belongs to one role: changing role there means signing in at that desk.
+    // A department head may still move between their own departments.
     const citizenOps=["demo_intake","comparison","track","enroll","respond","subscribe"];
-    if(role&&op==="switch")return reply({},403);
+    if(role&&role!=="department"&&op==="switch")return reply({},403);
     if(role&&op==="outcomes")params.source="LIVE";
     if(op==="draft"){
       if(body.notices){
@@ -188,6 +189,12 @@ export async function POST(request: NextRequest) {
     const citizen = citizenOps.includes(op);
     const secret = citizen ? request.headers.get("x-receipt-token") : session;
     if (!secret || !/^[a-f0-9]{64}$/.test(secret)) return reply({}, 401);
+    // The database keeps a head on department rows of their own sign-in.
+    if (role && body.op === "switch") {
+      const { data, error } = await getSupabaseAdmin().rpc("staff_switch", { p_auth: digest(secret), p_member: body.member });
+      if (error) throw error;
+      return reply(data);
+    }
     if (body.op === "account") {
       const { data, error } = await getSupabaseAdmin().rpc("staff_account", { p_auth: digest(secret), p_input: input });
       if (error) throw error;

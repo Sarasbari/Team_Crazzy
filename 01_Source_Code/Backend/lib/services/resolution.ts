@@ -163,13 +163,14 @@ export const resolutionRequest = z.discriminatedUnion("op", [
   // The database decides who may do each of these, from the signed-in session.
   z.strictObject({
     op: z.literal("account"),
-    action: z.enum(["mine", "change", "list", "create", "reset"]),
+    action: z.enum(["mine", "change", "list", "create", "reset", "departments"]),
     current: z.string().max(72).optional(),
     password: z.string().min(8).max(72).optional(),
     username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,31}$/).optional(),
     person: z.string().trim().min(3).max(80).optional(),
     role: z.enum(["officer", "department", "worker"]).optional(),
     department: z.string().regex(/^D\d{3}$/).optional(),
+    departments: z.array(z.string().regex(/^D\d{3}$/)).min(1).max(40).optional(),
     member: membership.optional(),
   }),
   z.strictObject({
