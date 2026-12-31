@@ -260,11 +260,11 @@ test("hosted demo gates presenter login, role switch, synthetic source and demo 
     assert.equal(login.status, 200);
     assert.deepEqual(await login.json(), { role: "officer" });
     const setCookie = login.headers.get("set-cookie") ?? "";
-    assert.match(setCookie, /nivaran_staff=[a-f0-9]{64}/);
+    assert.match(setCookie, /nivaran_desk=[a-f0-9]{64}/);
     assert.match(setCookie, /HttpOnly/i);
     assert.match(setCookie, /Path=\/api\/v1\/resolution/i);
     assert.doesNotMatch(setCookie, /;\s*Secure\b/i);
-    const token = /nivaran_staff=([a-f0-9]{64})/.exec(setCookie)?.[1];
+    const token = /nivaran_desk=([a-f0-9]{64})/.exec(setCookie)?.[1];
     assert.ok(token);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]?.fn, "resolution_workspace");
@@ -285,7 +285,7 @@ test("hosted demo gates presenter login, role switch, synthetic source and demo 
     // Switching persona with an existing session may omit the presenter code.
     const switched = await post(
       { op: "login", member: other },
-      { cookie: `nivaran_staff=${token}` },
+      { cookie: `nivaran_desk=${token}` },
     );
     assert.equal(switched.status, 200);
     assert.deepEqual(
