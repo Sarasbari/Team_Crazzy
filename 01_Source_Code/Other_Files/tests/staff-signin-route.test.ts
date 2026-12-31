@@ -91,6 +91,30 @@ test("a desk cannot be changed into another role's desk", async () => {
   assert.equal(calls.length, 0);
 });
 
+test("a department desk moves between the signed-in head's departments", async () => {
+  calls.length = 0;
+  answer = {};
+  const cookie = "nivaran_desk_department=" + "a".repeat(64);
+  const member = "12345678-1234-4123-8123-123456789012";
+  const response = await send({ op: "switch", member }, "127.0.0.1:3202", cookie);
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls.map((c) => c.fn), ["staff_switch"]);
+  assert.equal(calls[0]!.args.p_member, member);
+  assert.match(String(calls[0]!.args.p_auth), /^[a-f0-9]{64}$/);
+});
+
+test("the administrator's department choice reaches the database as sent", async () => {
+  calls.length = 0;
+  answer = { member: "12345678-1234-4123-8123-123456789012" };
+  const cookie = "nivaran_desk_admin=" + "a".repeat(64);
+  const response = await send(
+    { op: "account", action: "departments", member: answer.member, departments: ["D002", "D003"] },
+    "127.0.0.1:3204", cookie);
+  assert.equal(response.status, 200);
+  assert.equal(calls[0]!.fn, "staff_account");
+  assert.deepEqual((calls[0]!.args.p_input as { departments: string[] }).departments, ["D002", "D003"]);
+});
+
 test("an old access key for another role is refused at this desk", async () => {
   calls.length = 0;
   answer = { role: "worker" };

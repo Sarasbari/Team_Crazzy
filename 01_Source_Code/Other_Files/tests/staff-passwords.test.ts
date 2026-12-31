@@ -41,6 +41,21 @@ test("accounts are found in this database by name and role, whatever ids the key
   assert.throws(() => matchAccounts([{ person: "Mira", role: "officer" }], [...live, { ...live[0]!, id: "live-4" }]), /Mira/);
 });
 
+test("a head with several departments is one account: the row that holds the sign-in", () => {
+  const rows = [
+    { id: "extra", person: "Lead D002", role: "department", active: true, login: false },
+    { id: "main", person: "Lead D002", role: "department", active: false, login: true },
+  ];
+  assert.deepEqual(matchAccounts([{ person: "Lead D002", role: "department" }], rows), [
+    { member: "main", person: "Lead D002", role: "department" },
+  ]);
+  // Without a sign-in anywhere there is still nothing to tell two rows apart.
+  assert.throws(() => matchAccounts([{ person: "Lead D002", role: "department" }],
+    rows.map((r) => ({ ...r, active: true, login: false }))), /Lead D002/);
+  assert.throws(() => matchAccounts([{ person: "Lead D002", role: "department" }],
+    [{ ...rows[0]!, active: false }]), /Lead D002/);
+});
+
 test("every account without a password gets its own, saved beside its username", async () => {
   const run = fake();
   const made = await issueLogins(accounts, [], run.deps);
