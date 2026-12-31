@@ -124,13 +124,40 @@ async function post(to: string, content: Record<string, unknown>, env: Env, fetc
   throw new Error(`WhatsApp HTTP ${response.status} code ${failure?.error?.code ?? "unknown"}`);
 }
 
+/** Puts a JPEG on Meta's servers so that a message can show it. */
+async function uploadImage(image: string, env: Env, fetcher: Fetcher): Promise<string> {
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", "image/jpeg");
+  form.append("file", new Blob([new Uint8Array(Buffer.from(image, "base64"))], { type: "image/jpeg" }), "photo.jpg");
+  const version = env.WHATSAPP_API_VERSION || "v23.0";
+  const response = await fetcher(`https://graph.facebook.com/${version}/${env.WHATSAPP_PHONE_NUMBER_ID}/media`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${env.WHATSAPP_TOKEN}` },
+    body: form,
+    signal: AbortSignal.timeout(MEDIA_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`WhatsApp media HTTP ${response.status}`);
+  return z.object({ id: z.string().min(1) }).parse(await response.json()).id;
+}
+
 /** Sends a reply, splitting text that is too long for one message or for a button body. */
 export async function sendReply(
   to: string,
-  reply: { text: string; quote?: string; buttons?: { id: string; title: string }[] },
+  reply: { text: string; quote?: string; image?: string; buttons?: { id: string; title: string }[] },
   env: Env,
   fetcher: Fetcher = fetch,
 ): Promise<void> {
+  if (reply.image) {
+    // A photo that cannot be sent must not hold back the question that follows it.
+    try {
+      const id = await uploadImage(reply.image, env, fetcher);
+      await post(to, { type: "image", image: { id, caption: reply.text } }, env, fetcher);
+    } catch {
+      await post(to, { type: "text", text: { body: reply.text + " (photo unavailable)" } }, env, fetcher);
+    }
+    return;
+  }
   const fits = !!reply.buttons?.length && reply.text.length <= BUTTON_BODY_LIMIT;
   if (!fits) {
     for (let at = 0; at < reply.text.length; at += TEXT_LIMIT) {

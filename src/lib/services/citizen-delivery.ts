@@ -90,6 +90,12 @@ async function sendEmail(message: OutboundMessage, env: Env): Promise<void> {
 }
 
 async function sendWhatsApp(message: OutboundMessage, env: Env): Promise<void> {
+  // Someone who chatted in the last day gets the news in the chat itself, which
+  // needs no approved template.
+  if (message.audience !== "OFFICER" && env.BOT_RECEIPT_KEY) {
+    const { sendChatNotice } = await import("@/lib/bot/notices");
+    if (await sendChatNotice(message, env)) return;
+  }
   const version = env.WHATSAPP_API_VERSION || "v23.0";
   const language = message.language?.startsWith("mr") ? "mr" : message.language?.startsWith("hi") ? "hi" : "en";
   const response = await fetch(`https://graph.facebook.com/${version}/${env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {

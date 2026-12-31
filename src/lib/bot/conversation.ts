@@ -11,12 +11,14 @@ import { appendAnswer, isFinish, reportLabels, reportOptions, reportQuestions, t
 import { splitIssues } from "../engines/split-issues";
 import { suggestCategory } from "../engines/suggest-category";
 import { catalogLabel } from "../i18n/catalog";
-import { SHOWN, choices, isStatusCommand, statusReplies, type CitizenAction, type FiledRef, type Tracked } from "./status";
+import type { CaseHistory, CitizenAction, FiledRef, RepairPhoto, Tracked } from "./status";
+import { isCancel, remember, say, trackingStep, translator, westernDigits, type Result } from "./tracking";
 
 export type { Tracked };
+export { remember };
 
 export type Lang = "en" | "hi" | "mr";
-export type Stage = "language" | "name" | "village" | "taluka" | "address" | "describe" | "category" | "place" | "photo" | "confirm" | "note";
+export type Stage = "language" | "name" | "village" | "taluka" | "address" | "describe" | "category" | "place" | "photo" | "confirm" | "note" | "add" | "rate" | "code";
 
 export interface Input {
   type: string;
@@ -48,6 +50,8 @@ export interface Reply {
   text: string;
   /** Id of an earlier message to show this reply against. */
   quote?: string;
+  /** JPEG as base64, sent with the text as its caption. */
+  image?: string;
   buttons?: { id: string; title: string }[];
 }
 export interface Profile {
@@ -91,12 +95,22 @@ export interface Services {
   categories: () => Promise<{ id: string; name: string }[]>;
   /** Null when the model cannot or must not help; the fixed questions are used. */
   draft: (text: string, language: Lang, previous: string) => Promise<Draft | null>;
-  file: (filing: Filing) => Promise<{ report: string; droppedPhotos?: boolean }>;
+  /** `alerts` says the phone was signed up for updates on the report. */
+  file: (filing: Filing) => Promise<{ report: string; droppedPhotos?: boolean; alerts?: boolean }>;
   /** Compares a photo with the problem described. Null when it cannot. */
   checkPhoto: (media: string, category: string, text: string, language: Lang) => Promise<PhotoCheck | null>;
   /** Null when the report is not yet on an officer's desk. */
   track: (ref: FiledRef) => Promise<Tracked | null>;
   respond: (ref: FiledRef, action: CitizenAction, note?: string) => Promise<void>;
+  history: (ref: FiledRef) => Promise<CaseHistory>;
+  /** Released before and after photos; empty when there are none. */
+  photos: (ref: FiledRef) => Promise<RepairPhoto[]>;
+  /** Adds a note or a photo (by media id) to an open report. */
+  add: (ref: FiledRef, detail: { note?: string; photo?: string }) => Promise<void>;
+  rate: (ref: FiledRef, stars: number) => Promise<void>;
+  alerts: (ref: FiledRef, on: boolean) => Promise<void>;
+  /** A report filed elsewhere, proven by its private code; null when they do not match. */
+  link: (report: string, code: string) => Promise<FiledRef | null>;
   /** Null when the note could not be turned into text. */
   transcribe: (media: string, language: Lang) => Promise<{ text: string; protected: boolean } | null>;
 }
@@ -116,8 +130,10 @@ export interface Session {
   photos?: Photo[];
   /** Reports filed from this chat, newest first. */
   reports?: FiledRef[];
-  /** The reply to an officer now being written. */
-  replying?: { report: string; action: CitizenAction; from: Pick<Session, "stage" | "prompt"> };
+  /** The filed report the chat has stepped aside to deal with. */
+  replying?: { report: string; action?: CitizenAction; from: Pick<Session, "stage" | "prompt"> };
+  /** When the person last wrote; free messages are allowed for 24 hours after it. */
+  seenAt?: string;
   /** Set when the draft holds more than one problem. */
   issues?: Part[];
   /** Idempotency key of the current draft; a retry must reuse it. */
@@ -128,8 +144,6 @@ export interface Session {
 const LIMIT = 5000;
 const TITLE_LIMIT = 20;
 const MAX_PHOTOS = 5;
-const REMEMBERED_REPORTS = 10;
-const NOTE_LIMIT = 500;
 const GREETING = /^(hi+|hello|hey|start|नमस्कार|नमस्ते|हाय|हॅलो)[.!। ]*$/iu;
 const LANGUAGES: Record<string, Lang> = { "1": "mr", मराठी: "mr", marathi: "mr", "2": "hi", हिंदी: "hi", hindi: "hi", "3": "en", english: "en" };
 
@@ -137,10 +151,8 @@ export const newSession = (): Session => ({
   stage: "language", text: "", turns: [], prompt: "", options: [], skipped: [], answered: false, profile: {},
 });
 
-const translator = (lang: Lang = "en"): Translate => (en, hi, mr) => (lang === "mr" ? mr : lang === "hi" ? hi : en);
 const short = (title: string) => (title.length > TITLE_LIMIT ? title.slice(0, TITLE_LIMIT - 1).trimEnd() + "…" : title);
 const stamp = () => new Date().toISOString();
-const digits = (value: string) => value.replace(/[०-९]/g, (d) => String("०१२३४५६७८९".indexOf(d)));
 /** Forgets the draft. Photos are kept by `startPrompt` unless the citizen cancels. */
 const clearDraft = (session: Session): Session =>
   ({ ...session, stage: "describe", text: "", turns: [], prompt: "", options: [], skipped: [], answered: false, category: undefined, issues: undefined, key: undefined, private: undefined, photos: undefined });
@@ -150,10 +162,6 @@ const languageMenu: Reply = {
   text: "नमस्कार! मी निवारण सहाय्यक.\nनमस्ते! मैं निवारण सहायक हूँ।\nHello! I am the Nivaran assistant.\n\nभाषा निवडा · भाषा चुनें · Choose a language",
   buttons: [{ id: "lang:mr", title: "मराठी" }, { id: "lang:hi", title: "हिंदी" }, { id: "lang:en", title: "English" }],
 };
-
-type Result = { session: Session; replies: Reply[] };
-const say = (session: Session, ...replies: (Reply | string)[]): Result =>
-  ({ session, replies: replies.map((r) => (typeof r === "string" ? { text: r } : r)) });
 
 function startPrompt(session: Session): Result {
   const t = translator(session.lang);
@@ -444,7 +452,7 @@ async function profileStep(session: Session, value: string, services: Services):
       : say({ ...session, stage: "taluka", profile }, talukas);
   }
   if (session.stage === "taluka") {
-    const taluka = NANDED_TALUKAS[Number(digits(value)) - 1] ??
+    const taluka = NANDED_TALUKAS[Number(westernDigits(value)) - 1] ??
       NANDED_TALUKAS.find((name) => name.toLowerCase() === value.toLowerCase());
     return taluka
       ? say({ ...session, stage: "address", profile: { ...session.profile, taluka } }, questions.address)
@@ -468,60 +476,6 @@ async function afterLanguage(session: Session, services: Services): Promise<Resu
   return say({ ...clearDraft(session), photos: session.photos, stage: "name", profile: {} }, `${intro}\n\n${name}`);
 }
 
-async function showStatus(session: Session, services: Services): Promise<Result> {
-  const t = translator(session.lang);
-  const refs = (session.reports ?? []).slice(0, SHOWN);
-  if (!refs.length) {
-    return say(session, t(
-      "There are no reports from this chat yet. Describe a problem to file one.",
-      "इस चैट से अभी कोई शिकायत दर्ज नहीं है। समस्या लिखें।",
-      "या चॅटमधून अजून कोणतीही तक्रार नाही. समस्या लिहा.",
-    ));
-  }
-  const categories = await services.categories();
-  const rows = await Promise.all(refs.map(async (ref) => ({ ref, row: await services.track(ref) })));
-  return say(session, ...statusReplies(t, rows, (id) => categories.find((c) => c.id === id)?.name ?? id));
-}
-
-/** Where the chat was before a reply to an officer began. */
-const resume = (session: Session): Session =>
-  ({ ...session, ...(session.stage === "note" ? session.replying!.from : {}), replying: undefined });
-
-/** Sends the citizen's answer to the officer, then returns to where the chat was. */
-async function reply(session: Session, ref: FiledRef, action: CitizenAction, services: Services, note?: string): Promise<Result> {
-  const t = translator(session.lang);
-  const back = resume(session);
-  try {
-    await services.respond(ref, action, note);
-  } catch {
-    return say(back, t(
-      `Could not send that. ${ref.report} may have moved on; type status to check.`,
-      `भेजा नहीं जा सका। ${ref.report} की स्थिति बदली हो सकती है; status भेजें।`,
-      `पाठवता आले नाही. ${ref.report} ची स्थिती बदलली असू शकते; status पाठवा.`,
-    ));
-  }
-  return say(back, action === "CONFIRM"
-    ? t(`Thank you. ${ref.report} is confirmed as fixed.`, `धन्यवाद। ${ref.report} के ठीक होने की पुष्टि हुई।`, `धन्यवाद. ${ref.report} दुरुस्त झाल्याची पुष्टी झाली.`)
-    : t(`Sent to the officer for ${ref.report}.`, `${ref.report} के लिए अधिकारी को भेज दिया।`, `${ref.report} साठी अधिकाऱ्याला पाठवले.`));
-}
-
-/** A tap on one of the status buttons. */
-async function chooseReply(session: Session, button: string, services: Services): Promise<Result> {
-  const t = translator(session.lang);
-  const [kind, report] = button.split(":");
-  const ref = session.reports?.find((r) => r.report === report);
-  const row = ref ? await services.track(ref) : null;
-  const can = row ? choices(row) : {};
-  if (ref && kind === "fix" && can.confirm) return reply(session, ref, "CONFIRM", services);
-  const action = kind === "answer" && can.answer ? "CLARIFY" : kind === "unfixed" ? can.unresolved : undefined;
-  if (!ref || !action) return showStatus(session, services);
-  const question = action === "CLARIFY"
-    ? t("Type or speak your answer.", "अपना जवाब लिखें या बोलें।", "तुमचे उत्तर लिहा किंवा बोला.")
-    : t("What is still wrong? Type or speak.", "अभी क्या ठीक नहीं है? लिखें या बोलें।", "अजून काय बरोबर नाही? लिहा किंवा बोला.");
-  const { stage, prompt } = resume(session);
-  return say({ ...session, stage: "note", replying: { report: ref.report, action, from: { stage, prompt } }, prompt: question }, question);
-}
-
 export async function step(session: Session, input: Input, services: Services): Promise<Result> {
   const value = (input.text ?? "").trim();
   const button = input.button ?? "";
@@ -541,6 +495,9 @@ export async function step(session: Session, input: Input, services: Services): 
   const t = translator(session.lang);
 
   if (input.audio) return listen(session, input.audio, services);
+  const aside = await trackingStep(session, input, services);
+  if ("done" in aside) return aside.done;
+  session = aside.session;
   if (input.photo) return addPhoto(session, input, services);
   if (!button && !value) {
     return say(session, t(
@@ -549,18 +506,7 @@ export async function step(session: Session, input: Input, services: Services): 
       "मला लिहिलेले संदेश, व्हॉइस नोट आणि फोटो समजतात. व्हिडिओ अजून नाही. कृपया लिहा किंवा बोला.",
     ));
   }
-  if (!SIGN_UP.includes(session.stage)) {
-    if (/^(fix|unfixed|answer):/.test(button)) return chooseReply(session, button, services);
-    if (!button && isStatusCommand(value)) return showStatus(session, services);
-  }
-  const cancels = button === "cancel" || /^(cancel|रद्द|रद्द करा|रद्द करें)$/iu.test(value);
-  if (session.stage === "note") {
-    const ref = session.reports?.find((r) => r.report === session.replying?.report);
-    // Cancelling a reply leaves the unfinished report alone.
-    if (cancels || !ref) return say(resume(session), t("Not sent.", "नहीं भेजा।", "पाठवले नाही."));
-    if (value.length < 3) return say(session, session.prompt);
-    return reply(session, ref, session.replying!.action, services, value.slice(0, NOTE_LIMIT));
-  }
+  const cancels = button === "cancel" || isCancel(value);
   if (cancels) {
     const cancelled = t("Draft cancelled.", "मसौदा रद्द किया।", "मसुदा रद्द केला.");
     // During sign-up this asks for the name again rather than skipping it.
@@ -585,7 +531,7 @@ export async function step(session: Session, input: Input, services: Services): 
 
   if (session.stage === "photo") {
     const open = session.issues!.flatMap((part, i) => (part.report ? [] : [i]));
-    const chosen = button.startsWith("part:") ? Number(button.slice(5)) : open[Number(digits(value)) - 1];
+    const chosen = button.startsWith("part:") ? Number(button.slice(5)) : open[Number(westernDigits(value)) - 1];
     const at = session.photos!.findIndex((photo) => photo.part === undefined);
     const photos = chosen !== undefined && open.includes(chosen)
       ? session.photos!.map((photo, i) => (i === at ? { ...photo, part: chosen } : photo))
@@ -612,7 +558,7 @@ export async function step(session: Session, input: Input, services: Services): 
   }
   if (session.stage === "category") {
     const categories = await services.categories();
-    const picked = categories[Number(digits(value)) - 1];
+    const picked = categories[Number(westernDigits(value)) - 1];
     return picked ? summary({ ...session, category: picked.id }, picked.name, services) : review({ ...session, category: undefined }, services);
   }
   // A greeting with nothing written is not a report.
@@ -632,7 +578,7 @@ export async function step(session: Session, input: Input, services: Services): 
 async function listen(session: Session, media: string, services: Services): Promise<Result> {
   const t = translator(session.lang);
   // Names, addresses and list numbers are easy to mishear and hard to correct.
-  if (session.stage !== "describe" && session.stage !== "note") {
+  if (!["describe", "note", "add"].includes(session.stage)) {
     const notice = t(
       "Please type or tap this answer. Voice notes work when you describe a problem.",
       "यह जवाब लिखें या बटन दबाएँ। वॉइस नोट समस्या बताते समय काम करता है।",
@@ -650,6 +596,14 @@ async function listen(session: Session, media: string, services: Services): Prom
       "I could not hear that. Send a voice note under 30 seconds, or type it.",
       "सुनाई नहीं दिया। 30 सेकंड से छोटा वॉइस नोट भेजें या लिखें।",
       "ऐकू आले नाही. 30 सेकंदांपेक्षा लहान व्हॉइस नोट पाठवा किंवा लिहा.",
+    ));
+  }
+  // Protected dictation is never added to a report that is already filed.
+  if (session.stage === "add" && heard!.protected) {
+    return say(session, t(
+      "That sounds private, so it was not added. Please send it as a new report.",
+      "यह निजी लगता है, इसलिए नहीं जोड़ा गया। इसे नई शिकायत के रूप में भेजें।",
+      "हे खाजगी वाटते, म्हणून जोडले नाही. कृपया नवीन तक्रार म्हणून पाठवा.",
     ));
   }
   const hidden = heard!.protected || reportFields(text).restricted;
@@ -687,21 +641,26 @@ const filing = (session: Session, key: string, body: string, category: string, p
   };
 };
 
-export const remember = (session: Session, filed: FiledRef[]): Session =>
-  ({ ...session, reports: [...filed, ...(session.reports ?? [])].slice(0, REMEMBERED_REPORTS) });
-
-function registered(session: Session, reports: string[], droppedPhotos = false): Result {
+function registered(session: Session, reports: string[], droppedPhotos = false, alerts: string[] = []): Result {
   const t = translator(session.lang);
   const ids = reports.join(", ");
   const check = t("Type status to see progress.", "प्रगति देखने के लिए status भेजें।", "प्रगती पाहण्यासाठी status पाठवा.");
   const dropped = droppedPhotos
     ? `\n\n${t("Photos are not kept for private reports.", "निजी शिकायतों के साथ फ़ोटो नहीं रखे जाते।", "खाजगी तक्रारींसोबत फोटो ठेवले जात नाहीत.")}`
     : "";
-  return say(clearDraft(session), t(
+  const text = t(
     `Registered.\nReceipt ID: ${ids}\n\nAn officer will review it. To report another problem, just type it.`,
     `दर्ज हो गया।\nरसीद आईडी: ${ids}\n\nअधिकारी इसकी जाँच करेंगे। दूसरी समस्या के लिए बस लिखें।`,
     `नोंद झाली.\nपावती क्रमांक: ${ids}\n\nअधिकारी तपासणी करतील. दुसरी समस्या असल्यास फक्त लिहा.`,
-  ) + ` ${check}` + dropped);
+  ) + ` ${check}` + dropped;
+  if (!alerts.length) return say(clearDraft(session), text);
+  return say(clearDraft(session), {
+    text: `${text}\n\n${t("Send you updates on this chat?", "क्या इस चैट पर सूचनाएँ भेजूँ?", "या चॅटवर सूचना पाठवू का?")}`,
+    buttons: [
+      { id: "alerts:on:" + alerts.join(","), title: t("Yes", "हाँ", "हो") },
+      { id: "alerts:off:" + alerts.join(","), title: t("No", "नहीं", "नाही") },
+    ],
+  });
 }
 
 function notSent(session: Session, reports: string[]): Result {
@@ -715,9 +674,9 @@ function notSent(session: Session, reports: string[]): Result {
 
 async function send(session: Session, services: Services): Promise<Result> {
   try {
-    const { report, droppedPhotos } = await services.file(filing(session, session.key!, session.text, session.category!));
+    const { report, droppedPhotos, alerts } = await services.file(filing(session, session.key!, session.text, session.category!));
     const filed = remember(session, [{ report, key: session.key!, category: session.category! }]);
-    return registered(filed, [report], droppedPhotos);
+    return registered(filed, [report], droppedPhotos, alerts ? [report] : []);
   } catch {
     return notSent(session, []);
   }
@@ -729,16 +688,19 @@ async function sendAll(session: Session, services: Services): Promise<Result> {
   const reports = () => issues.flatMap((part) => part.report ?? []);
   let dropped = false;
   const filed: FiledRef[] = [];
+  const alerts: string[] = [];
   for (const [i, part] of issues.entries()) {
     if (part.report) continue;
     try {
-      const { report, droppedPhotos } = await services.file(filing(session, `${session.key}:${i}`, part.body, part.category, i));
-      dropped ||= !!droppedPhotos;
+      const result = await services.file(filing(session, `${session.key}:${i}`, part.body, part.category, i));
+      const { report } = result;
+      if (result.alerts) alerts.push(report);
+      dropped ||= !!result.droppedPhotos;
       issues = issues.map((other, j) => (j === i ? { ...other, report } : other));
       filed.push({ report, key: `${session.key}:${i}`, category: part.category });
     } catch {
       return notSent(remember({ ...session, issues }, filed), reports());
     }
   }
-  return registered(remember(session, filed), reports(), dropped);
+  return registered(remember(session, filed), reports(), dropped, alerts);
 }
