@@ -14,6 +14,12 @@ function fake(options: { complete?: boolean; draft?: Services["draft"]; fail?: b
     checkPhoto: async () => null,
     track: async () => null,
     respond: async () => {},
+    history: async () => ({ rating: null, escalations: [] }),
+    photos: async () => [],
+    add: async () => {},
+    rate: async () => {},
+    alerts: async () => {},
+    link: async () => null,
     categories: async () => [{ id: "C001", name: "Potholes or damaged roads" }, { id: "C009", name: "Streetlight failure" }],
     draft: options.draft ?? (async () => null),
     file: async (filing) => {

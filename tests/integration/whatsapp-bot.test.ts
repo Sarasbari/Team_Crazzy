@@ -6,6 +6,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PGlite } from "@electric-sql/pglite";
 
 import { openCall } from "@/lib/bot/call";
+import { sendChatNotice } from "@/lib/bot/notices";
 import { handleMessage } from "@/lib/bot/handler";
 import type { Reply } from "@/lib/bot/conversation";
 import { digest } from "@/lib/auth/receipt";
@@ -20,6 +21,9 @@ const RPC: Record<string, string[]> = {
   save_contact: ["p_id", "p_hash", "p_email", "p_phone"],
   claim_citizen_messages: ["p_limit"],
   save_citizen_case: ["p_owner", "p_case", "p_digest"],
+  escalation_check: ["p_auth", "p_op", "p_input"],
+  citizen_case_action: ["p_auth", "p_op", "p_input"],
+  staff_case_additions: ["p_auth", "p_report"],
 };
 
 /** Just enough of the Supabase client, run against the in-memory database. */
@@ -256,4 +260,166 @@ test("a phone call files a report that WhatsApp can then track", async (t) => {
   await whatsapp(undefined, "lang:en");
   await whatsapp("status");
   assert.ok(replies.some((reply) => reply.text.includes(report)), "listed in the WhatsApp chat");
+});
+
+test("a filed report is followed, added to, updated and rated from the chat", async (t) => {
+  const f = await resolutionFixture();
+  t.after(() => f.db.close());
+  const stub = client(f.db);
+  const hook = process.env.NIVARAN_ENABLE_TEST_DB_HOOK;
+  process.env.NIVARAN_ENABLE_TEST_DB_HOOK = "true";
+  setSupabaseAdminForTest(stub.db);
+  t.after(() => {
+    setSupabaseAdminForTest(null);
+    if (hook === undefined) delete process.env.NIVARAN_ENABLE_TEST_DB_HOOK;
+    else process.env.NIVARAN_ENABLE_TEST_DB_HOOK = hook;
+  });
+  const query = async <T = Record<string, unknown>>(sql: string, params: unknown[] = []) =>
+    (await f.db.query<T>(sql, params)).rows;
+
+  // Its own number: the chat caches which account a number belongs to.
+  const phone = "919765432109";
+  const env = {
+    BOT_RECEIPT_KEY: "k".repeat(32), RESOLUTION_ENABLED: "true",
+    WHATSAPP_TOKEN: "t".repeat(40), WHATSAPP_PHONE_NUMBER_ID: "1234567",
+  };
+  const picture = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: "#555" } }).jpeg().toBuffer());
+  const overrides = {
+    db: stub.db,
+    analyze: async () => {},
+    fetcher: (async (url: string | URL) => String(url).startsWith("https://graph.facebook.com/")
+      ? Response.json({ url: "https://lookaside.fbsbx.com/x", mime_type: "image/jpeg" })
+      : new Response(picture)) as typeof fetch,
+    transcribe: async () => null,
+  };
+  let replies: Reply[] = [];
+  const message = async (input: { text?: string; button?: string; photo?: string }) => {
+    replies = [];
+    await handleMessage(
+      { id: randomUUID(), from: phone, type: input.photo ? "image" : input.button ? "interactive" : "text", ...input },
+      env, async (reply) => void replies.push(reply), overrides,
+    );
+    return replies.map((r) => r.text).join("\n");
+  };
+  const send = (text: string) => message({ text });
+  const tap = (button: string) => message({ button });
+  const buttons = () => replies.flatMap((r) => r.buttons?.map((b) => b.id) ?? []);
+
+  for (const text of ["hi"]) await send(text);
+  await tap("lang:en");
+  for (const text of ["Asha Patil", "Vazirabad", "House 4, main road", "pothole in the road near Vazirabad since three days", "done"]) await send(text);
+  const report = /GRV-\d+/.exec(await tap("send"))![0];
+  assert.deepEqual(buttons(), [`alerts:on:${report}`, `alerts:off:${report}`]);
+
+  // Its steps so far.
+  const progress = await send(report.toLowerCase());
+  assert.match(progress, /✅ Received/);
+  assert.match(progress, /⬜ Work started/);
+  assert.match(progress, /Due by/);
+  assert.deepEqual(buttons(), [`add:${report}`]);
+
+  // A note and a photo are added; asking for status ends adding.
+  await tap(`add:${report}`);
+  assert.match(await send("It is getting deeper every day"), /Added to/);
+  assert.match(await message({ photo: "999" }), /Added to/);
+  await send("status");
+  await send("there is a big pothole");
+  assert.equal((await query("select 1 from case_additions where report=$1", [report])).length, 2);
+  assert.equal((await query("select 1 from staff_messages where report=$1 and kind='CITIZEN_ADDED'", [report])).length, 2);
+  await tap("cancel");
+
+  const login = async (person: string) => {
+    const id = f.members.find((m) => m.person === person)!.id;
+    const session = digest(randomUUID());
+    await f.rpc(digest(f.codes[id]!), "login", { member: id, session });
+    return session;
+  };
+  const officer = await login("Mira");
+  const lead = await login("Lead D001");
+  const crew = await login("Crew D001");
+  const added = async (session: string) => (await query<{ v: { items: { note: string | null; photo: string | null }[]; rating: number | null } }>(
+    "select staff_case_additions($1,$2) v", [session, report]))[0]!.v;
+  const seen = await added(officer);
+  assert.deepEqual(seen.items.map((i) => [i.note, !!i.photo]), [["It is getting deeper every day", false], [null, true]]);
+  await assert.rejects(added(lead), "not this department's case yet");
+  await assert.rejects(added(crew), "field workers do not see citizen additions");
+
+  // Officer and department move it on; each big step queues a chat notice.
+  const citizenHash = (await query<{ receipt_hash: string }>("select receipt_hash from grievances where grievance_id=$1", [report]))[0]!.receipt_hash;
+  const act = async (who: string, action: string, params: Record<string, unknown> = {}) => {
+    const { revision } = await f.rpc(citizenHash, "track", { report });
+    return f.rpc(who, "command", { report, key: randomUUID(), revision, action, note: "Checked at the site", ...params });
+  };
+  await act(officer, "ASSIGN", { department: "D001" });
+  await act(lead, "ACCEPT");
+  await act(lead, "ALLOCATE", { worker: f.members.find((m) => m.person === "Crew D001")!.id });
+  await act(crew, "START");
+  assert.equal((await added(lead)).items.length, 2);
+  const queued = await query<{ kind: string; body: string; channel: "WHATSAPP" }>(
+    "select kind,body,channel from citizen_messages where report=$1 and kind in ('DEPARTMENT_ASSIGNED','WORK_STARTED') order by id", [report]);
+  assert.deepEqual(queued.map((m) => m.kind), ["DEPARTMENT_ASSIGNED", "WORK_STARTED"]);
+
+  const posted: { path: string; body: unknown }[] = [];
+  const meta = (async (url: string | URL, init?: RequestInit) => {
+    const path = String(url).split("/").at(-1)!;
+    posted.push({ path, body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
+    return Response.json(path === "media" ? { id: "55" } : {});
+  }) as typeof fetch;
+  const notice = (kind: string) => sendChatNotice(
+    { id: 1, report, channel: "WHATSAPP", kind, body: "", address: phone, language: "en-IN" }, env, meta);
+  assert.equal(await notice("WORK_STARTED"), true);
+  assert.match(JSON.stringify(posted), /Work has started/);
+
+  // Finished work arrives with its photos and the question.
+  for (const kind of ["before", "after"]) {
+    await act(crew, "PHOTO", { kind, image: picture && Buffer.from(picture).toString("base64"), checksum: digest(kind), capturedAt: new Date().toISOString() });
+  }
+  await act(crew, "SUBMIT", { clip: "video" });
+  const proofs = (await query<{ id: string }>("select id from resolution_proof")).map((p) => p.id);
+  for (const image of proofs) await f.rpc(officer, "image", { report, image });
+  await act(officer, "VERIFY", { release: proofs });
+  posted.length = 0;
+  assert.equal(await notice("GRIEVANCE_RESOLVED"), true);
+  assert.equal(posted.filter((p) => p.path === "media").length, 2);
+  assert.deepEqual(posted.map((p) => (p.body as { type?: string } | null)?.type).filter(Boolean), ["text", "image", "image", "interactive"]);
+
+  await send(report);
+  assert.equal(replies.filter((r) => r.image).length, 2);
+  assert.ok(buttons().includes(`fix:${report}`));
+
+  assert.match(await tap(`fix:${report}`), /confirmed/);
+  await tap(`rate:${report}`);
+  assert.match(await send("4"), /Thank you for rating/);
+  assert.equal((await query<{ stars: number }>("select stars from case_ratings where report=$1", [report]))[0]!.stars, 4);
+  assert.equal((await added(officer)).rating, 4);
+  assert.match(await send(report), /⭐⭐⭐⭐/);
+  await tap(`add:${report}`);
+  assert.match(await send("one more thing"), /Could not add/);
+
+  // Outside Meta's 24 hours the chat stays quiet and the template is used instead.
+  await query("update bot_sessions set state=jsonb_set(state,'{seenAt}','\"2000-01-01T00:00:00Z\"')");
+  assert.equal(await notice("WORK_STARTED"), false);
+
+  // A website report joins the chat with its private code, which is not kept.
+  const secret = digest(randomUUID());
+  const resident = randomUUID();
+  await query("select citizen_account($1,$2)", [resident, JSON.stringify(
+    { op: "profile", name: "Sample", surname: "Resident", taluka: "Nanded", locality: "New village", address: "Private house", phone: "9000000000" })]);
+  const website = String((await f.rpc(digest(secret), "demo_intake",
+    { residentId: resident, key: randomUUID(), category: "C003", description: "Broken water main near east gate" })).report);
+  await query("select save_contact($1,$2,'a@example.test','919000000000')", [website, digest(secret)]);
+  await send("cancel");
+  assert.match(await send(website), /private code/);
+  const linked = await send(secret);
+  assert.match(linked, /delete your message/);
+  assert.match(linked, new RegExp(website));
+  const state = (await query<{ state: unknown }>("select state from bot_sessions"))[0]!.state;
+  assert.ok(!JSON.stringify(state).includes(secret));
+  const contact = async () => (await query<{ email: string | null; phone: string | null }>(
+    "select email,phone from citizen_contacts where report=$1", [website]))[0];
+  await tap(`alerts:off:${website}`);
+  assert.deepEqual(await contact(), { email: "a@example.test", phone: null });
+  await tap(`alerts:on:${website}`);
+  assert.deepEqual(await contact(), { email: "a@example.test", phone });
+  assert.match(await send(`${website} ${"0".repeat(64)}`), /could not open/);
 });

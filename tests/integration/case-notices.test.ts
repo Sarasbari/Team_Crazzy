@@ -69,7 +69,7 @@ test("each moment of a case sends one notice of its own", async (t) => {
   await f.act(f.owner, report, "CLARIFY");
 
   await f.act(officer, report, "ASSIGN", { department: "D002" });
-  assert.deepEqual(await citizen(), ["GRIEVANCE_ASSIGNED EMAIL"]);
+  assert.deepEqual(await citizen(), ["DEPARTMENT_ASSIGNED WHATSAPP", "GRIEVANCE_ASSIGNED EMAIL"]);
 
   await f.act(lead, report, "ACCEPT");
   await f.act(lead, report, "ALLOCATE", { worker: f.members.find((m) => m.person === "Crew D002")!.id });
