@@ -3,13 +3,14 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import { activatePolicy, type ActivationResult, type PolicyGateway } from "./activate";
+import { activatePolicy, type ActivationResult } from "./activate";
 import { readPolicyFiles } from "./files";
+import { gateway } from "./gateway";
 import { parsePolicySnapshot, type PolicyError, type PolicyFiles } from "./parse";
-import { previewChanges, type OpenCaseInput, type PolicyPreview } from "./preview";
+import { previewChanges, type PolicyPreview } from "./preview";
+import { rehearse, type Tile } from "./proof";
+import { activeSnapshot, caseState, namesIn } from "./wall";
 import { dataDir } from "@/lib/data-dir";
-
-
 
 export interface PolicyOverview {
   installed: boolean;
@@ -25,14 +26,6 @@ export interface PolicyOverview {
     previous: { department: string | null; dueAt: string | null };
   }[];
 }
-
-export const gateway: PolicyGateway = {
-  async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
-    const { data, error } = await getSupabaseAdmin().rpc(fn, args);
-    if (error) throw Object.assign(new Error(`${fn}: ${error.message}`), { code: error.code });
-    return data as T;
-  },
-};
 
 const available = () =>
   [1, 2, 3, 4, 5, 6].filter((v) =>
@@ -63,42 +56,25 @@ export async function policyOverview(): Promise<PolicyOverview> {
 export interface PolicyCheck {
   errors: PolicyError[];
   preview: PolicyPreview | null;
-  /** Department names in the checked version, including ones not yet in force. */
+  /** Department names and questions in the checked version, including ones not yet in force. */
   names?: Record<string, string>;
   /** Intake questions citizens would be asked that they are not asked today. */
   questions?: string[];
+  /** What each open report would look like. Nothing is written to find out. */
+  tiles?: Tile[];
 }
 
 export async function previewPolicy(version: number, uploaded: Partial<PolicyFiles>): Promise<PolicyCheck> {
   const next = parsePolicySnapshot(version, filesFor(version, uploaded));
   if (!next.ok) return { errors: next.errors, preview: null };
-  const { version: active } = await policyOverview();
-  const current = parsePolicySnapshot(active, readPolicyFiles(dataDir(), active));
-  if (!current.ok) throw new Error(`The active V${active} files are unreadable`);
-
-  const open = await gateway.rpc<Omit<OpenCaseInput, "departmentId" | "dueOn">[]>("policy_open_cases", {});
-  const { data, error } = await getSupabaseAdmin()
-    .from("grievances")
-    .select("grievance_id,department_id,due_at")
-    .in("grievance_id", open.map((c) => c.report));
-  if (error) throw new Error("Cases could not be read");
-  const rows = new Map(data.map((r) => [r.grievance_id as string, r]));
+  const state = await caseState();
+  const current = await activeSnapshot((await policyOverview()).version);
   return {
     errors: [],
-    names: Object.fromEntries([...next.snapshot.departments.values()].map((d) => [d.id, d.name])),
-    questions: [...next.snapshot.fields.values()].filter((f) => !current.snapshot.fields.has(f.id)).map((f) => f.prompt),
-    preview: previewChanges(
-      current.snapshot,
-      next.snapshot,
-      open.map((c) => ({
-        ...c,
-        departmentId: (rows.get(c.report)?.department_id as string | null) ?? null,
-        // Deadlines are calendar days in India.
-        dueOn: rows.get(c.report)?.due_at
-          ? new Date(rows.get(c.report)!.due_at as string).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
-          : "",
-      })),
-    ),
+    names: namesIn(next.snapshot),
+    questions: [...next.snapshot.fields.values()].filter((f) => !current.fields.has(f.id)).map((f) => f.prompt),
+    preview: previewChanges(current, next.snapshot, state.open),
+    tiles: rehearse(next.snapshot, state.open),
   };
 }
 

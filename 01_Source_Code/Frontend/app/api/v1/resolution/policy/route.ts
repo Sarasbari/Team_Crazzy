@@ -6,6 +6,7 @@ import { portalSession } from "@/lib/auth/portal-session";
 import { digest } from "@/lib/auth/receipt";
 import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
 import { applyPolicy, markDemoCase, policyOverview, previewPolicy } from "@/lib/policy-pack/admin";
+import { rewindPolicy, ruleWall, tryBrokenUpdate, verifyPolicy } from "@/lib/policy-pack/wall";
 import { resolutionEnabled, resolutionRpc } from "@/lib/services/resolution";
 
 const csv = z.string().max(400_000);
@@ -21,6 +22,10 @@ const requestSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("preview"), version, files }),
   z.strictObject({ op: z.literal("activate"), version, files }),
   z.strictObject({ op: z.literal("reset") }),
+  z.strictObject({ op: z.literal("wall") }),
+  z.strictObject({ op: z.literal("verify") }),
+  z.strictObject({ op: z.literal("rewind") }),
+  z.strictObject({ op: z.literal("broken") }),
   z.strictObject({
     op: z.literal("mark"),
     report: z.string().regex(/^GRV-\d{5,}$/),
@@ -63,6 +68,10 @@ export async function POST(request: NextRequest) {
     if (body.op === "preview") return reply(await previewPolicy(body.version, body.files));
     if (body.op === "activate") return reply(await applyPolicy(body.version, body.files, actor, false));
     if (body.op === "reset") return reply(await applyPolicy(1, {}, actor, true));
+    if (body.op === "wall") return reply(await ruleWall());
+    if (body.op === "verify") return reply(await verifyPolicy());
+    if (body.op === "rewind") return reply(await rewindPolicy(actor));
+    if (body.op === "broken") return reply(await tryBrokenUpdate(actor));
     await markDemoCase(body.report, body.submittedOn);
     return reply({});
   } catch (error: unknown) {
