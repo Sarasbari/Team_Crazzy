@@ -6,7 +6,7 @@ Runtime serving lives in Next.js (`src/`) per ICM guardrails; the repository kno
 
 | Layer | File | Job |
 |---|---|---|
-| L0 | [AGENTS.md](../../../AGENTS.md) | Root identity and task router |
+| L0 | [AGENTS.md](../../AGENTS.md) | Root identity and task router |
 | L1 | [CONTEXT.md](CONTEXT.md) & [Other_Files/map/AGENTS.md](map/AGENTS.md) | Architecture boundary and colliding-name glossary |
 | L2 | [Other_Files/map/effects/CONTEXT.md](map/effects/CONTEXT.md) & folder `CONTEXT.md` files | Explicit read scope and change-impact lookup |
 | L3 (Factory) | [docs/](../../02_Documentation/reference/_index.md), `Database/data/`, `Database/supabase/migrations/` | Stable specs, policy CSVs, DDL, RPCs, RLS |

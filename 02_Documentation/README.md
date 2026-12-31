@@ -11,7 +11,7 @@ All district data, people, contacts and department webhooks in this repository a
 No account, API key or database is needed. Requires Node.js 22.
 
 ```bash
-cd Team_Crazzy/01_Source_Code
+cd 01_Source_Code
 npm ci
 npm run dev
 ```

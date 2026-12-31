@@ -1,6 +1,6 @@
 # Installation guide
 
-All commands run from `Team_Crazzy/01_Source_Code`.
+All commands run from `01_Source_Code`.
 
 ## Requirements
 
@@ -15,7 +15,7 @@ Versions and packages are listed in [Requirements.txt](Requirements.txt).
 
 ```bash
 git clone https://github.com/Sarasbari/Team_Crazzy.git
-cd Team_Crazzy/Team_Crazzy/01_Source_Code
+cd Team_Crazzy/01_Source_Code
 npm ci
 npm run dev
 ```

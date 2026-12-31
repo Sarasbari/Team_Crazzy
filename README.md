@@ -9,7 +9,7 @@ Policy-governed multilingual civic grievance redressal. A complaint in English, 
 No account, API key or database is needed. Requires Node.js 22.
 
 ```bash
-cd Team_Crazzy/01_Source_Code
+cd 01_Source_Code
 npm ci
 npm run dev
 ```
@@ -20,11 +20,11 @@ Citizen http://127.0.0.1:3000 · Officer :3001 · Department :3002 · Field work
 
 | Folder | Contents |
 |---|---|
-| [01_Source_Code](Team_Crazzy/01_Source_Code/) | `Frontend/`, `Backend/`, `Database/`, `Other_Files/` |
-| [02_Documentation](Team_Crazzy/02_Documentation/README.md) | **Project README**, overview PDF, architecture diagram |
-| [03_Demo](Team_Crazzy/03_Demo/Screenshots/) | Screenshots |
-| [04_Test_Cases](Team_Crazzy/04_Test_Cases/) | Test cases and sample data |
-| [05_Presentation](Team_Crazzy/05_Presentation/) | Slides |
-| [06_Setup_Instructions](Team_Crazzy/06_Setup_Instructions/) | Installation, requirements, environment variables |
+| [01_Source_Code](01_Source_Code/) | `Frontend/`, `Backend/`, `Database/`, `Other_Files/` |
+| [02_Documentation](02_Documentation/README.md) | **Project README**, overview PDF, architecture diagram |
+| [03_Demo](03_Demo/Screenshots/) | Screenshots |
+| [04_Test_Cases](04_Test_Cases/) | Test cases and sample data |
+| [05_Presentation](05_Presentation/) | Slides |
+| [06_Setup_Instructions](06_Setup_Instructions/) | Installation, requirements, environment variables |
 
-The [project README](Team_Crazzy/02_Documentation/README.md) covers the features, all seven extensions with demo steps, technology, architecture, and what is incomplete or needs external credentials.
+The [project README](02_Documentation/README.md) covers the features, all seven extensions with demo steps, technology, architecture, and what is incomplete or needs external credentials.
