@@ -5,7 +5,7 @@ import {useEffect,useState,type FormEvent} from "react";
 import {Volume2} from "lucide-react";
 import type {Copy} from "@/components/resolution/model";
 import type {Place,VillageEntry} from "@/lib/village";
-import {formatTime,local,type Language,type Answer,type Brief,type Reference,type Preferences} from "@/lib/intelligence";
+import {questionLanguage,formatTime,local,type Language,type Answer,type Brief,type Reference,type Preferences} from "@/lib/intelligence";
 import s from "./village.module.css";
 
 const desktop=process.env.NEXT_PUBLIC_M5_BROWSER_ALERTS==="true";
@@ -172,7 +172,9 @@ function Assistant({place,token,t:copy,publisher,revision,open,imported}:Panel){
   async function ask(e:FormEvent){
     e.preventDefault();lock(true);fail("");show(undefined);
     const ai=(e.nativeEvent as SubmitEvent).submitter?.getAttribute("value")==="gemini";
-    try{show(await request<Answer>({op:"ask",...place,lang,question,ai},token));}
+    const asked=questionLanguage(question,lang);
+    if(asked!==lang){language(asked);summary(undefined);}
+    try{show(await request<Answer>({op:"ask",...place,lang:asked,question,ai},token));}
     catch(err){
       const code=err instanceof Error?err.message:"";
       fail(code==="SIGN_IN"?t("Sign in for private cases.","पहले साइन इन करें।","आधी साइन इन करा."):
