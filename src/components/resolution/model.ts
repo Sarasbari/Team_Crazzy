@@ -1,4 +1,5 @@
 import type { UiLang } from "@/lib/i18n/ui-labels";
+import { deskHeaders } from "@/lib/live-portals";
 export type Role = "officer" | "department" | "worker" | "admin";
 export type Membership = {
   id: string;
@@ -172,9 +173,12 @@ export const date = (s: string, t?:Copy) =>
         minute: "2-digit",
       })
     : "—";
+/** Says which desk page, and in training which persona, a request comes from. */
 export function trainingHeaders():Record<string,string>{
-  const name=typeof window==="undefined"?null:new URLSearchParams(location.search).get("persona");
-  return name&&/^[A-Za-z0-9 ]{1,50}$/.test(name)?{"x-training-person":name}:{};
+  if(typeof window==="undefined")return {};
+  const name=new URLSearchParams(location.search).get("persona");
+  return {...deskHeaders(location.pathname),
+    ...(name&&/^[A-Za-z0-9 ]{1,50}$/.test(name)?{"x-training-person":name}:{})};
 }
 export async function api<T = unknown>(
   body: Record<string, unknown>,

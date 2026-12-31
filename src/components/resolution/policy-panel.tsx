@@ -8,7 +8,7 @@ import type { PolicyCheck, PolicyOverview } from "@/lib/policy-pack/admin";
 import type { PolicyError, PolicyFiles } from "@/lib/policy-pack/parse";
 import type { Change } from "@/lib/policy-pack/preview";
 import { publicLabel } from "../citizen/public-label";
-import type { Copy } from "./model";
+import { trainingHeaders, type Copy } from "./model";
 
 /** Which of the four files this is, judged by its columns so that any file name works. */
 function fileKind(text: string): keyof PolicyFiles | undefined {
@@ -23,7 +23,7 @@ function fileKind(text: string): keyof PolicyFiles | undefined {
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   const response = await fetch("/api/v1/resolution/policy", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", ...trainingHeaders() },
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(String(response.status));

@@ -41,6 +41,7 @@ const LANG_OPTIONS: ReadonlyArray<{ id: UiLang; label: string }> = [
 export function NivaranApp({
   isolated = false,
   liveNoAuth = false,
+  staffSwitcher = false,
   resolution = false,
   demoCatalog,
   categories,
@@ -50,6 +51,7 @@ export function NivaranApp({
 }: {
   isolated?: boolean;
   liveNoAuth?: boolean;
+  staffSwitcher?: boolean;
   resolution?: boolean;
   demoCatalog?: Catalog;
   categories?: Catalog["categories"];
@@ -94,6 +96,15 @@ export function NivaranApp({
     setMode("citizen");
   }
 
+  const roleBar = (liveNoAuth || staffSwitcher) && (
+    <LiveRoleBar
+      paths={!liveNoAuth}
+      current={mode === "officer" ? "officer" : "citizen"}
+      t={localize(lang)}
+      lang={lang}
+    />
+  );
+
   return (
     <div
       data-isolated={paperCitizen}
@@ -121,13 +132,7 @@ export function NivaranApp({
           </div>
 
           {liveNoAuth && !clerk && <LocalCitizen />}
-          {liveNoAuth && (
-            <LiveRoleBar
-              current={mode === "officer" ? "officer" : "citizen"}
-              t={localize(lang)}
-              lang={lang}
-            />
-          )}
+          {!paperCitizen && roleBar}
           {paperCitizen ? (
             <form action="/my-cases" method="get">
               <input type="hidden" name="lang" value={lang} />
@@ -261,6 +266,10 @@ export function NivaranApp({
           </div>
         </div>
       </header>
+      {/* The paper citizen page has its own navigation and hides the header above. */}
+      {paperCitizen && roleBar && (
+        <div className="mx-auto flex max-w-7xl justify-end px-3 pt-2 sm:px-5">{roleBar}</div>
+      )}
 
       <main className="mx-auto w-full max-w-7xl px-3 pt-5 sm:px-5 sm:pt-7">
         <AnimatePresence mode="wait">

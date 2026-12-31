@@ -1,4 +1,4 @@
-import {isLiveNoAuthEnabled, liveRole} from "@/lib/live-portals";
+import {isLiveNoAuthEnabled, liveRole, staffSwitcherEnabled} from "@/lib/live-portals";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
@@ -49,6 +49,7 @@ export default async function HomePage({
     <NivaranApp
       isolated={isolated}
       liveNoAuth={liveNoAuth}
+      staffSwitcher={!training() && resolutionEnabled() && staffSwitcherEnabled()}
       resolution={resolutionEnabled()}
       initialLang={initialLang}
       initialMode={initialMode}

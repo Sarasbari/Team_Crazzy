@@ -20,18 +20,14 @@ import {
   training,
 } from "@/lib/services/resolution";
 
-import {
-  type LiveRole,
-} from "@/lib/live-portals";
 import { portalSession } from "@/lib/auth/portal-session";
 
 function applyStaffCookie(
   response:NextResponse,
   cookie:string,
   token:string,
-  role:LiveRole|undefined,
   local:boolean,
-  isLocalhost:boolean
+  sharedDomain:boolean
 ){
   response.cookies.set(cookie,token,{
     httpOnly:true,
@@ -40,7 +36,7 @@ function applyStaffCookie(
     path:"/api/v1/resolution",
     maxAge:28800,
     // Omit Domain for 127.0.0.1 because browsers reject Domain=localhost on IP hosts.
-    ...(role&&isLocalhost?{domain:"localhost"}:{}),
+    ...(sharedDomain?{domain:"localhost"}:{}),
   });
 }
 /** What the citizen typed, before restricted turns are removed from the saved chat. */
@@ -76,7 +72,7 @@ export async function POST(request: NextRequest) {
     operation=op;
     let params: Record<string, unknown> = { ...input };
     const local = training();
-    const {session,role,cookie,scope,isLocalhost}=portalSession(request);
+    const {session,role,cookie,scope,sharedDomain}=portalSession(request);
     // A desk port belongs to one role: changing role there means signing in at that desk.
     const citizenOps=["demo_intake","comparison","track","enroll","respond","subscribe"];
     if(role&&op==="switch")return reply({},403);
@@ -142,7 +138,7 @@ export async function POST(request: NextRequest) {
       if (data.error) return reply({}, data.error === "locked" ? 423 : data.error === "wrong_desk" ? 403 : 401);
       if (session) await resolutionRpc(digest(session), "logout", {});
       const response = reply({ role: data.role });
-      applyStaffCookie(response, cookie, token, role, local, isLocalhost);
+      applyStaffCookie(response, cookie, token, local, sharedDomain);
       return response;
     }
     if (op === "login") {
@@ -180,13 +176,13 @@ export async function POST(request: NextRequest) {
       }
       if (session) await resolutionRpc(digest(session), "logout", {});
       const response = reply(data);
-      applyStaffCookie(response, cookie, token, role, local, isLocalhost);
+      applyStaffCookie(response, cookie, token, local, sharedDomain);
       return response;
     }
     if (op === "logout") {
       if (session) await resolutionRpc(digest(session), op, {});
       const response = reply({});
-      response.cookies.set(cookie, "", { path: "/api/v1/resolution", maxAge: 0,...(role&&isLocalhost?{domain:"localhost"}:{}) });
+      response.cookies.set(cookie, "", { path: "/api/v1/resolution", maxAge: 0,...(sharedDomain?{domain:"localhost"}:{}) });
       return response;
     }
     const citizen = citizenOps.includes(op);

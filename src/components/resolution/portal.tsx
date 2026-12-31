@@ -24,6 +24,7 @@ import {
   type Membership,
   type Copy,
   type Row,
+  trainingHeaders,
 } from "./model";
 import { CitizenDesk } from "./citizen";
 import "../../app/staff.css";
@@ -199,10 +200,11 @@ function AiRow({ t, ai }: { t: Copy; ai: NonNullable<Row["ai"]> }) {
 export function ResolutionPortal({
   isolated=false,
   portalRole,
+  switcher,
   enabled,
   members,
   ...sourceCatalog
-}: Catalog & { portalRole?:Desk["role"]; isolated?:boolean; enabled: boolean; members: Membership[] }) {
+}: Catalog & { portalRole?:Desk["role"]; switcher?:"ports"|"paths"; isolated?:boolean; enabled: boolean; members: Membership[] }) {
   const demo = isolated && members.length > 0;
   const dedicated=isolated||!!portalRole;
   const [lang, setLang] = useState<UiLang>("en");
@@ -294,6 +296,7 @@ export function ResolutionPortal({
           try {
             const check = await fetch("/api/v1/resolution", {
               cache: "no-store",
+              headers: trainingHeaders(),
               signal: ctrl.signal,
             });
             const status = check.ok ? ((await check.json()) as { authenticated?: boolean }) : null;
@@ -456,7 +459,7 @@ export function ResolutionPortal({
             {t("Staff", "कर्मचारी", "कर्मचारी")}
           </button>
         </nav>}
-        {portalRole && !isolated && <LiveRoleBar current={portalRole} t={t} lang={lang} />}
+        {portalRole && switcher && !isolated && <LiveRoleBar current={portalRole} paths={switcher==="paths"} t={t} lang={lang} />}
         {isolated&&desk?.trainingPeople&&<label className="pc-person">
           {t("Demo","डेमो","डेमो")}
           <select value={demo?desk.member:desk.person} disabled={busy} onChange={e=>{
