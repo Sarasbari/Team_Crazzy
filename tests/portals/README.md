@@ -126,10 +126,21 @@ money.
 WRITE_ENABLED=true WRITE_RATE=2 npm run loadtest
 ```
 
-This adds synthetic `C003` reports through the citizen `demo_intake` route.
-It only touches the in-memory PGlite training database. Use
-`npm run demo:reset` or restart the portals to discard them. Never enable
-writes against a non-training deployment.
+This adds confirmed synthetic `C003` reports through the citizen `demo_intake`
+route, which runs the full intake + main analysis pipeline. It only touches the
+in-memory PGlite training database. Use `npm run demo:reset` or restart the
+portals to discard them. Never enable writes against a non-training deployment.
+
+When the portals are started with provider access (`PAPER_PROVIDERS=1` on the
+dev gateway), each successful write makes paid Gemini calls and emits a
+`nivaran.grievance.analyze` Langfuse trace. Keep tracing runs small, for example:
+
+```bash
+PROFILE=smoke WRITE_ENABLED=true WRITE_RATE=1 WRITE_DURATION=1s npm run loadtest
+```
+
+QA portals (`PAPER_QA=1`) deliberately disable providers, so writes there do not
+call Gemini or emit provider spans.
 
 ## Tuning
 

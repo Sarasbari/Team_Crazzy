@@ -56,7 +56,7 @@ async function uploadBuffer(objectKey: string, bytes: Buffer, contentType: strin
     headers: { "Content-Type": contentType },
     body: new Uint8Array(bytes),
   });
-  if (!res.ok) throw new Error(`R2 PUT failed (${res.status}) for ${objectKey}`);
+  if (!res.ok) throw new Error(`Media storage PUT failed (${res.status}) for ${objectKey}`);
 }
 
 async function main() {
@@ -65,7 +65,9 @@ async function main() {
   const limit = limitArg ? Math.max(1, Number(limitArg.split("=")[1]) || 50) : 50;
 
   if (apply && !getR2Config()) {
-    throw new Error("R2 credentials missing; run with --dry-run or configure R2_* env vars.");
+    throw new Error(
+      "Media storage credentials missing; run with --dry-run or configure S3_* / R2_* env vars."
+    );
   }
 
   const supabase = getSupabaseAdmin();

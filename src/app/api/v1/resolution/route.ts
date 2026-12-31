@@ -13,6 +13,8 @@ import { runPreLlmSafetyScreen } from "@/lib/ai/safety";
 import { flagInjection } from "@/lib/ai/injection-log";
 import {
   proofBlockers,
+  localTraining,
+  resolutionCookieSecure,
   resolutionEnabled,
   resolutionPhoto,
   resolutionRequest,
@@ -26,16 +28,17 @@ import {
 import { portalSession } from "@/lib/auth/portal-session";
 
 function applyStaffCookie(
+  request:NextRequest,
   response:NextResponse,
   cookie:string,
   token:string,
   role:LiveRole|undefined,
-  local:boolean,
+  demo:boolean,
   isLocalhost:boolean
 ){
   response.cookies.set(cookie,token,{
     httpOnly:true,
-    secure:!local&&process.env.NODE_ENV==="production",
+    secure:resolutionCookieSecure(request,demo),
     sameSite:"strict",
     path:"/api/v1/resolution",
     maxAge:28800,
@@ -75,7 +78,7 @@ export async function POST(request: NextRequest) {
     const { op, ...input } = body;
     operation=op;
     let params: Record<string, unknown> = { ...input };
-    const local = training();
+    const demo = training();
     const {session,role,cookie,scope,isLocalhost}=portalSession(request);
     // A desk port belongs to one role: changing role there means signing in at that desk.
     const citizenOps=["demo_intake","comparison","track","enroll","respond","subscribe"];
@@ -83,13 +86,13 @@ export async function POST(request: NextRequest) {
     if(role&&op==="outcomes")params.source="LIVE";
     if(op==="draft"){
       if(body.notices){
-        const residentId=local&&process.env.RESOLUTION_LOCAL_RESIDENT||await citizenId(getSupabaseAdmin(),request);
+        const residentId=demo&&process.env.RESOLUTION_LOCAL_RESIDENT||await citizenId(getSupabaseAdmin(),request);
         if(!residentId)return reply({},401);
         return reply(await resolutionRpc("","evidence_notices",{residentId}));
       }
       const limited=enforceRateLimit(request,"draft",{limit:18,windowMs:60000});
       if(limited)return limited;
-      if(!local && !await citizenId(getSupabaseAdmin(),request))return reply({},401);
+      if(!demo && !await citizenId(getSupabaseAdmin(),request))return reply({},401);
       if(!process.env.GEMINI_API_KEY)return reply({},503);
       const screen=runPreLlmSafetyScreen(body.description);
       if(screen.pre_screen_sensitive||screen.prompt_injection_detected)return reply({manual:true});
@@ -124,11 +127,11 @@ export async function POST(request: NextRequest) {
       if(!owner&&op==="interest")return reply({},401);
       params.owner=owner;
     }
-    if(op==="community"||op==="interest")params.source=local?"SYNTHETIC_DEMO":"LIVE";
+    if(op==="community"||op==="interest")params.source=demo?"SYNTHETIC_DEMO":"LIVE";
     if(op==="community"||op==="interest")return reply(await resolutionRpc("",op,params));
     if (body.op === "signin") {
       // The practice demo signs in with its presenter code instead.
-      if (local) return reply({}, 403);
+      if (demo) return reply({}, 403);
       const limited = enforceRateLimit(request, "resolution-signin", { limit: 12, windowMs: 60000 });
       if (limited) return limited;
       const token = randomBytes(32).toString("hex");
@@ -142,17 +145,17 @@ export async function POST(request: NextRequest) {
       if (data.error) return reply({}, data.error === "locked" ? 423 : data.error === "wrong_desk" ? 403 : 401);
       if (session) await resolutionRpc(digest(session), "logout", {});
       const response = reply({ role: data.role });
-      applyStaffCookie(response, cookie, token, role, local, isLocalhost);
+      applyStaffCookie(request, response, cookie, token, role, demo, isLocalhost);
       return response;
     }
     if (op === "login") {
       const limit = enforceRateLimit(request, "resolution-login", {
-        limit: local && session ? 100 : 12,
+        limit: demo && session ? 100 : 12,
         windowMs: 60000,
       });
       if (limit) return limit;
       let secret = body.credential;
-      if (local) {
+      if (demo) {
         const access = process.env.RESOLUTION_DEMO_ACCESS;
         if (!access || !/^[0-9]{8}$/.test(access)) return reply({}, 403);
         if (body.credential !== access) {
@@ -180,7 +183,7 @@ export async function POST(request: NextRequest) {
       }
       if (session) await resolutionRpc(digest(session), "logout", {});
       const response = reply(data);
-      applyStaffCookie(response, cookie, token, role, local, isLocalhost);
+      applyStaffCookie(request, response, cookie, token, role, demo, isLocalhost);
       return response;
     }
     if (op === "logout") {
@@ -263,7 +266,7 @@ export async function POST(request: NextRequest) {
       return reply({ ...result, code });
     }
     if(op==="demo_intake"||op==="enroll"){
-      const actor=local&&op==="demo_intake"&&process.env.RESOLUTION_LOCAL_RESIDENT || await citizenId(getSupabaseAdmin(),request);
+      const actor=(demo&&op==="demo_intake"&&process.env.RESOLUTION_LOCAL_RESIDENT) || await citizenId(getSupabaseAdmin(),request);
       if(!actor)return reply({},401);
       params.residentId=actor;
       if(body.dialogue)params.dialogue=redactTurns(body.dialogue);
@@ -325,7 +328,7 @@ export async function POST(request: NextRequest) {
       delete params.attachments;
     }
     if (op === "demo_intake") {
-      if (!local) return reply({}, 404);
+      if (!demo) return reply({}, 404);
       params.protect = body.protect || runPreLlmSafetyScreen(body.description).pre_screen_sensitive;
       if(params.protect){delete params.dialogue;delete params.assessments}
     }
@@ -387,7 +390,7 @@ export async function POST(request: NextRequest) {
         ?await taskQueue(view,body.offset,body.limit,read,withRelated)
         :await attachRelated(await taskQueue(view,body.offset,body.limit,read)));
     }
-    const judge=local&&process.env.PAPER_JUDGE==="1"&&process.env.PAPER_PORTALS==="1";
+    const judge=localTraining()&&process.env.PAPER_JUDGE==="1"&&process.env.PAPER_PORTALS==="1";
     if(op==="outcomes"&&judge&&params.source==="SYNTHETIC_DEMO"){
       const auth=digest(secret);
       const base=await resolutionRpc(auth,op,params);
@@ -401,10 +404,10 @@ export async function POST(request: NextRequest) {
         const {data,error}=await getSupabaseAdmin().rpc("district_interventions",{p_auth:auth,p_source:source});
         return {...board,limited:!!error,items:board.items.map((item:{id:string})=>({...item,...data?.[item.id]}))};
       };
-      const board=await staffDashboard(local,judge,read);
+      const board=await staffDashboard(demo,judge,read);
       if(!("history" in body&&body.history))return reply(board);
       // A training desk already holds only sample reports.
-      const full=local?board:await withHistory(board,read);
+      const full=demo?board:await withHistory(board,read);
       return reply({...full,items:await withReportDates(full.items)});
     }
     const result = completion

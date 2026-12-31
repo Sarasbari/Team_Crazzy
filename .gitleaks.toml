@@ -1,0 +1,17 @@
+title = "NivaranOS gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Local build artifacts and non-secret test fixture values"
+paths = [
+  '''^\.next/''',
+  '''^node_modules/''',
+  '''^coverage/''',
+  '''^playwright-report/''',
+  '''^test-results/''',
+]
+regexes = [
+  '''idem-assign-[a-z0-9-]+''',
+]
