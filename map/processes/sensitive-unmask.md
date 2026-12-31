@@ -1,7 +1,7 @@
 ---
 type: process
 status: verified
-verified_at: 2026-12-16
+verified_at: 2026-12-30
 git_ref: e7248ab+audit-hardening
 consumes: [../objects/api/officer-routes.md, ../objects/domain/grievance.md]
 produces: [../objects/domain/audit-outbox.md]
@@ -14,7 +14,7 @@ Authorised officer supplies an explicit audit reason to reveal an `identity_hidi
 
 ## Input → Movement → Output
 
-An authenticated officer sends `POST /api/v1/grievances/[id]/unmask` with `{ reason }` (min 5 chars) and optional `x-idempotency-key`. The handler writes an `IDENTITY_UNMASKED` row to `action_logs` inside a Langfuse span whose attributes exclude `complaint_text`. The API returns raw `complaint_text` and `audit_id` strictly for in-session UI display.
+An authenticated officer sends `POST /api/v1/grievances/[id]/unmask` with `{ reason }` (min 5 chars) and optional `x-idempotency-key`. The handler writes an `IDENTITY_UNMASKED` row to `action_logs` inside a Langfuse span whose attributes exclude `complaint_text`. The API returns `complaint_text` and `audit_id` strictly for in-session UI display. The reveal shows what happened, never who reported it: the citizen's registered name, phone, email and ID numbers are removed (`citizen_safe_text`).
 
 ## Why this shape
 
@@ -24,7 +24,7 @@ An authenticated officer sends `POST /api/v1/grievances/[id]/unmask` with `{ rea
 
 1. Enforce `requireOfficerAuth` + `unmaskGrievanceRequestSchema` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:11`).
 2. Open Langfuse span `nivaran.officer.identity_unmask` with `grievance_id` + `unmask_reason_length` only — never `complaint_text` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:40`).
-3. Call `reveal_identity` RPC (`supabase/migrations/202612160001_privacy.sql:38`) which locks the row, scopes `idempotency_key` to grievance/actor/reason/revision, writes `IDENTITY_UNMASKED`, and returns raw `complaint_text` + `audit_id` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:51`).
+3. Call `reveal_identity` RPC (`supabase/migrations/202612160001_privacy.sql:38`) which locks the row, scopes `idempotency_key` to grievance/actor/reason/revision, writes `IDENTITY_UNMASKED`, and returns `complaint_text` without the citizen's name or contacts (redefined in `supabase/migrations/202612310008_hide_citizen_identity.sql`) + `audit_id` (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:51`).
 4. Return `Cache-Control: no-store` response (`src/app/api/v1/grievances/%5Bid%5D/unmask/route.ts:64`).
 
 ## If you change this

@@ -7,7 +7,7 @@ import { getSupabaseAdmin } from "@/lib/db/supabase";
 import type { HotspotReport } from "@/lib/engines/hotspots";
 import { earlierReports, returnedReports, sameReports, villageOf, type GroupMember } from "@/lib/engines/related-reports";
 import { logEvent } from "@/lib/observability/logger";
-import { redactContacts } from "@/lib/privacy/redact";
+import { hideCitizen } from "@/lib/privacy/citizen";
 import { reviewIncidentMember } from "./incident-review";
 import { resolutionRpc } from "./resolution";
 
@@ -94,6 +94,10 @@ async function lookup(district: string, rows: readonly Row[]): Promise<Map<strin
     db.from("grievances").select(FIELDS + ",summary_en,complaint_text").in("grievance_id", batch),
   );
   const byId = new Map(details.map((g) => [g.grievance_id, g]));
+  // Another citizen's words are shown here too, so their name comes out of each summary.
+  const open = details.filter((g) => !g.sensitive && !g.identity_hiding);
+  const words = await hideCitizen(db, open.map((g) => ({ report: g.grievance_id, text: g.summary_en || g.complaint_text })));
+  const summaries = new Map(open.map((g, i) => [g.grievance_id, words[i]!.slice(0, 120)]));
 
   const villages = [...new Set(ids.map((id) => villageOf(byId.get(id)?.normalized_locality)).filter((x): x is string => !!x))];
   const area = [...new Map((await Promise.all(villages.map(reportsIn))).flat().map((g) => [g.grievance_id, g])).values()];
@@ -125,7 +129,7 @@ async function lookup(district: string, rows: readonly Row[]): Promise<Map<strin
         stage: cases.get(match.report)?.stage ?? null,
         locality: other.normalized_locality,
         filed: other.submission_date,
-        summary: redactContacts(other.summary_en || other.complaint_text || "").slice(0, 120),
+        summary: summaries.get(match.report) ?? "",
       }];
     });
     const village = villageOf(mine.normalized_locality);

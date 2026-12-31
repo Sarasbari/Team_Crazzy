@@ -192,7 +192,8 @@ test("a chat on WhatsApp files a report that reaches the officer queue", async (
   const queue = await f.rpc(session, "list", { filter: "all", offset: 0, limit: 10, search: report });
   const item = (queue.cases as { report: string; reporter?: string }[])[0];
   assert.equal(item?.report, report);
-  assert.equal(item?.reporter, "Asha Patil");
+  // The officer works the report without learning who sent it.
+  assert.doesNotMatch(JSON.stringify(queue), /Asha Patil|9876543210|"reporter"/);
 
   const contact = (await f.db.query<{ phone: string }>("select phone from citizen_contacts where report=$1", [report])).rows[0];
   assert.equal(contact?.phone, "919876543210");

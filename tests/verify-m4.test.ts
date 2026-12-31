@@ -35,6 +35,7 @@ import {
   POST as postMaintenance,
 } from "../src/app/api/v1/system/maintenance/route";
 import { reapStuckAnalyses, sweepOutboxRetries } from "../src/lib/services/maintenance";
+import { relatedDetail } from "../src/lib/services/related-reports";
 import {
   checkRateLimit,
   rejectOversizedBody,
@@ -481,6 +482,10 @@ class InMemorySupabase {
           idempotency_key: args.p_key,
         });
       return result;
+    }
+    // The cleaning itself is tested against the real database in citizen-identity.test.ts.
+    if (fnName === "citizen_safe_texts") {
+      return { data: (args.p_items as { text: string | null }[]).map((item) => (item.text ?? "").replaceAll("Sunita Deshmukh", "[NAME]")), error: null };
     }
     if (fnName === "reveal_identity") {
       const row = this.tables.grievances.find((g) => g.grievance_id === args.p_id)!;
@@ -1714,4 +1719,51 @@ test("Unconfirmed citizen requests cannot register a grievance or trigger work",
   }));
   assert.equal(result.status,422);
   assert.equal(db.tables.grievances.length,count);
+});
+
+test("Every staff route cleans the citizen's words before sending them", async () => {
+  const db = setupMockEnv();
+  const named = "Sunita Deshmukh reports a water leak";
+  const base = {
+    complaint_text: named, summary_en: named,
+    category_id: "C003", department_id: "D002", status: "Open", workflow_stage: "HUMAN_ASSIGNED", data_origin: "LIVE",
+    normalized_taluka: "Biloli", normalized_locality: "Kuntur", submission_date: "2026-12-01", sensitive: false,
+    identity_hiding: false, embedding: makeUnitVec(3), created_at: "2026-12-01T00:00:00Z",
+  };
+  db.tables.grievances.push({ grievance_id: "GRV-00901", ...base }, { grievance_id: "GRV-00902", ...base });
+  db.tables.incident_groups.push({ incident_id: "INC-00901", last_seen: "2026-12-01" });
+  for (const grievance_id of ["GRV-00901", "GRV-00902"])
+    db.tables.incident_members.push({ incident_id: "INC-00901", grievance_id, score_total: 0.9, link_status: "SUGGESTED" });
+  db.tables.webhook_deliveries.push({
+    id: "d1", grievance_id: "GRV-00901", request_payload: { complaint_text: named }, created_at: "2026-12-01T00:00:00Z",
+  });
+
+  const headers = { "x-officer-token": "verify-m4-officer-token" };
+  const get = (path: string) => new Request("http://localhost/api/v1/" + path, { headers });
+  const check = async (route: string, response: Response) => {
+    const sent = await response.text();
+    assert.equal(response.status, 200, route);
+    assert.match(sent, /\[NAME\]/, route + " sends the text");
+    assert.doesNotMatch(sent, /Sunita|Deshmukh/, route);
+  };
+  // Only the queue reads these; this fake returns every column whatever a route selects.
+  const own = db.tables.grievances.filter((g) => String(g.grievance_id) >= "GRV-00901");
+  for (const g of own) Object.assign(g, { officer_rationale: named, citizen_ack: named });
+  await check("queue", await getOfficerQueue(get("officer/queue?filter=all&limit=200")));
+  for (const g of own) Object.assign(g, { officer_rationale: null, citizen_ack: null });
+  await check("incidents", await getIncidents(get("incidents")));
+  await check("similar", await getSimilar(get("grievances/GRV-00901/similar"), { params: Promise.resolve({ id: "GRV-00901" }) }));
+  await check("webhook log", await getWebhookDeliveries(get("webhook-deliveries")));
+
+  // The related-reports panel beside a case quotes other citizens' reports.
+  for (const g of db.tables.grievances) if (String(g.grievance_id) >= "GRV-00901") g.normalized_locality = null;
+  (db.tables as unknown as Record<string, Row[]>).resolution_cases = [];
+  const rpc = db.rpc.bind(db);
+  (db as unknown as { rpc: (name: string, args?: Record<string, unknown>) => Promise<unknown> }).rpc = async (name, args = {}) =>
+    name === "resolution_workspace"
+      ? { data: { role: "officer", district: "Nanded", cases: [{ report: "GRV-00901", protected: false, nearby: [] }] }, error: null }
+      : rpc(name, args);
+  const beside = JSON.stringify(await relatedDetail("desk", "GRV-00901"));
+  assert.match(beside, /\[NAME\]/);
+  assert.doesNotMatch(beside, /Sunita|Deshmukh/);
 });

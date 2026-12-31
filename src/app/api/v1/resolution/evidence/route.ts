@@ -7,6 +7,7 @@ import { digest } from "@/lib/auth/receipt";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
 import { citizenCopy, visualComparison, type EvidenceImages } from "@/lib/evidence/compare";
 import { enforceRateLimit, rejectOversizedBody } from "@/lib/http/guards";
+import { hideCitizen } from "@/lib/privacy/citizen";
 import { proofBlockers, resolutionEnabled } from "@/lib/services/resolution";
 
 const report = z.string().regex(/^GRV-\d{5,}$/);
@@ -28,7 +29,10 @@ async function check(auth: string, op: string, input: Record<string, unknown>) {
 async function assess(auth: string, rid: string, language: "en" | "hi" | "mr") {
   const images = (await check(auth, "images", { report: rid })) as EvidenceImages;
   const copies = await citizenCopy(images);
-  const visual = await visualComparison(images, language).catch(() => null);
+  // The AI's summary is shown to staff, so it is never given the citizen's name.
+  const visual = await hideCitizen(getSupabaseAdmin(), [{ report: rid, text: images.complaint }])
+    .then(([complaint]) => visualComparison({ ...images, complaint: complaint! }, language))
+    .catch(() => null);
   // Nothing is stored when there is nothing to say, so a later visit tries again.
   if (visual || copies.length)
     await check(auth, "ai", {

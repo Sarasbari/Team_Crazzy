@@ -183,9 +183,9 @@ try:
             loc('.rv-detail').filter(has_text=report).wait_for()
         select()
         if fixture_live:
-            assert 'Sample Resident' in loc('.rv-detail').inner_text()
+            assert 'Sample Resident' not in loc('.rv-detail').inner_text(), 'staff must not see the citizen name'
             assert 'Private home' not in loc('.rv-detail').inner_text()
-            loc('.rv-detail .pc-portrait img').wait_for()
+            assert not loc('.rv-detail .pc-portrait').count(), 'staff must not see the citizen portrait'
         check_desk('officer')
         click('View citizen evidence')
         if fixture_live: loc('.rv-site img[alt=Evidence]').wait_for()
