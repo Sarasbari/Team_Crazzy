@@ -1,13 +1,12 @@
 "use client";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { completionBlockers } from "@/lib/engines/capture";
+import { repairAdvice, type AdviceFinding, type Language } from "@/lib/engines/evidence-advice";
 import { trainingHeaders, type Copy } from "./model";
 
-interface Finding {
-  code: string;
+interface Finding extends AdviceFinding {
   level: "matched" | "suspicious" | "uncertain";
-  meters?: number;
 }
 
 interface Photo {
@@ -19,7 +18,7 @@ interface Photo {
   findings: Finding[];
 }
 
-interface Evidence {
+export interface Evidence {
   role: string;
   stage: string;
   doubtful: boolean;
@@ -55,6 +54,8 @@ function findingText(t: Copy, { code, meters }: Finding): string {
     TIME_IN_FUTURE: t("Camera time is in the future", "कैमरे का समय भविष्य में है", "कॅमेऱ्याची वेळ भविष्यातील आहे"),
     TIME_MISSING: t("No capture time in the photo", "फ़ोटो में लेने का समय नहीं", "फोटोत घेतल्याची वेळ नाही"),
     NOT_CHECKED: t("This photo was not checked", "इस फ़ोटो की जाँच नहीं हुई", "या फोटोची तपासणी झाली नाही"),
+    AI_SCREEN_OR_EDITED: t("AI: may be a photo of a screen, or edited", "AI: स्क्रीन की या बदली हुई फ़ोटो हो सकती है", "AI: स्क्रीनचा किंवा बदललेला फोटो असू शकतो"),
+    AI_WRONG_SUBJECT: t("AI: the after photo shows something else", "AI: बाद की फ़ोटो में कुछ और है", "AI: नंतरच्या फोटोत दुसरेच काही आहे"),
     AI_SAME_PLACE: t("AI: appears to be the same place", "AI: वही जगह लगती है", "AI: तीच जागा वाटते"),
     AI_DIFFERENT_PLACE: t("AI: appears to be a different place", "AI: अलग जगह लगती है", "AI: वेगळी जागा वाटते"),
     AI_PLACE_UNCLEAR: t("AI: cannot tell if it is the same place", "AI: जगह स्पष्ट नहीं", "AI: जागा स्पष्ट नाही"),
@@ -65,34 +66,69 @@ function findingText(t: Copy, { code, meters }: Finding): string {
   return (text[code] ?? code) + away;
 }
 
-/** What matched, what looks suspicious and what is uncertain, with the officer's decision. */
-export function EvidencePanel({ report, t }: { report: string; t: Copy }) {
-  const [data, setData] = useState<Evidence | null>(null);
+const ASSESS_TIMEOUT_MS = 45_000;
+
+/**
+ * The case's repair evidence, comparing the photos on an officer's first visit.
+ * `pending` stays true until that comparison has finished or failed.
+ */
+export function useRepairEvidence(report: string | null, revision: number, language: Language) {
+  const [state, setState] = useState<{ key: string; data: Evidence | null; done: boolean }>({ key: "", data: null, done: false });
   const [turn, setTurn] = useState(0);
-  const [comparing, setComparing] = useState(false);
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState("");
-  const language = t("en", "hi", "mr");
+  const key = `${report}:${revision}`;
+
+  const view = useCallback(async (signal?: AbortSignal): Promise<Evidence | null> => {
+    if (!report) return null;
+    const response = await send({ op: "view", report }, signal).catch(() => null);
+    return response?.ok ? await response.json() : null;
+  }, [report]);
 
   useEffect(() => {
+    if (!report) return;
     const ctrl = new AbortController();
     const load = async () => {
-      const response = await send({ op: "view", report }, ctrl.signal);
-      const view: Evidence | null = response.ok ? await response.json() : null;
-      setData(view);
-      if (view?.role !== "officer" || view.ai || !view.photos.some((p) => p.kind === "after")) return;
-      setComparing(true);
-      await send({ op: "assess", report, language }, ctrl.signal);
-      const after = await send({ op: "view", report }, ctrl.signal);
-      if (after.ok) setData(await after.json());
-      setComparing(false);
+      const first = await view(ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      const compare = first?.role === "officer" && !first.ai && first.photos.some((p) => p.kind === "after");
+      setState({ key, data: first, done: !compare });
+      if (!compare) return;
+      await send({ op: "assess", report, language }, AbortSignal.any([ctrl.signal, AbortSignal.timeout(ASSESS_TIMEOUT_MS)]))
+        .catch(() => null);
+      const after = await view(ctrl.signal);
+      if (!ctrl.signal.aborted) setState({ key, data: after ?? first, done: true });
     };
-    load().catch(() => setComparing(false));
+    load().catch(() => {
+      if (!ctrl.signal.aborted) setState({ key, data: null, done: true });
+    });
     return () => ctrl.abort();
-  }, [report, turn, language]);
+  }, [report, key, turn, language, view]);
+
+  // An answer for an earlier case or revision is not an answer for this one.
+  const current = !!report && state.key === key;
+  return {
+    data: current ? state.data : null,
+    pending: !!report && !(current && state.done),
+    /** Reads the stored facts again, for a decision that must not use stale ones. */
+    refresh: view,
+    reload: () => setTurn((value) => value + 1),
+  };
+}
+
+/** What matched, what looks suspicious and what is uncertain, with the officer's decision. */
+export function EvidencePanel({ report, job, evidence, t }: {
+  report: string;
+  /** The kind of problem, in the reader's language. */
+  job: string;
+  evidence: ReturnType<typeof useRepairEvidence>;
+  t: Copy;
+}) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const { data, pending } = evidence;
 
   if (!data?.photos.length) return null;
 
+  const { problems } = repairAdvice(data, job, t("en", "hi", "mr") as Language);
   const kindName = (kind: Photo["kind"]) =>
     kind === "before" ? t("Before", "पहले", "पूर्वी") : t("After", "बाद", "नंतर");
   const lines = [
@@ -123,12 +159,22 @@ export function EvidencePanel({ report, t }: { report: string; t: Copy }) {
       return;
     }
     setReason("");
-    setTurn((value) => value + 1);
+    evidence.reload();
   }
 
   return (
     <section className="rv-guidance" aria-label={t("Repair evidence check", "मरम्मत प्रमाण जाँच", "दुरुस्ती पुरावा तपासणी")}>
       <h3>{t("Repair evidence check", "मरम्मत प्रमाण जाँच", "दुरुस्ती पुरावा तपासणी")}</h3>
+      {problems.length > 0 && (
+        <div>
+          <strong>{t("What is wrong for this job", "इस काम में क्या गड़बड़ है", "या कामात काय चुकले आहे")}</strong>
+          <ul>
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {groups.map(([level, title, color]) => {
         const items = lines.filter((line) => line.level === level);
         if (!items.length) return null;
@@ -143,7 +189,7 @@ export function EvidencePanel({ report, t }: { report: string; t: Copy }) {
           </div>
         );
       })}
-      {comparing && <p role="status">{t("AI is comparing the photos…", "AI तस्वीरें देख रहा है…", "AI फोटो तपासत आहे…")}</p>}
+      {pending && <p role="status">{t("AI is comparing the photos…", "AI तस्वीरें देख रहा है…", "AI फोटो तपासत आहे…")}</p>}
       {data.ai?.summary && (
         <p>
           <strong>{t("What appears to have changed", "क्या बदला लगता है", "काय बदलले वाटते")}: </strong>
@@ -178,20 +224,13 @@ export function EvidencePanel({ report, t }: { report: string; t: Copy }) {
         data.role === "officer" &&
         ["VERIFY", "APPEAL"].includes(data.stage) && (
           <form className="rv-form" onSubmit={accept}>
-            <div role="alert">
-              <p>
-                {t(
-                  "Completion is on hold. Ask for more evidence, or record why you accept it. Reason for the hold:",
-                  "पूर्णता रुकी है। और प्रमाण माँगें, या स्वीकार करने का कारण लिखें। रोकने का कारण:",
-                  "पूर्णता थांबली आहे. अधिक पुरावा मागा, किंवा स्वीकारण्याचे कारण लिहा. थांबवण्याचे कारण:",
-                )}
-              </p>
-              <ul>
-                {lines.filter((line) => line.level !== "matched").map((line) => (
-                  <li key={line.text}>{line.text}</li>
-                ))}
-              </ul>
-            </div>
+            <p role="alert">
+              {t(
+                "Completion is on hold. Send it back for rework, or record why you accept it.",
+                "पूर्णता रुकी है। दोबारा काम के लिए लौटाएँ, या स्वीकार करने का कारण लिखें।",
+                "पूर्णता थांबली आहे. पुन्हा कामासाठी परत पाठवा, किंवा स्वीकारण्याचे कारण लिहा.",
+              )}
+            </p>
             <label>
               {t("Reason for accepting", "स्वीकार करने का कारण", "स्वीकारण्याचे कारण")}
               <textarea value={reason} minLength={5} maxLength={500} required onChange={(e) => setReason(e.target.value)} />
