@@ -34,7 +34,7 @@ Paths below are relative to `01_Source_Code/`.
 
 ### 1. Live policy and schema changes
 An administrator checks and activates V2, V3 and V4 while the app runs. A bad file is rejected with its line number and the previous version stays active. Applying a version twice changes nothing. Open cases keep their ID, history and original submission date, and are asked only for missing answers.
-- **Demo:** on the Admin page find the **Rule book** card. Choose a version, press **Check this update** to preview, then apply it. To see a rejection, open **Upload my own rule files** and choose `department_directory.csv`, `fields.csv` and `local_rules.csv` from `Database/data/V3/` together with `Database/data/invalid_V3/unknown_department.csv`.
+- **Demo:** on the Admin page find the **Rule book** card. Choose a version and press **Rehearse** to preview it on every open report (nothing is written), then press and hold **Hold to apply**. **Verify** reads the database again and **Rewind** undoes the update. To see a rejection, press **Try a broken update**. To test your own files, select V3, open **Upload my own rule files**, choose `department_directory.csv`, `fields.csv` and `local_rules.csv` from `Database/data/V3/` together with `Database/data/invalid_V3/unknown_department.csv`, then press **Rehearse V3**.
 - **Code:** `Backend/lib/policy-pack/`, `Database/supabase/migrations/202612290001_policy_activation.sql`, `..290002_policy_intake.sql`
 - **Command line check:** `npm run policy:check`
 
