@@ -517,3 +517,65 @@ test("a new citizen's early photo survives sign-up", async () => {
   assert.equal(session.stage, "describe");
   assert.deepEqual(session.photos?.map((p) => p.media), ["11"]);
 });
+
+/** The chat up to "Check your report" for a pothole in Vazirabad. */
+const draftPothole = (services: Services) =>
+  talk(services, ["hi", tap("lang:en"), "There is a big pothole on the road", "Vazirabad", tap("opt:2"), "Several families"]);
+
+test("an open report of the same problem is offered before another is filed", async () => {
+  const f = fake();
+  const added: { report: string; note: string }[] = [];
+  const services: Services = {
+    ...f.services,
+    openOwn: async () => [{ report: "GRV-00007", filed: "2026-12-30" }],
+    addToOwn: async (report, { note }) => { added.push({ report, note }); },
+  };
+  const summary = await draftPothole(services);
+  assert.match(summary.last.text, /already have an open report.*\n?.*GRV-00007/);
+  assert.deepEqual(summary.last.buttons!.map((b) => b.id), ["addto:GRV-00007", "send", "cancel"]);
+  assert.ok(summary.last.buttons!.every((b) => b.title.length <= 20));
+
+  const merged = await talk(services, [tap("addto:GRV-00007")], summary.session);
+  assert.match(merged.last.text, /Added to GRV-00007/);
+  assert.equal(added[0]!.report, "GRV-00007");
+  assert.match(added[0]!.note, /big pothole/);
+  assert.equal(f.filed.length, 0, "no second report");
+  assert.equal(merged.session.text, "", "the draft is cleared");
+
+  const separate = await talk(services, [tap("send")], summary.session);
+  assert.match(separate.last.text, /GRV-00042/);
+  assert.equal(f.filed.length, 1);
+});
+
+test("a failed lookup or addition never stops the report", async () => {
+  const f = fake();
+  const quiet = await draftPothole({ ...f.services, openOwn: async () => { throw new Error("down"); } });
+  assert.deepEqual(quiet.last.buttons!.map((b) => b.id), ["send", "edit", "cancel"]);
+
+  const services: Services = {
+    ...f.services,
+    openOwn: async () => [{ report: "GRV-00007", filed: "2026-12-30" }],
+    addToOwn: async () => { throw new Error("closed"); },
+  };
+  const summary = await draftPothole(services);
+  const failed = await talk(services, [tap("addto:GRV-00007")], summary.session);
+  assert.match(failed.last.text, /new report/);
+  await talk(services, [tap("send")], failed.session);
+  assert.equal(f.filed.length, 1);
+});
+
+test("each typed hello asks the language again, then what happened", async () => {
+  const f = fake();
+  const first = await talk(f.services, ["hi", tap("lang:en")]);
+  const back = await talk(f.services, ["hi"], first.session);
+  assert.deepEqual(back.last.buttons?.map((b) => b.id), ["lang:mr", "lang:hi", "lang:en"]);
+  const asked = await talk(f.services, [tap("lang:hi")], back.session);
+  assert.equal(asked.session.lang, "hi");
+  assert.equal(asked.session.stage, "describe");
+
+  // A half-written report is not interrupted.
+  const writing = await talk(f.services, ["pothole near Vazirabad"], asked.session);
+  const still = await talk(f.services, ["hi"], writing.session);
+  assert.equal(still.session.lang, "hi");
+  assert.notEqual(still.session.stage, "language");
+});

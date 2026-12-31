@@ -3,6 +3,7 @@ import { redactContacts } from "@/lib/privacy/redact";
 import { SafetyNotice } from "./safety-notice";
 import { LinkedTasks } from "./linked-tasks";
 import { CaseSteps, HandOver, useCaseSteps } from "./case-steps";
+import { DuplicatePanel, useDuplicate } from "./duplicate";
 import {dueDate} from "./staff-copy";
 import {IntakeBrief} from "./intake-brief";
 import {CaseFacts,DueChip,NextStep,RelatedReports,placeLabel} from "./officer-case";
@@ -191,10 +192,15 @@ export function CaseActions({
   // While another department is still to work, the officer hands the case on instead of completing it.
   const relay=useCaseSteps(desk.role==="officer"&&!row.protected?row.report:null,row.revision);
   const handOver=row.stage==="VERIFY"?relay.waiting:undefined;
-  const list = actions(desk, row, nowMs).filter(a=>!(relay.waiting&&a==="VERIFY"));
+  const duplicate=useDuplicate(desk.role==="officer"&&!row.protected?row.report:null,row.revision);
+  // A duplicate is upheld or reopened; no other move is allowed until it is reopened.
+  const list = actions(desk, row, nowMs).filter(a=>!(relay.waiting&&a==="VERIFY")&&!(duplicate?.duplicateOf&&a!=="UPHOLD"));
   const hoursLeft=Math.ceil((Date.parse(row.due)-nowMs)/3600000);
   const place=placeLabel(row.location);
   const unit=row.department&&(desk.role==="officer"||desk.role==="admin")?publicLabel(t,row.department):"";
+  // On a duplicate, upholding an appeal keeps it closed; nothing was completed.
+  const named=(a:string)=>duplicate?.duplicateOf&&a==="UPHOLD"
+    ?t("Keep it closed","बंद ही रखें","बंदच ठेवा"):actionLabel(t,a);
   const actionArea = <>
       {!action ? (
         <div className="rv-flex">
@@ -206,7 +212,7 @@ export function CaseActions({
               disabled={busy}
               onClick={() => (a === "START" ? void submit(true) : begin(a))}
             >
-              {actionLabel(t, a)}
+              {named(a)}
             </button>
           ))}
         </div>
@@ -220,7 +226,7 @@ export function CaseActions({
           onChange={() => {dirty(true);setKey(crypto.randomUUID())}}
         >
           <strong>
-            {actionLabel(t, action)} · {row.report}
+            {named(action)} · {row.report}
           </strong>
           {reviewEvidence&&<p role="alert">{t("Check the flagged evidence and explain your decision in the note before confirming.","चिह्नित प्रमाण जाँचें और निर्णय का कारण लिखें।","चिन्हांकित पुरावा तपासा व निर्णयाचे कारण लिहा.")}</p>}
           {action==="SUBMIT"&&<p>{t("Review your evidence above. Approved photos will appear in Community. Avoid faces, plates and private details.","फ़ोटो जाँचें। स्वीकृत फ़ोटो सार्वजनिक होंगे।","फोटो तपासा. मंजूर फोटो सार्वजनिक होतील.")}</p>}
@@ -618,13 +624,14 @@ export function CaseActions({
     const siteShown=(row.hasSite||["APPEAL","DISPUTED"].includes(row.stage))&&!row.protected;
     return <section className="rv-card rv-detail oc" aria-label={t("Case detail","शिकायत विवरण","तक्रारीचा तपशील")}>
       <div className="oc-top">
-        <span><code>{row.report}</code>{unit&&" · "+unit} <span className="rv-status">{word(t,row.stage)}</span></span>
+        <span><code>{row.report}</code>{unit&&" · "+unit} <span className="rv-status">{word(t,duplicate?.duplicateOf&&row.stage==="CLOSED"?"DUPLICATE":row.stage)}</span></span>
         <DueChip row={row} late={late} now={nowMs} t={t}/>
       </div>
       <h2>{caseHeading(t,row)}</h2>
       <SafetyNotice key={"safety-"+row.report} report={row.report} t={t}/>
       <NextStep t={t} row={row} turn={turn} unit={unit||suggestedUnit||""} late={late}
-        title={handOver&&t("Check the work, then send it on","काम जाँचें, फिर आगे भेजें","काम तपासा, मग पुढे पाठवा")}>
+        title={(handOver&&t("Check the work, then send it on","काम जाँचें, फिर आगे भेजें","काम तपासा, मग पुढे पाठवा"))
+          ||(duplicate?.duplicateOf&&row.stage==="CLOSED"?t("Closed as a duplicate","दोहरी मानकर बंद","दुबार म्हणून बंद"):undefined)}>
         {handOver&&!action&&<HandOver key={"hand-"+handOver.id} step={handOver} revision={row.revision} t={t} dirty={dirty} done={reload}/>}
         {actionArea}
         {error && <p role="alert">{error}</p>}
@@ -638,6 +645,7 @@ export function CaseActions({
       {row.disputed&&<p role="alert">{t("Shared proof disputed. Check the site again.","प्रमाण पर आपत्ति। फिर जाँचें।","पुरावा विवादित. पुन्हा तपासा.")}</p>}
       <CaseFacts t={t} row={row}/>
       <RelatedReports key={"related-"+row.report} t={t} row={row} open={open}/>
+      {duplicate&&<DuplicatePanel key={"duplicate-"+row.report} report={row.report} revision={row.revision} view={duplicate} t={t} dirty={dirty} done={reload}/>}
       {desk.trainingPeople&&!row.protected&&<RoutingReview key={"routing-"+row.report} t={t} row={row} catalog={catalog}/>}
       <IntakeBrief key={desk.member+row.report+row.revision} member={desk.member} row={row} t={t}/>
       {row.job&&row.site&&<p>{row.site}</p>}
