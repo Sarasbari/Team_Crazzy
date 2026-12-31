@@ -6,6 +6,7 @@ import "./resolution.css";
 import "@/components/showcase/edition.css";
 import "./casebook.css";
 import "./district.css";
+import "./rule-book.css";
 import "./desk-notes.css";
 import { Providers } from "@/components/providers";
 import { cn } from "@/lib/utils";
