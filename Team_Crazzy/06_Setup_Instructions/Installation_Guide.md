@@ -14,8 +14,8 @@ Versions and packages are listed in [Requirements.txt](Requirements.txt).
 ## Option A: local demo (no accounts needed)
 
 ```bash
-git clone https://github.com/Sarasbari/NivaranOS.git
-cd NivaranOS/Team_Crazzy/01_Source_Code
+git clone https://github.com/Sarasbari/Team_Crazzy.git
+cd Team_Crazzy/Team_Crazzy/01_Source_Code
 npm ci
 npm run dev
 ```
