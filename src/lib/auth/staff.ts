@@ -1,12 +1,6 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/db/supabase";
-import {
-  isLiveNoAuthEnabled,
-  liveNoAuthMembers,
-  liveRole,
-  type LiveMember,
-} from "@/lib/live-portals";
 
 /**
  * Canonical staff authorization backed by Supabase Auth + live `resolution_members`.
@@ -120,78 +114,6 @@ function checkStaffPolicy(
   return null;
 }
 
-function toStaffMembership(m: ReturnType<typeof liveNoAuthMembers>[number]): StaffMembership {
-  return {
-    member_id: m.id,
-    person: m.person,
-    role: m.role,
-    department: m.department,
-    district: m.district,
-    clearance: m.clearance,
-    can_review_appeals: m.role === "officer" || m.role === "admin",
-  };
-}
-
-async function resolveLiveNoAuthStaff(
-  request: Request,
-  options: StaffAuthOptions,
-  dbClient?: SupabaseClient
-): Promise<StaffAuthOutcome | null> {
-  const host = request.headers.get("host");
-  if (!isLiveNoAuthEnabled(host)) return null;
-
-  const portRole = liveRole(host, false);
-  const selectedMemberId = extractSelectedMemberId(request, options.memberId);
-  let all: LiveMember[] = [];
-  if (!dbClient) {
-    try {
-      const { getLiveNoAuthMembers } = await import("@/lib/live-no-auth-db");
-      all = await getLiveNoAuthMembers();
-    } catch {
-      all = liveNoAuthMembers().filter((m) => m.active);
-    }
-  } else {
-    all = liveNoAuthMembers().filter((m) => m.active);
-  }
-  if (all.length === 0) return null;
-
-  const candidateRoles: StaffRole[] = portRole
-    ? [portRole]
-    : options.allowedRoles?.length
-      ? [...options.allowedRoles]
-      : ["officer", "admin", "department", "worker"];
-
-  let picked: LiveMember | undefined;
-  for (const r of candidateRoles) {
-    const matches = all.filter((m) => m.active && m.role === r);
-    if (selectedMemberId) {
-      picked = matches.find((m) => m.id === selectedMemberId);
-      if (picked) break;
-    } else if (options.department) {
-      picked = matches.find((m) => m.department === options.department) ?? matches[0];
-      if (picked) break;
-    } else if (matches[0]) {
-      picked = matches[0];
-      break;
-    }
-  }
-  if (!picked && portRole) {
-    picked = all.find((m) => m.active && m.role === portRole);
-  }
-  if (!picked) {
-    return deny(403, "STAFF_ROLE_DENIED", "No local live member matches this role.");
-  }
-
-  const member = toStaffMembership(picked);
-  const policyError = checkStaffPolicy(member, options);
-  if (policyError) return policyError;
-
-  const memberships = all
-    .filter((m) => !portRole || m.role === portRole)
-    .map(toStaffMembership);
-  return { ok: true, userId: "live-no-auth", member, memberships };
-}
-
 export async function authenticateStaff(
   request: Request,
   options: StaffAuthOptions = {},
@@ -199,8 +121,6 @@ export async function authenticateStaff(
 ): Promise<StaffAuthOutcome> {
   const jwt = extractBearerJwt(request);
   if (!jwt) {
-    const localBypass = await resolveLiveNoAuthStaff(request, options, dbClient);
-    if (localBypass) return localBypass;
     return deny(401, "STAFF_UNAUTHENTICATED", "Sign in with a verified staff account.");
   }
 

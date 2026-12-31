@@ -40,7 +40,8 @@ test("intake through photo review, confirmation and reopening with scoped eviden
   assert.doesNotMatch(JSON.stringify(await rpc(admin,"list",{})),/private exchange|test marker/);
   const evidence = await rpc(officer, "site_view", { report });
   assert.deepEqual(evidence.attachments,["private","work"]);
-  assert.match(JSON.stringify(inbox),/Sample Resident/);
+  // Not even the assigned officer learns who filed it.
+  assert.doesNotMatch(JSON.stringify(inbox),/Sample Resident|"reporter"|"portrait"/);
   assert.doesNotMatch(JSON.stringify(inbox),/Private house|9000000000/);
   const other=await login("Inspector");
   assert.doesNotMatch(JSON.stringify(await rpc(other,"list",{})),/Sample Resident|private exchange|test marker/);

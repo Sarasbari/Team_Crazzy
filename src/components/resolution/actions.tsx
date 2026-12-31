@@ -675,7 +675,7 @@ export function CaseActions({
       {row.protected&&<p role="note">{t("Protected referral. Use the approved specialist channel. Do not attach identifying evidence.","सुरक्षित मामला। निजी जानकारी न जोड़ें।","संरक्षित प्रकरण. वैयक्तिक माहिती देऊ नका.")}</p>}
       {row.escalated&&<p role="alert">{t("Escalated for attention","वरिष्ठ समीक्षा","वरिष्ठ तपासणी")}</p>}
       {row.disputed&&<p role="alert">{t("Shared proof disputed. Check the site again.","प्रमाण पर आपत्ति। फिर जाँचें।","पुरावा विवादित. पुन्हा तपासा.")}</p>}
-      <CaseFacts t={t} row={row} anonymous/>
+      <CaseFacts t={t} row={row}/>
       {staffNotes}
       {row.description&&<section className="oc-block">
         <h3>{t("What the citizen reported","नागरिक ने क्या बताया","नागरिकाने काय सांगितले")} <small>· {t("not verified","अपुष्ट","अपुष्ट")}</small></h3>

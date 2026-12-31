@@ -158,6 +158,19 @@ export const resolutionRequest = z.discriminatedUnion("op", [
     action: z.enum(["ENABLE", "REVOKE"]),
     member: membership,
   }),
+  z.strictObject({ op: z.literal("signin"), username: z.string().trim().min(1).max(32), password: z.string().min(1).max(72) }),
+  // The database decides who may do each of these, from the signed-in session.
+  z.strictObject({
+    op: z.literal("account"),
+    action: z.enum(["mine", "change", "list", "create", "reset"]),
+    current: z.string().max(72).optional(),
+    password: z.string().min(8).max(72).optional(),
+    username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9._-]{2,31}$/).optional(),
+    person: z.string().trim().min(3).max(80).optional(),
+    role: z.enum(["officer", "department", "worker"]).optional(),
+    department: z.string().regex(/^D\d{3}$/).optional(),
+    member: membership.optional(),
+  }),
   z.strictObject({
     op: z.literal("policy"),
     action: z.enum(["PROPOSE", "PUBLISH"]),

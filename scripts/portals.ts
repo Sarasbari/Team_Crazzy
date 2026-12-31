@@ -338,6 +338,7 @@ async function main() {
     "case_task",
     "evidence_check",
     "followup_check",
+    "staff_account",
     "escalation_check",
     "hotspot_check",
     "resolution_photo",
@@ -1225,7 +1226,7 @@ async function main() {
             if (body.length > 1_700_000) return res.writeHead(413).end();
           }
           headers.set("content-type", "application/json");
-          headers.set("cookie", "nivaran_staff=" + session);
+          headers.set("cookie", "nivaran_desk=" + session);
         } else if (path === "/api/v1/resolution" && req.method === "POST") {
           if (!req.headers["content-type"]?.startsWith("application/json"))
             return res.writeHead(415).end();
@@ -1251,7 +1252,7 @@ async function main() {
               "x-prior-receipt",
               String(req.headers["x-prior-receipt"] ?? ""),
             );
-          } else headers.set("cookie", "nivaran_staff=" + session);
+          } else headers.set("cookie", "nivaran_desk=" + session);
         } else if (
           req.method !== "GET" ||
           !(
