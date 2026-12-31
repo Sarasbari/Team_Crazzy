@@ -15,11 +15,13 @@ import { resolutionFixture } from "./resolution-fixture";
 
 const MIGRATION = "Database/supabase/migrations/202612290001_policy_activation.sql";
 const data = path.join(process.cwd(), "Database", "data");
+const ALL_OPEN = "Database/supabase/migrations/202612310012_policy_all_open.sql";
 
-test("activation is atomic, idempotent and re-evaluates only open demo cases", { skip: !existsSync(path.join(data, "V4")) }, async (t) => {
+test("activation is atomic, idempotent and re-evaluates every open case", { skip: !existsSync(path.join(data, "V4")) }, async (t) => {
   const { db, members, codes, rpc } = await resolutionFixture();
   t.after(async () => db.close());
-  await db.exec(readFileSync(MIGRATION, "utf8")); // Replaying the migration must be safe.
+  await db.exec(readFileSync(MIGRATION, "utf8")); // Replaying the migrations in order must be safe.
+  await db.exec(readFileSync(ALL_OPEN, "utf8"));
 
   const gateway: PolicyGateway = {
     async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
@@ -79,7 +81,7 @@ test("activation is atomic, idempotent and re-evaluates only open demo cases", {
   assert.equal(baseline.outcome, "ACTIVATED", JSON.stringify(baseline));
 
   const demo = await intake();
-  // Like a history row: not on the re-check list, so no update touches it.
+  // Like a history row: not on any list, yet every update reaches it.
   const bystander = await intake();
   await db.query("delete from policy_cases where report=$1", [bystander.report]);
   await gateway.rpc("policy_mark_demo_case", { p_report: demo.report, p_answers: {}, p_submitted_on: "2026-12-01" });
@@ -102,11 +104,10 @@ test("activation is atomic, idempotent and re-evaluates only open demo cases", {
     );
   const [before] = await order();
   assert.equal(before!.department, "D001");
-  const untouched = await caseRow(bystander.report);
 
   const v2 = await activate(2);
   assert.equal(v2.outcome, "ACTIVATED", JSON.stringify(v2));
-  assert.equal(v2.casesChanged, 1);
+  assert.equal(v2.casesChanged, 2);
   assert.deepEqual(await caseRow(demo.report), {
     department_id: "D021",
     sla_days: 4,
@@ -115,16 +116,17 @@ test("activation is atomic, idempotent and re-evaluates only open demo cases", {
     missing_fields: ["landmark"],
   });
   assert.deepEqual(await order(), [{ id: before!.id, department: "D021", worker: null }], "same work order, new owner");
-  assert.deepEqual(await caseRow(bystander.report), untouched);
+  assert.equal((await caseRow(bystander.report)).department_id, "D021");
   const notices = () =>
     rows<{ mock_webhook_id: string }>("select mock_webhook_id from notification_outbox where event_type='POLICY_UPDATED'");
-  assert.deepEqual(await notices(), [{ mock_webhook_id: "MOCK-WEBHOOK-D021" }]);
+  const moved = { mock_webhook_id: "MOCK-WEBHOOK-D021" };
+  assert.deepEqual(await notices(), [moved, moved]);
 
   const decisions = await count("policy_decisions");
   assert.equal((await activate(2)).outcome, "UNCHANGED");
   assert.equal(await count("policy_decisions"), decisions);
   assert.equal(await count("resolution_orders"), 1);
-  assert.equal((await notices()).length, 1);
+  assert.equal((await notices()).length, 2);
 
   const state = () => rows("select version, hash from policy_state");
   const master = () => rows("select * from category_master order by category_id");
@@ -135,7 +137,7 @@ test("activation is atomic, idempotent and re-evaluates only open demo cases", {
   assert.deepEqual(await state(), stateBefore);
   assert.deepEqual(await master(), masterBefore);
   assert.deepEqual(await caseRow(demo.report), caseBefore);
-  assert.equal((await notices()).length, 1);
+  assert.equal((await notices()).length, 2);
 
   assert.equal((await activate(3)).outcome, "ACTIVATED");
   assert.equal((await caseRow(demo.report)).age, 2);
