@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { liveBase, livePortalLinks } from "@/lib/live-portals";
+import { deskPath, livePortalLinks } from "@/lib/live-portals";
 import type { Copy } from "@/components/resolution/model";
 
 const labels: Record<(typeof livePortalLinks)[number]["key"], (t: Copy) => string> = {
@@ -20,10 +20,13 @@ export function LiveRoleBar({
   current,
   t,
   lang,
+  paths = false,
 }: {
   current: (typeof livePortalLinks)[number]["key"];
   t: Copy;
   lang: string;
+  /** A deployed site switches by page address; local dev:live switches by port. */
+  paths?: boolean;
 }) {
   const hostname = useSyncExternalStore(noopSubscribe, getClientHost, getServerHost);
 
@@ -34,8 +37,9 @@ export function LiveRoleBar({
     >
       {livePortalLinks.map(({ key, port }) => {
         const active = key === current;
-        const path = port === liveBase ? "/" : "/resolution";
-        const href = `http://${hostname}:${port}${path}?lang=${encodeURIComponent(lang)}`;
+        const path = key === "citizen" ? "/" : paths ? deskPath(key) : "/resolution";
+        const origin = paths ? "" : `http://${hostname}:${port}`;
+        const href = `${origin}${path}?lang=${encodeURIComponent(lang)}`;
         return (
           <a
             key={key}

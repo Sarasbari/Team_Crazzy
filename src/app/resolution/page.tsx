@@ -16,6 +16,7 @@ export default async function ResolutionPage() {
   return (
     <ResolutionPortal
       portalRole={portalRole}
+      switcher={portalRole ? "ports" : undefined}
       isolated={local && process.env.PAPER_PORTALS === "1"}
       enabled={resolutionEnabled()}
       categories={categories}

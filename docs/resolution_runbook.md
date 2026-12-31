@@ -48,6 +48,7 @@ Run `npm run dev` from the repository root when port 3000 is stopped. Keep all f
 
 Every staff desk asks for a username and password, including under `npm run dev:live`. On ports 3201–3204 a desk accepts only its own role. A session lasts 8 hours. Five wrong passwords lock the account for 15 minutes.
 
+- **Deployed site:** each desk also has its own page (`/resolution/officer`, `/department`, `/worker`, `/admin`) and its own session, so one browser can stay signed in to all four. Set `STAFF_SWITCHER=true` to link them from the citizen page. Serve the site over HTTPS: browsers drop the session cookie on plain HTTP.
 - **First passwords:** after applying `202612310009_staff_password_login.sql`, run `npm run staff:passwords` in the folder that holds `.env.resolution.local`. For each person listed there who has no password, it sets a username (`mira`, `dev`, `lead-d002`, `crew-d002`) and a random password, and saves them to `.env.staff-logins.local`. Keep that file private.
 - **A new password for an admin or a cleared account:** the admin screen cannot reset admins, cleared officers such as Mira, or the lead and crew of the protected departments (D004, D005, D016–D018). Run `npm run staff:passwords -- mira`.
 - **Everyone else:** the administrator uses **Administration → Staff accounts** to add a person or reset a password, and **Revoke** to switch an account off. Anyone signed in can use **My profile → Change password**.

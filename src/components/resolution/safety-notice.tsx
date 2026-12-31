@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 
-import type { Copy } from "./model";
+import { trainingHeaders, type Copy } from "./model";
 
 interface Flag {
   report: string;
@@ -37,7 +37,7 @@ export function SafetyNotice({ report, t }: { report: string | null; t: Copy }) 
     const ctrl = new AbortController();
     fetch("/api/v1/resolution/safety", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...trainingHeaders() },
       body: JSON.stringify({ report }),
       signal: ctrl.signal,
     })

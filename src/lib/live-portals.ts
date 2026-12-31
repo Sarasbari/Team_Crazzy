@@ -25,8 +25,35 @@ export function isLiveNoAuthEnabled(host: string | null): boolean {
   return isLiveNoAuthRuntime() && isLocalLiveHost(host);
 }
 
+// A deployed site has one address for everyone, so there each desk has a page of
+// its own. The page names itself in a header. Like a port, it selects a sign-in
+// screen, never a permission.
+export const DESK_HEADER = "x-nivaran-desk";
+
+export function asLiveRole(value: string | null | undefined): LiveRole | undefined {
+  return liveRoles.find((role) => role === value);
+}
+
+export function deskPath(role: LiveRole): string {
+  return "/resolution/" + role;
+}
+
+export function deskFromPath(pathname: string): LiveRole | undefined {
+  return liveRoles.find((role) => pathname === deskPath(role));
+}
+
+export function deskHeaders(pathname: string): Record<string, string> {
+  const desk = deskFromPath(pathname);
+  return desk ? { [DESK_HEADER]: desk } : {};
+}
+
+/** Server setting: whether the deployed citizen page links to the staff desks. */
+export function staffSwitcherEnabled(): boolean {
+  return process.env.STAFF_SWITCHER === "true";
+}
+
 // A port selects a sign-in screen, never a permission. Only local development
-// has a port per desk. Deployed sites continue to use the standard entry.
+// has a port per desk.
 export function liveRole(host: string | null, localTraining: boolean): LiveRole | undefined {
   if (localTraining || process.env.NODE_ENV === "production") return;
   const port = /^(?:127\.0\.0\.1|localhost):(320[1-4])$/.exec(host ?? "")?.[1];
