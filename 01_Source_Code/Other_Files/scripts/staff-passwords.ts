@@ -15,15 +15,14 @@ async function main(): Promise<void> {
   if (!existsSync(ACCOUNTS)) throw new Error(`${ACCOUNTS} is missing. Run this from the folder that has your staff accounts.`);
   const listed = JSON.parse(readFileSync(ACCOUNTS, "utf8").replace(/^\uFEFF/, "")) as StaffAccount[];
   const db = getSupabaseAdmin();
-  const active = await db.from("resolution_members").select("id,person,role").eq("active", true);
-  if (active.error) throw active.error;
-  const accounts = matchAccounts(listed, active.data);
+  const members = await db.from("resolution_members").select("id,person,role,active");
+  if (members.error) throw members.error;
+  const signedUp = await db.from("resolution_members").select("id").not("password_hash", "is", null);
+  if (signedUp.error) throw signedUp.error;
+  const withPassword = new Set((signedUp.data ?? []).map((row) => String(row.id)));
+  const accounts = matchAccounts(listed, members.data.map((row) => ({ ...row, login: withPassword.has(String(row.id)) })));
   const changed = await issueLogins(accounts, process.argv.slice(2).map((name) => name.toLowerCase()), {
-    withPassword: async () => {
-      const { data, error } = await db.from("resolution_members").select("id").not("password_hash", "is", null);
-      if (error) throw error;
-      return new Set((data ?? []).map((row) => String(row.id)));
-    },
+    withPassword: async () => withPassword,
     setPassword: async (member, username, password) => {
       const { error } = await db.rpc("staff_set_password", { p_member: member, p_username: username, p_password: password });
       if (error) throw new Error(`Could not set the password for ${username}: ${error.message}`);
