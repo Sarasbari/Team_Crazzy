@@ -152,7 +152,8 @@ function Admin({
                     onClick={() =>
                       change(
                         { op: "admin", action: m.active ? "REVOKE" : "ENABLE", member: m.id },
-                        m.person,
+                        // A head has one row per department, so the department says which.
+                        m.department ? m.person + " · " + m.department : m.person,
                       )
                     }
                   >
@@ -367,6 +368,30 @@ export function ResolutionPortal({
       setBusy(false);
     }
   }
+  /** Moves a head to another of their departments, without showing the sign-in again. */
+  async function switchDepartment(member: string) {
+    if (!safe()) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api({ op: "switch", member });
+      openPage(undefined);
+      setSelected("");
+      setTab("all");
+      setSearch("");
+      setPage(1);
+      setUnit("");
+      setOperations(false);
+      setSuccess(false);
+      refresh();
+    } catch (e) {
+      setError(explain(e, t));
+      setBusy(false);
+    }
+  }
+  const departments = portalRole === "department" && !isolated
+    ? desk?.memberships.filter((m) => m.role === "department" && m.department && m.district === desk.district) ?? []
+    : [];
   const row = desk?.cases.find((r) => r.report === selected) ?? desk?.cases[0];
   const idx = desk?.cases.findIndex((r) => r.report === row?.report) ?? -1;
   function navigate(n: number) {
@@ -474,6 +499,12 @@ export function ResolutionPortal({
               ?members.map(member=><option key={member.id} value={member.id}>{staffName(t,member.person)} · {word(t,member.role)}{member.department?" · "+publicLabel(t,member.department):""}</option>)
               /* The demo gateway lists every staff member of this portal's role by name. */
               :desk.trainingPeople.map(person=>{const unit=person.match(/D\d{3}$/)?.[0];return <option key={person} value={person}>{person}{unit?" · "+publicLabel(t,unit):""}</option>})}
+          </select>
+        </label>}
+        {staff && desk && departments.length > 1 && <label className="pc-person">
+          {word(t,"department")}
+          <select value={desk.member} disabled={busy} onChange={e=>switchDepartment(e.target.value)}>
+            {departments.map(m=><option key={m.id} value={m.id}>{publicLabel(t,m.department!)}</option>)}
           </select>
         </label>}
         <LanguageBar lang={lang} change={setLang}/>

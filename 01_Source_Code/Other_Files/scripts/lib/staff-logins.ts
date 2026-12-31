@@ -16,16 +16,19 @@ export interface LoginStore {
 
 /**
  * Finds each listed person in the database. Ids in an old key file can be from
- * another database, so the name and role decide, and each must match exactly once.
+ * another database, so the name and role decide. A head of several departments
+ * has one row per department; the one holding the sign-in is the account.
  */
 export function matchAccounts(
   wanted: readonly Pick<StaffAccount, "person" | "role">[],
-  found: readonly { id: string; person: string; role: string }[],
+  found: readonly { id: string; person: string; role: string; active?: boolean; login?: boolean }[],
 ): StaffAccount[] {
   const missing: string[] = [];
   const matched = wanted.flatMap(({ person, role }) => {
     const rows = found.filter((row) => row.person === person && row.role === role);
-    if (rows.length === 1) return [{ member: rows[0]!.id, person, role }];
+    const signIns = rows.filter((row) => row.login);
+    const chosen = signIns.length ? signIns : rows.filter((row) => row.active !== false);
+    if (chosen.length === 1) return [{ member: chosen[0]!.id, person, role }];
     missing.push(person);
     return [];
   });
